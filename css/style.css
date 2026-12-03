@@ -238,3 +238,15 @@ td select { width: auto; margin: 0; padding: 6px 10px; }
   .stat .barra { margin-inline: auto; }
   .acao { font-size: .95rem; }
 }
+
+/* importar do AniList */
+.modal-box.largo { max-width: 820px; }
+.modal-box h3 { display: flex; align-items: center; gap: 8px; }
+.ani-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; max-height: 55vh; overflow-y: auto; margin-bottom: 8px; }
+.ani-item { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid transparent; cursor: pointer; color: var(--texto); font-weight: 400; }
+.ani-item:has(input:checked) { border-color: var(--rosa); background: rgba(255,150,210,.14); }
+.ani-item.ja { opacity: .55; cursor: default; }
+.ani-item input { width: 20px; height: 20px; margin: 4px 0 0; flex-shrink: 0; accent-color: #d65aac; }
+.ani-item img { width: 60px; height: 86px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.ani-item b { display: block; line-height: 1.25; margin-bottom: 4px; }
+.ani-item small { display: block; color: var(--mudo); font-size: .8rem; }

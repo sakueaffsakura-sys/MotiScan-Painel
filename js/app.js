@@ -88,7 +88,7 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
     btn.disabled = false; btn.textContent = 'Salvar';
   };
 }
-function fecharModal() { $('#modal').classList.add('hidden'); }
+function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo'); }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fecharModal(); });
 
 async function excluir(tabela, campo, valor, depois) {
@@ -226,13 +226,14 @@ function formObra(o = null) {
   });
 }
 async function paginaObras() {
-  $('#pagina').innerHTML = `${cabecalho('Obras', 'Todas as obras da scan. Clique numa obra para ver e enviar capítulos.', '<button class="btn btn-primario" id="nova">+ Nova obra</button>')}
+  $('#pagina').innerHTML = `${cabecalho('Obras', 'Todas as obras da scan. Clique numa obra para ver e enviar capítulos.', '<span class="barra-topo" style="margin:0"><button class="btn" id="importar"><i data-lucide="download"></i> Importar do AniList</button><button class="btn btn-primario" id="nova">+ Nova obra</button></span>')}
     <div class="caixa"><div class="barra-topo">
       <input id="busca" placeholder="Buscar por título…"/>
       <select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
       <select id="f-status"><option value="">Todos os status</option>${Object.entries(STATUS_OBRA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
     </div><div id="grade" class="grade"><p class="vazio">Carregando…</p></div></div>`;
   $('#nova').onclick = () => formObra();
+  $('#importar').onclick = () => abrirAniList();
   let tm;
   const filtrar = async () => {
     let q = sb.from('obras').select('*').order('created_at', { ascending: false }).limit(300);
@@ -254,6 +255,123 @@ async function paginaObras() {
   $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(filtrar, 400); };
   $('#f-cat').onchange = filtrar; $('#f-status').onchange = filtrar;
   filtrar();
+}
+
+// ---------- 2a. Importar do AniList ----------
+const ANILIST_Q = `query($s:String,$p:Int,$sort:[MediaSort],$tag:[String],$pais:CountryCode){
+  Page(page:$p,perPage:20){ pageInfo{hasNextPage}
+    media(search:$s,type:MANGA,sort:$sort,tag_in:$tag,countryOfOrigin:$pais,isAdult:false){
+      id title{romaji english native} description(asHtml:false) coverImage{extraLarge large} bannerImage
+      genres status averageScore countryOfOrigin format
+      staff(perPage:4,sort:RELEVANCE){ edges{ role node{ name{full} } } } } } }`;
+const STATUS_ANILIST = { FINISHED: 'completo', RELEASING: 'em_andamento', HIATUS: 'hiato' };
+const PAISES = [['', 'Todos os países'], ['JP', 'Mangá (Japão)'], ['KR', 'Manhwa (Coreia)'], ['CN', 'Manhua (China)']];
+let aniPagina = 1, aniResultados = [];
+
+async function buscarAniList() {
+  const termo = $('#ani-busca').value.trim();
+  const vars = {
+    s: termo || undefined, p: aniPagina,
+    sort: termo ? ['SEARCH_MATCH'] : ['POPULARITY_DESC'],
+    tag: $('#ani-shoujo').checked ? ['Shoujo'] : undefined,
+    pais: $('#ani-pais').value || undefined,
+  };
+  $('#ani-res').innerHTML = '<p class="vazio">Buscando no AniList…</p>';
+  try {
+    const r = await fetch('https://graphql.anilist.co', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query: ANILIST_Q, variables: vars }),
+    });
+    const j = await r.json();
+    if (j.errors) throw new Error(j.errors[0].message);
+    aniResultados = j.data.Page.media;
+    const ids = aniResultados.map((m) => m.id);
+    const { data: ja } = ids.length ? await sb.from('obras').select('anilist_id').in('anilist_id', ids) : { data: [] };
+    const importados = new Set((ja || []).map((o) => o.anilist_id));
+    $('#ani-res').innerHTML = aniResultados.length ? aniResultados.map((m, i) => `
+      <label class="ani-item ${importados.has(m.id) ? 'ja' : ''}">
+        <input type="checkbox" data-ani="${i}" ${importados.has(m.id) ? 'disabled' : ''}/>
+        <img src="${esc(m.coverImage.large)}" loading="lazy"/>
+        <div><b>${esc(m.title.english || m.title.romaji)}</b>
+          <small>${esc(m.countryOfOrigin)} · ${esc(m.format || '')} · ${m.averageScore ? m.averageScore + '%' : 'sem nota'}</small>
+          <small>${esc(m.genres.slice(0, 4).join(', '))}</small>
+          ${importados.has(m.id) ? '<span class="tag">Já importada</span>' : ''}</div></label>`).join('')
+      : '<p class="vazio">Nada encontrado.</p>';
+    $('#ani-pag').textContent = `Página ${aniPagina}`;
+    $('#ani-prox').disabled = !j.data.Page.pageInfo.hasNextPage;
+    $('#ani-ant').disabled = aniPagina === 1;
+  } catch (e) {
+    $('#ani-res').innerHTML = `<p class="vazio">Erro ao falar com o AniList: ${esc(e.message)}</p>`;
+  }
+}
+
+function limparDescricao(t) {
+  const d = document.createElement('div'); d.innerHTML = (t || '').replace(/<br\s*\/?>/gi, '\n');
+  return d.textContent.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function importarAniList(lista) {
+  const generos = [...new Set(lista.flatMap((m) => m.genres))];
+  if (generos.length) {
+    const { error } = await sb.from('categorias').upsert(generos.map((nome) => ({ nome })), { onConflict: 'nome', ignoreDuplicates: true });
+    if (erro(error)) return;
+    await carregarCategorias();
+  }
+  const linhas = lista.map((m) => {
+    const autores = m.staff.edges.filter((e) => /story|art/i.test(e.role)).map((e) => e.node.name.full);
+    return {
+      anilist_id: m.id,
+      titulo: m.title.english || m.title.romaji,
+      titulo_original: m.title.native || m.title.romaji,
+      descricao: limparDescricao(m.description),
+      capa_url: m.coverImage.extraLarge || m.coverImage.large,
+      banner_url: m.bannerImage,
+      autor: [...new Set(autores)].join(', ') || null,
+      generos: m.genres,
+      nota: m.averageScore,
+      status: STATUS_ANILIST[m.status] || 'em_andamento',
+      categoria_id: categorias.find((c) => c.nome === m.genres[0])?.id ?? null,
+    };
+  });
+  const { error } = await sb.from('obras').upsert(linhas, { onConflict: 'anilist_id', ignoreDuplicates: true });
+  if (erro(error)) return;
+  toast(`${linhas.length} obra(s) importada(s)! 🌸`);
+  buscarAniList();
+}
+
+function abrirAniList() {
+  aniPagina = 1;
+  $('#modal-box').classList.add('largo');
+  $('#modal-box').innerHTML = `<h3><i data-lucide="download"></i> Importar do AniList</h3>
+    <div class="barra-topo">
+      <input id="ani-busca" placeholder="Nome da obra (vazio = mais populares)"/>
+      <select id="ani-pais">${PAISES.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
+      <label class="check" style="margin:0"><input type="checkbox" id="ani-shoujo" checked/> Só shoujo</label>
+      <button class="btn" id="ani-buscar"><i data-lucide="search"></i> Buscar</button>
+    </div>
+    <div id="ani-res" class="ani-lista"></div>
+    <div class="modal-acoes" style="justify-content:space-between;flex-wrap:wrap">
+      <span class="barra-topo" style="margin:0;align-items:center">
+        <button class="btn" id="ani-ant"><i data-lucide="chevron-left"></i></button><small id="ani-pag"></small>
+        <button class="btn" id="ani-prox"><i data-lucide="chevron-right"></i></button></span>
+      <span class="barra-topo" style="margin:0">
+        <button class="btn" id="cancelar">Fechar</button>
+        <button class="btn btn-primario" id="ani-importar"><i data-lucide="download"></i> Importar selecionadas</button></span>
+    </div>`;
+  $('#modal').classList.remove('hidden');
+  $('#cancelar').onclick = () => { fecharModal(); if (location.hash === '#obras') recarregar(); };
+  const nova = () => { aniPagina = 1; buscarAniList(); };
+  $('#ani-buscar').onclick = nova;
+  $('#ani-busca').onkeydown = (e) => { if (e.key === 'Enter') nova(); };
+  $('#ani-pais').onchange = nova; $('#ani-shoujo').onchange = nova;
+  $('#ani-ant').onclick = () => { aniPagina--; buscarAniList(); };
+  $('#ani-prox').onclick = () => { aniPagina++; buscarAniList(); };
+  $('#ani-importar').onclick = async (e) => {
+    const sel = [...$$('[data-ani]:checked')].map((c) => aniResultados[c.dataset.ani]);
+    if (!sel.length) return toast('Marque pelo menos uma obra.');
+    e.target.disabled = true; await importarAniList(sel); e.target.disabled = false;
+  };
+  buscarAniList();
 }
 
 // ---------- 2b. Obra + capítulos ----------
