@@ -32,8 +32,10 @@ function petalas() {
     box.appendChild(p);
   }
 }
-function cabecalho(titulo, desc, botao = '') {
-  return `<div class="cab"><div><h1 class="titulo">${titulo}</h1><p class="desc">${desc}</p></div>${botao}</div>`;
+function cabecalho(titulo, desc, botao = '', icone = 'flower') {
+  return `<div class="cab-banner"><div class="ondas" aria-hidden="true"></div><img src="assets/galho.webp" class="cab-galho" alt=""/>
+    <div class="cab-ic"><i data-lucide="${icone}"></i></div>
+    <div class="cab-txt"><h1>${titulo}</h1><p>${desc}</p></div></div>${botao ? `<div class="cab-acoes">${botao}</div>` : ''}`;
 }
 async function upload(arquivo, pasta) {
   const nome = `${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${arquivo.name.replace(/[^\w.-]/g, '_')}`;
@@ -141,13 +143,18 @@ const PAGINAS = {
   moderado: paginaModerado, config: paginaConfig,
 };
 function navegar() {
-  const [rota, param] = (location.hash.slice(1) || 'painel').split('/');
+  const [rota, param, extra] = (location.hash.slice(1) || 'painel').split('/');
   const menuAtivo = rota === 'obra' ? 'obras' : rota;
+  document.body.dataset.rota = PAGINAS[rota] ? rota : 'painel';
   $('#menu').innerHTML = MENU.map(([id, n, ic]) =>
     `<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><i data-lucide="${ic}"></i>${n}</a>`).join('');
   $('#sidebar').classList.remove('aberta');
   window.scrollTo(0, 0);
-  (PAGINAS[rota] || paginaPainel)(param);
+  const nomeMenu = MENU.find((m) => m[0] === menuAtivo)?.[1] || 'Painel';
+  $('#migalhas').innerHTML = `<a href="#painel"><i data-lucide="house"></i></a>` + (menuAtivo === 'painel' ? '<b>Painel</b>'
+    : rota === 'obra' ? `<a href="#obras">Obras</a><i data-lucide="chevron-right"></i><b>${param === 'nova' ? 'Nova Obra' : 'Editar Obra'}</b>`
+    : `<a href="#painel">Painel</a><i data-lucide="chevron-right"></i><b>${esc(nomeMenu)}</b>`);
+  (PAGINAS[rota] || paginaPainel)(param, extra);
   atualizarSino();
 }
 const recarregar = () => navegar();
@@ -208,53 +215,99 @@ async function paginaPainel() {
 }
 
 // ================= 2. OBRAS =================
-function formObra(o = null) {
-  formulario({
-    titulo: o ? 'Editar obra' : 'Nova obra', valores: o || {}, pasta: 'capas',
-    campos: [
-      { k: 'titulo', l: 'Título', req: true }, { k: 'autor', l: 'Autor(a)' },
-      { k: 'descricao', l: 'Sinopse', t: 'textarea' }, { k: 'capa_url', l: 'Capa', t: 'imagem' },
-      { k: 'categoria_id', l: 'Categoria', t: 'categoria' },
-      { k: 'status', l: 'Status', t: 'select', op: Object.entries(STATUS_OBRA) },
-      { k: 'destaque', l: 'Destaque na página inicial', t: 'bool', padrao: false },
-    ],
-    aoSalvar: async (d) => {
-      const { error } = o ? await sb.from('obras').update(d).eq('id', o.id) : await sb.from('obras').insert(d);
-      if (erro(error)) return false;
-      location.hash.startsWith('#obra') || location.hash === '#obras' ? recarregar() : (location.hash = 'obras');
-    },
-  });
-}
+const TIPOS_OBRA = { manhwa: 'Manhwa', manga: 'Mangá', manhua: 'Manhua', webtoon: 'Webtoon', novel: 'Novel' };
+const PUBLICACAO = { publicado: ['Publicado', 'verde'], rascunho: ['Rascunho', 'laranja'], oculto: ['Oculto', 'cinza'] };
+const CLASSIFICACAO = { livre: 'Livre', '12': '+12', '14': '+14', '16': '+16', '18': '+18' };
+const POR_PAGINA = 10;
+const formObra = (o = null) => (location.hash = o ? `obra/${o.id}` : 'obra/nova');
+const compacto = (n) => Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
+const nomesCats = (ids) => (ids || []).map((id) => categorias.find((c) => c.id === id)?.nome).filter(Boolean);
+
 async function paginaObras() {
-  $('#pagina').innerHTML = `${cabecalho('Obras', 'Todas as obras da scan. Clique numa obra para ver e enviar capítulos.', '<span class="barra-topo" style="margin:0"><button class="btn" id="importar"><i data-lucide="download"></i> Importar do AniList</button><button class="btn btn-primario" id="nova">+ Nova obra</button></span>')}
-    <div class="caixa"><div class="barra-topo">
-      <input id="busca" placeholder="Buscar por título…"/>
-      <select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
-      <select id="f-status"><option value="">Todos os status</option>${Object.entries(STATUS_OBRA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
-    </div><div id="grade" class="grade"><p class="vazio">Carregando…</p></div></div>`;
+  let pagina = 1;
+  $('#pagina').innerHTML = `${cabecalho('Obras', 'Gerencie, adicione e edite as obras do site.', '', 'book-open')}
+    <div class="filtros">
+      <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar obra por título…"/></div>
+      <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="campo-ic"><i data-lucide="layers"></i><select id="f-status"><option value="">Todos os status</option>${Object.entries(PUBLICACAO).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>
+      <button class="btn" id="importar"><i data-lucide="download"></i> AniList</button>
+      <button class="btn btn-rosa" id="nova"><i data-lucide="plus"></i> Nova Obra</button>
+    </div>
+    <div class="caixa tabela-obras">
+      <div class="lote hidden" id="lote"><span id="lote-n"></span>
+        <button class="btn" data-lote="publicado">Publicar</button><button class="btn" data-lote="rascunho">Rascunho</button>
+        <button class="btn btn-perigo" data-lote="excluir"><i data-lucide="trash-2"></i> Excluir</button></div>
+      <div class="tabela-wrap" id="tab"><p class="vazio">Carregando…</p></div>
+      <div class="rodape-tab"><span id="mostrando"></span><div class="paginacao" id="pag"></div></div>
+    </div>`;
   $('#nova').onclick = () => formObra();
   $('#importar').onclick = () => abrirAniList();
-  let tm;
-  const filtrar = async () => {
-    let q = sb.from('obras').select('*').order('created_at', { ascending: false }).limit(300);
-    const b = $('#busca').value.trim(), c = $('#f-cat').value, s = $('#f-status').value;
-    if (b) q = q.ilike('titulo', `%${b}%`);
-    if (c) q = q.eq('categoria_id', c);
-    if (s) q = q.eq('status', s);
-    const { data: obras, error } = await q;
-    if (error) return ($('#grade').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
-    $('#grade').innerHTML = obras.length ? obras.map((o) => `
-      <div class="obra-card"><a href="#obra/${o.id}"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/>
-        ${o.destaque ? '<span class="selo"><i data-lucide="star"></i></span>' : ''}
-        <b>${esc(o.titulo)}</b><small>${esc(categorias.find((c2) => c2.id === o.categoria_id)?.nome || 'Sem categoria')} · ${STATUS_OBRA[o.status]}</small></a>
-        <div class="mini"><button class="btn" data-ed="${o.id}">Editar</button><button class="btn btn-perigo" data-del="${o.id}"><i data-lucide="trash-2"></i></button></div></div>`).join('')
-      : '<p class="vazio">Nenhuma obra encontrada 🌸</p>';
-    $$('[data-ed]').forEach((b2) => (b2.onclick = () => formObra(obras.find((o) => o.id == b2.dataset.ed))));
-    $$('[data-del]').forEach((b2) => (b2.onclick = () => excluir('obras', 'id', b2.dataset.del, filtrar)));
+
+  const selecionados = () => [...$$('[data-sel]:checked')].map((c) => Number(c.dataset.sel));
+  const atualizarLote = () => {
+    const n = selecionados().length;
+    $('#lote').classList.toggle('hidden', !n); $('#lote-n').textContent = `${n} selecionada(s)`;
   };
-  $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(filtrar, 400); };
-  $('#f-cat').onchange = filtrar; $('#f-status').onchange = filtrar;
-  filtrar();
+  $$('[data-lote]').forEach((b) => (b.onclick = async () => {
+    const ids = selecionados(); if (!ids.length) return;
+    if (b.dataset.lote === 'excluir') {
+      if (!confirm(`Excluir ${ids.length} obra(s)? Os capítulos também serão apagados.`)) return;
+      if (erro((await sb.from('obras').delete().in('id', ids)).error)) return;
+    } else if (erro((await sb.from('obras').update({ publicacao: b.dataset.lote }).in('id', ids)).error)) return;
+    toast('Feito! 🌸'); carregar();
+  }));
+
+  async function carregar() {
+    const de = (pagina - 1) * POR_PAGINA;
+    let q = sb.from('obras').select('id, titulo, capa_url, tipo, classificacao, categoria_ids, visualizacoes, publicacao, capitulos(count)', { count: 'exact' })
+      .order('created_at', { ascending: false }).range(de, de + POR_PAGINA - 1);
+    const b = $('#busca').value.trim(), c = $('#f-cat').value, st = $('#f-status').value;
+    if (b) q = q.ilike('titulo', `%${b}%`);
+    if (c) q = q.contains('categoria_ids', [Number(c)]);
+    if (st) q = q.eq('publicacao', st);
+    const { data: obras, count, error } = await q;
+    if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    $('#tab').innerHTML = obras.length ? `<table class="tab-obras"><thead><tr>
+        <th class="col-sel"><input type="checkbox" id="sel-todos"/></th><th>Capa</th><th>Título</th><th>Categorias</th>
+        <th>Capítulos</th><th>Visualizações</th><th>Status</th><th class="col-acoes">Ações</th></tr></thead><tbody>
+      ${obras.map((o) => {
+        const [pub, cor] = PUBLICACAO[o.publicacao] || PUBLICACAO.publicado;
+        const cats = nomesCats(o.categoria_ids);
+        return `<tr><td class="col-sel"><input type="checkbox" data-sel="${o.id}"/></td>
+          <td><img class="capa-mini" src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy"/></td>
+          <td><a class="titulo-obra" href="#obra/${o.id}">${esc(o.titulo)}</a>
+            <div class="selos"><span class="selo-tipo">${TIPOS_OBRA[o.tipo] || 'Manhwa'}</span>${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
+          <td>${cats.length ? `<span class="pilula">${esc(cats.slice(0, 3).join(', '))}${cats.length > 3 ? '…' : ''}</span>` : '<small class="mudo">—</small>'}</td>
+          <td class="nowrap"><i data-lucide="layers"></i> ${o.capitulos?.[0]?.count ?? 0}</td>
+          <td class="nowrap"><i data-lucide="eye"></i> ${compacto(o.visualizacoes)}</td>
+          <td><span class="status-pub ${cor}"><i class="ponto"></i>${pub}</span></td>
+          <td class="col-acoes nowrap"><a class="btn-ic" href="#obra/${o.id}" title="Editar"><i data-lucide="pencil"></i></a>
+            <a class="btn-ic" href="#obra/${o.id}/capitulos" title="Capítulos"><i data-lucide="eye"></i></a>
+            <button class="btn-ic perigo" data-del="${o.id}" title="Excluir"><i data-lucide="trash-2"></i></button></td></tr>`;
+      }).join('')}</tbody></table>` : '<p class="vazio">Nenhuma obra encontrada 🌸</p>';
+    $('#mostrando').textContent = count ? `Mostrando ${de + 1} – ${de + obras.length} de ${count.toLocaleString('pt-BR')} obras` : '';
+    paginacao(Math.ceil((count || 0) / POR_PAGINA));
+    $('#sel-todos')?.addEventListener('change', (e) => { $$('[data-sel]').forEach((c) => (c.checked = e.target.checked)); atualizarLote(); });
+    $$('[data-sel]').forEach((c) => (c.onchange = atualizarLote));
+    $$('#tab [data-del]').forEach((b2) => (b2.onclick = () => excluir('obras', 'id', b2.dataset.del, carregar)));
+    atualizarLote();
+  }
+  function paginacao(total) {
+    if (total <= 1) return ($('#pag').innerHTML = '');
+    const nums = [...new Set([1, 2, 3, pagina - 1, pagina, pagina + 1, total])].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+    let html = `<button class="pg" data-pg="${pagina - 1}" ${pagina === 1 ? 'disabled' : ''}><i data-lucide="chevron-left"></i></button>`;
+    nums.forEach((n, i) => {
+      if (i && n - nums[i - 1] > 1) html += '<span class="pg-reti">…</span>';
+      html += `<button class="pg ${n === pagina ? 'atual' : ''}" data-pg="${n}">${n}</button>`;
+    });
+    html += `<button class="pg" data-pg="${pagina + 1}" ${pagina === total ? 'disabled' : ''}><i data-lucide="chevron-right"></i></button>`;
+    $('#pag').innerHTML = html;
+    $$('[data-pg]').forEach((b) => (b.onclick = () => { pagina = Number(b.dataset.pg); carregar(); }));
+  }
+  let tm;
+  $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { pagina = 1; carregar(); }, 400); };
+  $('#f-cat').onchange = $('#f-status').onchange = () => { pagina = 1; carregar(); };
+  carregar();
 }
 
 // ---------- 2a. Importar do AniList ----------
@@ -331,6 +384,8 @@ async function importarAniList(lista) {
       nota: m.averageScore,
       status: STATUS_ANILIST[m.status] || 'em_andamento',
       categoria_id: categorias.find((c) => c.nome === m.genres[0])?.id ?? null,
+      categoria_ids: m.genres.map((g) => categorias.find((c) => c.nome === g)?.id).filter(Boolean),
+      tipo: { JP: 'manga', KR: 'manhwa', CN: 'manhua', TW: 'manhua' }[m.countryOfOrigin] || 'manhwa',
     };
   });
   const { error } = await sb.from('obras').upsert(linhas, { onConflict: 'anilist_id', ignoreDuplicates: true });
@@ -374,33 +429,173 @@ function abrirAniList() {
   buscarAniList();
 }
 
-// ---------- 2b. Obra + capítulos ----------
-async function paginaObra(id) {
-  const { data: o, error } = await sb.from('obras').select('*').eq('id', id).maybeSingle();
-  if (error || !o) return ($('#pagina').innerHTML = '<p class="vazio">Obra não encontrada.</p>');
-  $('#pagina').innerHTML = `<a href="#obras" class="voltar"><i data-lucide="arrow-left"></i> Voltar para Obras</a>
-    <div class="caixa obra-det">
-      <img src="${esc(o.capa_url || 'assets/moti.webp')}"/>
-      <div><h1 class="titulo sem-flor">${esc(o.titulo)}</h1>
-        <p class="desc">${esc(o.autor || 'Autor desconhecido')} · ${esc(categorias.find((c) => c.id === o.categoria_id)?.nome || 'Sem categoria')} · <span class="tag">${STATUS_OBRA[o.status]}</span></p>
-        <p>${esc(o.descricao || 'Sem sinopse.')}</p>
-        <div class="barra-topo" style="margin-top:14px"><button class="btn" id="ed">Editar obra</button>
-        <button class="btn btn-primario" id="novo-cap">+ Novo capítulo</button></div></div>
-    </div>
-    <div class="caixa"><h2><i data-lucide="library"></i> Capítulos</h2><div id="caps" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
-  $('#ed').onclick = () => formObra(o);
-  $('#novo-cap').onclick = () => formCapitulo(o);
-  const { data: caps } = await sb.from('capitulos').select('*').eq('obra_id', id).order('numero', { ascending: false });
-  $('#caps').innerHTML = caps?.length ? `<table><thead><tr><th>Nº</th><th>Título</th><th>Páginas</th><th>Data</th><th></th></tr></thead><tbody>
-    ${caps.map((c) => `<tr><td><b>${c.numero}</b></td><td>${esc(c.titulo || '—')}</td><td>${c.paginas.length}</td><td>${data(c.created_at)}</td>
-      <td class="nowrap"><button class="btn" data-ver="${c.id}">Ver</button><button class="btn" data-ed="${c.id}">Editar</button>
-      <button class="btn btn-perigo" data-del="${c.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>`
-    : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
-  const acha = (b) => caps.find((c) => c.id == b.dataset.ver || c.id == b.dataset.ed);
-  $$('[data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b))));
-  $$('#caps [data-ed]').forEach((b) => (b.onclick = () => formCapitulo(o, acha(b))));
-  $$('#caps [data-del]').forEach((b) => (b.onclick = () => excluir('capitulos', 'id', b.dataset.del, recarregar)));
+// ---------- 2b. Editar / nova obra ----------
+async function paginaObra(id, abaInicial = 'info') {
+  const nova = id === 'nova';
+  let o = { titulo: '', tipo: 'manhwa', publicacao: 'publicado', classificacao: 'livre', status: 'em_andamento', categoria_ids: [], comentarios: true, destaque: false };
+  if (!nova) {
+    const { data: d, error } = await sb.from('obras').select('*').eq('id', id).maybeSingle();
+    if (error || !d) return ($('#pagina').innerHTML = '<p class="vazio">Obra não encontrada.</p>');
+    o = d;
+  }
+  let cats = [...(o.categoria_ids || [])];
+  const arq = { capa: null, banner: null };
+  const sel = (nome, opcoes, atual) => `<select name="${nome}">${Object.entries(opcoes).map(([k, v]) => `<option value="${k}" ${k === String(atual) ? 'selected' : ''}>${Array.isArray(v) ? v[0] : v}</option>`).join('')}</select>`;
+  const abas = [['info', 'Informações', 'info'], ['detalhes', 'Detalhes', 'list'], ['capitulos', 'Capítulos', 'layers'], ['config', 'Configurações', 'settings']];
+
+  $('#pagina').innerHTML = `${cabecalho(nova ? 'Nova Obra' : 'Editar Obra', nova ? 'Preencha as informações da nova obra.' : 'Altere as informações, configurações e detalhes da obra.', '', nova ? 'book-plus' : 'square-pen')}
+    <form id="form-obra" class="editor">
+      <aside class="caixa editor-midia">
+        <div class="capa-grande"><img id="prev-capa" src="${esc(o.capa_url || 'assets/moti.webp')}"/>
+          <label class="btn-ic sobre" title="Trocar capa"><i data-lucide="square-pen"></i><input type="file" accept="image/*" id="arq-capa" hidden/></label></div>
+        <label class="btn btn-largo"><i data-lucide="upload"></i> Alterar Capa<input type="file" accept="image/*" id="arq-capa2" hidden/></label>
+        <p class="rot-banner">Banner <span>(Opcional)</span></p>
+        <div class="banner-mini"><img id="prev-banner" src="${esc(o.banner_url || '')}" ${o.banner_url ? '' : 'hidden'}/>
+          <label class="btn-ic sobre" title="Trocar banner"><i data-lucide="square-pen"></i><input type="file" accept="image/*" id="arq-banner" hidden/></label></div>
+        <label class="btn btn-largo"><i data-lucide="upload"></i> Alterar Banner<input type="file" accept="image/*" id="arq-banner2" hidden/></label>
+      </aside>
+
+      <section class="caixa editor-abas">
+        <div class="abas-obra">${abas.map(([k, n, ic]) => `<button type="button" class="aba-obra ${k === abaInicial ? 'ativa' : ''}" data-aba="${k}" ${nova && k === 'capitulos' ? 'disabled title="Salve a obra primeiro"' : ''}><i data-lucide="${ic}"></i>${n}</button>`).join('')}</div>
+
+        <div class="painel-aba" data-painel="info">
+          <div class="grade-campos">
+            <label>Título da Obra <em>*</em><input name="titulo" required value="${esc(o.titulo)}"/></label>
+            <label>Título Alternativo<input name="titulo_original" value="${esc(o.titulo_original)}"/></label>
+            <label>Tipo <em>*</em><div class="campo-ic"><i data-lucide="book-open"></i>${sel('tipo', TIPOS_OBRA, o.tipo)}</div></label>
+            <label>Status <em>*</em><div class="campo-ic"><i class="ponto ${PUBLICACAO[o.publicacao]?.[1] || 'verde'}" id="ponto-pub"></i>${sel('publicacao', PUBLICACAO, o.publicacao)}</div></label>
+          </div>
+          <div class="grade-campos cats-linha">
+            <div><span class="rot">Categorias <em>*</em></span><div class="chips-cat" id="chips-cat"></div></div>
+            <label>Classificação<div class="campo-ic">${sel('classificacao', CLASSIFICACAO, o.classificacao)}</div></label>
+          </div>
+          <label>Sinopse <em>*</em><div class="contador-wrap"><textarea name="descricao" rows="5" maxlength="2000" id="sinopse">${esc(o.descricao)}</textarea><small id="contador"></small></div></label>
+        </div>
+
+        <div class="painel-aba" data-painel="detalhes">
+          <div class="grade-campos">
+            <label>Autor(a)<input name="autor" value="${esc(o.autor)}"/></label>
+            <label>Artista<input name="artista" value="${esc(o.artista)}"/></label>
+            <label>Lançamento<div class="campo-ic">${sel('status', STATUS_OBRA, o.status)}</div></label>
+            <label>Ano<input name="ano" type="number" min="1900" max="2100" value="${esc(o.ano)}"/></label>
+            <label>Nota (0–100)<input name="nota" type="number" min="0" max="100" value="${esc(o.nota)}"/></label>
+            <label>ID no AniList<input value="${esc(o.anilist_id || '—')}" disabled/></label>
+          </div>
+        </div>
+
+        <div class="painel-aba" data-painel="capitulos">
+          <div class="cab-cap"><b>Capítulos</b><button type="button" class="btn btn-rosa" id="novo-cap"><i data-lucide="plus"></i> Novo capítulo</button></div>
+          <div id="caps" class="tabela-wrap"></div>
+        </div>
+
+        <div class="painel-aba" data-painel="config">
+          <div class="grade-campos">
+            <label>Slug (endereço no site)<input name="slug" value="${esc(o.slug)}" placeholder="gerado pelo título"/></label>
+            <label>Visualizações<input name="visualizacoes" type="number" min="0" value="${esc(o.visualizacoes ?? 0)}"/></label>
+          </div>
+          <label class="check"><input type="checkbox" name="destaque" ${o.destaque ? 'checked' : ''}/> Destaque na página inicial</label>
+          <label class="check"><input type="checkbox" name="comentarios" ${o.comentarios !== false ? 'checked' : ''}/> Permitir comentários</label>
+        </div>
+      </section>
+
+      <div class="caixa editor-rodape">
+        <a href="#obras" class="btn"><i data-lucide="arrow-left"></i> Voltar</a>
+        <span class="barra-topo" style="margin:0">
+          ${nova ? '' : '<button type="button" class="btn btn-excluir" id="excluir-obra"><i data-lucide="trash-2"></i> Excluir Obra</button>'}
+          <button class="btn btn-primario" id="salvar-obra"><i data-lucide="save"></i> ${nova ? 'Criar Obra' : 'Salvar Alterações'}</button></span>
+      </div>
+    </form>`;
+
+  // abas
+  const mostrarAba = (k) => {
+    $$('.aba-obra').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === k));
+    $$('.painel-aba').forEach((p) => p.classList.toggle('hidden', p.dataset.painel !== k));
+    if (k === 'capitulos' && !nova) carregarCapitulos(o);
+  };
+  $$('.aba-obra').forEach((b) => (b.onclick = () => mostrarAba(b.dataset.aba)));
+  mostrarAba(nova && abaInicial === 'capitulos' ? 'info' : abaInicial);
+
+  // imagens
+  const prever = (inp, tipo) => (inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return;
+    arq[tipo] = f; const img = $('#prev-' + tipo); img.src = URL.createObjectURL(f); img.hidden = false;
+  });
+  prever($('#arq-capa'), 'capa'); prever($('#arq-capa2'), 'capa'); prever($('#arq-banner'), 'banner'); prever($('#arq-banner2'), 'banner');
+
+  // categorias em chips
+  const desenharCats = () => {
+    const livres = categorias.filter((c) => !cats.includes(c.id));
+    $('#chips-cat').innerHTML = nomesCats(cats).map((n, i) => `<span class="chip-cat">${esc(n)}<button type="button" data-tirar="${cats[i]}"><i data-lucide="x"></i></button></span>`).join('')
+      + `<span class="add-cat"><i data-lucide="plus"></i> Adicionar<select id="add-cat"><option value=""></option>${livres.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}<option value="__nova">+ Criar nova…</option></select></span>`;
+    $$('[data-tirar]').forEach((b) => (b.onclick = () => { cats = cats.filter((x) => x != b.dataset.tirar); desenharCats(); }));
+    $('#add-cat').onchange = async (e) => {
+      let v = e.target.value;
+      if (v === '__nova') {
+        const nome = prompt('Nome da nova categoria:')?.trim();
+        if (!nome) return desenharCats();
+        const { data: c, error } = await sb.from('categorias').insert({ nome }).select().single();
+        if (erro(error)) return desenharCats();
+        await carregarCategorias(); v = c.id;
+      }
+      if (v) cats.push(Number(v));
+      desenharCats();
+    };
+  };
+  desenharCats();
+
+  // contador da sinopse e cor do status
+  const cont = () => ($('#contador').textContent = `${$('#sinopse').value.length} / 2000`);
+  $('#sinopse').oninput = cont; cont();
+  const f = $('#form-obra');
+  f.elements.publicacao.onchange = (e) => ($('#ponto-pub').className = 'ponto ' + PUBLICACAO[e.target.value][1]);
+
+  // salvar
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!cats.length) { mostrarAba('info'); return toast('Escolha pelo menos uma categoria.'); }
+    const btn = $('#salvar-obra'); btn.disabled = true;
+    try {
+      const val = (k) => f.elements[k].value.trim() || null;
+      const num = (k) => (f.elements[k].value === '' ? null : Number(f.elements[k].value));
+      const d = {
+        titulo: val('titulo'), titulo_original: val('titulo_original'), tipo: val('tipo'), publicacao: val('publicacao'),
+        classificacao: val('classificacao'), descricao: val('descricao'), autor: val('autor'), artista: val('artista'),
+        status: val('status'), ano: num('ano'), nota: num('nota'), visualizacoes: num('visualizacoes') || 0,
+        destaque: f.elements.destaque.checked, comentarios: f.elements.comentarios.checked,
+        slug: val('slug') || f.elements.titulo.value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        categoria_ids: cats, categoria_id: cats[0] ?? null,
+      };
+      if (arq.capa) d.capa_url = await upload(arq.capa, 'capas');
+      if (arq.banner) d.banner_url = await upload(arq.banner, 'banners');
+      if (nova) {
+        const { data: criada, error } = await sb.from('obras').insert(d).select('id').single();
+        if (erro(error)) return;
+        toast('Obra criada! 🌸'); location.hash = `obra/${criada.id}/capitulos`;
+      } else {
+        if (erro((await sb.from('obras').update(d).eq('id', o.id)).error)) return;
+        Object.assign(o, d); arq.capa = arq.banner = null; toast('Alterações salvas! 🌸');
+      }
+    } catch (e2) { toast('Erro: ' + e2.message); } finally { btn.disabled = false; }
+  };
+  $('#excluir-obra')?.addEventListener('click', () => excluir('obras', 'id', o.id, () => (location.hash = 'obras')));
+  $('#novo-cap')?.addEventListener('click', () => formCapitulo(o));
 }
+
+async function carregarCapitulos(o) {
+  $('#caps').innerHTML = '<p class="vazio">Carregando…</p>';
+  const { data: caps } = await sb.from('capitulos').select('*').eq('obra_id', o.id).order('numero', { ascending: false });
+  $('#caps').innerHTML = caps?.length ? `<table><thead><tr><th>Nº</th><th>Título</th><th>Páginas</th><th>Data</th><th class="col-acoes">Ações</th></tr></thead><tbody>
+    ${caps.map((c) => `<tr><td><b>${c.numero}</b></td><td>${esc(c.titulo || '—')}</td><td>${c.paginas.length}</td><td>${data(c.created_at)}</td>
+      <td class="col-acoes nowrap"><button type="button" class="btn-ic" data-ed="${c.id}" title="Editar"><i data-lucide="pencil"></i></button>
+      <button type="button" class="btn-ic" data-ver="${c.id}" title="Ler"><i data-lucide="eye"></i></button>
+      <button type="button" class="btn-ic perigo" data-del="${c.id}" title="Excluir"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>`
+    : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
+  const acha = (b) => caps.find((c) => c.id == (b.dataset.ver || b.dataset.ed));
+  $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b))));
+  $$('#caps [data-ed]').forEach((b) => (b.onclick = () => formCapitulo(o, acha(b))));
+  $$('#caps [data-del]').forEach((b) => (b.onclick = () => excluir('capitulos', 'id', b.dataset.del, () => carregarCapitulos(o))));
+}
+
 function formCapitulo(obra, cap = null) {
   formulario({
     titulo: cap ? `Editar capítulo ${cap.numero}` : `Novo capítulo — ${esc(obra.titulo)}`, valores: cap || {},
@@ -419,7 +614,7 @@ function formCapitulo(obra, cap = null) {
       d.obra_id = obra.id;
       const { error } = cap ? await sb.from('capitulos').update(d).eq('id', cap.id) : await sb.from('capitulos').insert(d);
       if (erro(error)) return false;
-      recarregar();
+      carregarCapitulos(obra);
     },
   });
 }
@@ -433,7 +628,7 @@ function verCapitulo(c) {
 
 // ================= 3. USUÁRIOS =================
 async function paginaUsuarios() {
-  $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas cadastradas no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.')}
+  $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas cadastradas no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '', 'users')}
     <div class="caixa"><div class="barra-topo">
       <input id="busca" placeholder="Buscar por nome ou e-mail…"/>
       <select id="f-cargo"><option value="">Todos os cargos</option><option>admin</option><option>moderador</option><option>leitor</option></select>
@@ -487,12 +682,12 @@ function formCategoria(c = null) {
   });
 }
 async function paginaCategorias() {
-  $('#pagina').innerHTML = `${cabecalho('Categorias', 'Gêneros usados para organizar as obras.', '<button class="btn btn-primario" id="nova">+ Nova categoria</button>')}
+  $('#pagina').innerHTML = `${cabecalho('Categorias', 'Gêneros usados para organizar as obras.', '<button class="btn btn-primario" id="nova">+ Nova categoria</button>', 'tag')}
     <div class="caixa"><div id="cats" class="chips"><p class="vazio">Carregando…</p></div></div>`;
   $('#nova').onclick = () => formCategoria();
   await carregarCategorias();
-  const { data: obras } = await sb.from('obras').select('categoria_id');
-  const conta = {}; (obras || []).forEach((o) => (conta[o.categoria_id] = (conta[o.categoria_id] || 0) + 1));
+  const { data: obras } = await sb.from('obras').select('categoria_ids');
+  const conta = {}; (obras || []).forEach((o) => (o.categoria_ids || []).forEach((id) => (conta[id] = (conta[id] || 0) + 1)));
   $('#cats').innerHTML = categorias.length ? categorias.map((c) => `<div class="chip"><span><i data-lucide="tag"></i> <b>${esc(c.nome)}</b> <small>${conta[c.id] || 0} obras</small></span>
       <span><button class="btn" data-ed="${c.id}"><i data-lucide="pencil"></i></button><button class="btn btn-perigo" data-del="${c.id}"><i data-lucide="trash-2"></i></button></span></div>`).join('')
     : '<p class="vazio">Nenhuma categoria ainda 🌸</p>';
@@ -518,7 +713,7 @@ function formAnuncio(a = null) {
   });
 }
 async function paginaAnuncios() {
-  $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Banners e avisos exibidos no site.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>')}
+  $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Banners e avisos exibidos no site.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
     <div id="ans" class="grade-anuncios"><p class="vazio">Carregando…</p></div>`;
   $('#novo').onclick = () => formAnuncio();
   const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
@@ -538,7 +733,7 @@ async function paginaAnuncios() {
 // ================= 6. ADS UNITY =================
 const TIPOS_AD = [['banner', 'Banner'], ['interstitial', 'Intersticial'], ['rewarded', 'Recompensado']];
 async function paginaAds() {
-  $('#pagina').innerHTML = `${cabecalho('Ads Unity', 'Game IDs e placements do Unity Ads usados pelo app.', '<button class="btn btn-primario" id="novo">+ Novo placement</button>')}
+  $('#pagina').innerHTML = `${cabecalho('Ads Unity', 'Game IDs e placements do Unity Ads usados pelo app.', '<button class="btn btn-primario" id="novo">+ Novo placement</button>', 'box')}
     <div class="caixa"><div id="tab" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
   const form = (a = null) => formulario({
     titulo: a ? 'Editar placement' : 'Novo placement', valores: a || {},
@@ -571,7 +766,7 @@ async function paginaAds() {
 // ================= 7. MODERADO =================
 async function paginaModerado(aba = 'pendente') {
   const abas = [['pendente', 'Pendentes', 'clock'], ['aprovado', 'Aprovados', 'circle-check'], ['removido', 'Removidos', 'ban']];
-  $('#pagina').innerHTML = `${cabecalho('Moderado', 'Comentários e denúncias enviados pelos leitores.')}
+  $('#pagina').innerHTML = `${cabecalho('Moderado', 'Comentários e denúncias enviados pelos leitores.', '', 'shield-check')}
     <div class="abas">${abas.map(([k, n, ic]) => `<button class="aba ${k === aba ? 'ativa' : ''}" data-aba="${k}"><i data-lucide="${ic}"></i>${n} <span id="c-${k}"></span></button>`).join('')}</div>
     <div id="itens" class="lista"><p class="vazio">Carregando…</p></div>`;
   $$('[data-aba]').forEach((b) => (b.onclick = () => paginaModerado(b.dataset.aba)));
@@ -605,7 +800,7 @@ const CONFIGS = [
   { k: 'manutencao', l: 'Site em manutenção', t: 'bool', padrao: false },
 ];
 async function paginaConfig() {
-  $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais do site.')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
+  $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais do site.', '', 'settings')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
   const { data: linhas } = await sb.from('configuracoes').select('*');
   const v = {}; (linhas || []).forEach((l) => (v[l.chave] = l.valor));
   $('#cfg').innerHTML = `<form id="form-cfg">${CONFIGS.map((c) => {
