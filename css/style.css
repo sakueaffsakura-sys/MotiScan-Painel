@@ -343,7 +343,7 @@ td select { width: auto; margin: 0; padding: 6px 10px; }
 .btn-ic.perigo { color: #ff6f8f; border-color: rgba(255,100,130,.5); background: rgba(255,60,100,.1); }
 
 /* filtros */
-.filtros { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 14px; margin-bottom: 18px; }
+.filtros { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto auto auto; gap: 14px; margin-bottom: 18px; }
 .campo-ic { position: relative; display: flex; align-items: center; }
 .campo-ic > svg, .campo-ic > .ponto { position: absolute; left: 14px; pointer-events: none; color: var(--mudo); }
 .campo-ic input, .campo-ic select { margin: 0; padding-left: 44px; height: 54px; border-radius: 14px; }

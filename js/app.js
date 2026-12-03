@@ -284,6 +284,7 @@ async function paginaObras() {
       <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar obra por título…"/></div>
       <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
       <div class="campo-ic"><i data-lucide="layers"></i><select id="f-status"><option value="">Todos os status</option>${Object.entries(PUBLICACAO).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>
+      <button class="btn" id="importar-bm"><i data-lucide="flower"></i> Better Mangá</button>
       <button class="btn" id="importar"><i data-lucide="download"></i> AniList</button>
       <button class="btn btn-rosa" id="nova"><i data-lucide="plus"></i> Nova Obra</button>
     </div>
@@ -296,6 +297,7 @@ async function paginaObras() {
     </div>`;
   $('#nova').onclick = () => formObra();
   $('#importar').onclick = () => abrirAniList();
+  $('#importar-bm').onclick = () => abrirBetterManga();
 
   const selecionados = () => [...$$('[data-sel]:checked')].map((c) => Number(c.dataset.sel));
   const atualizarLote = () => {
@@ -481,6 +483,157 @@ function abrirAniList() {
     e.target.disabled = true; await importarAniList(sel); e.target.disabled = false;
   };
   buscarAniList();
+}
+
+// ---------- 2c. Importar shoujos do Better Mangá ----------
+const bm = supabase.createClient(window.MOTI_CONFIG.BM_URL, window.MOTI_CONFIG.BM_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bm-leitura' } });
+const BM_SHOUJO = ['Shoujo', 'Shoujo2'];
+const BM_CAMPOS = 'id, title, alt_titles, synopsis, cover_url, banner_url, author, artist, genres, status, age_rating, views, slug, chapter_count, anilist_id';
+let bmPagina = 1, bmLista = [];
+
+function statusBM(t) {
+  const s = (t || '').toLowerCase();
+  if (/complet|finaliz|finished|completed/.test(s)) return 'completo';
+  if (/hiat|cancel|pausad/.test(s)) return 'hiato';
+  return 'em_andamento';
+}
+function classifBM(a) { return { L: 'livre', '10': 'livre', '12': '12', '14': '14', '16': '16', '18': '18' }[a] || 'livre'; }
+
+async function buscarBM() {
+  const termo = $('#bm-busca').value.trim();
+  const de = (bmPagina - 1) * 20;
+  $('#bm-res').innerHTML = '<p class="vazio">Buscando no Better Mangá…</p>';
+  let q = bm.from('series').select(BM_CAMPOS, { count: 'exact' }).in('kind', BM_SHOUJO).eq('published', true)
+    .order('views', { ascending: false }).range(de, de + 19);
+  if (termo) q = q.ilike('title', `%${termo}%`);
+  const { data: lista, count, error } = await q;
+  if (error) return ($('#bm-res').innerHTML = `<p class="vazio">Erro ao ler o Better Mangá: ${esc(error.message)}</p>`);
+  bmLista = lista;
+  const ids = lista.map((m) => m.id);
+  const { data: ja } = ids.length ? await sb.from('obras').select('bettermanga_id').in('bettermanga_id', ids) : { data: [] };
+  const importados = new Set((ja || []).map((o) => o.bettermanga_id));
+  $('#bm-res').innerHTML = lista.length ? lista.map((m, i) => `
+    <label class="ani-item ${importados.has(m.id) ? 'ja' : ''}">
+      <input type="checkbox" data-bm="${i}" ${importados.has(m.id) ? 'disabled' : ''}/>
+      <img src="${esc(m.cover_url || 'assets/moti.webp')}" loading="lazy"/>
+      <div><b>${esc(m.title)}</b><small>${m.chapter_count || 0} capítulos · ${esc(m.status || '')}</small>
+        <small>${esc((m.genres || []).slice(0, 4).join(', '))}</small>
+        ${importados.has(m.id) ? '<span class="tag">Já importada</span>' : ''}</div></label>`).join('')
+    : '<p class="vazio">Nenhuma obra shoujo encontrada.</p>';
+  const total = Math.max(1, Math.ceil((count || 0) / 20));
+  $('#bm-pag').textContent = `Página ${bmPagina} de ${total} · ${count || 0} shoujos`;
+  $('#bm-ant').disabled = bmPagina === 1; $('#bm-prox').disabled = bmPagina >= total;
+}
+
+async function capitulosBM(serieId) {
+  const todos = [];
+  for (let de = 0; ; de += 500) {
+    const { data: d, error } = await bm.from('chapters').select('id, number, title, pages, created_at').eq('series_id', serieId).eq('published', true)
+      .order('number').range(de, de + 499);
+    if (error) throw error;
+    todos.push(...d); if (d.length < 500) break;
+  }
+  return todos;
+}
+
+async function copiarCapitulos(obraId, serieId) {
+  const caps = await capitulosBM(serieId);
+  const linhas = caps.map((c) => ({
+    obra_id: obraId, bettermanga_id: c.id, numero: c.number, titulo: c.title,
+    paginas: Array.isArray(c.pages) ? c.pages.filter((u) => typeof u === 'string') : [], created_at: c.created_at,
+  }));
+  for (let i = 0; i < linhas.length; i += 100) {
+    const { error } = await sb.from('capitulos').upsert(linhas.slice(i, i + 100), { onConflict: 'bettermanga_id', ignoreDuplicates: true });
+    if (error) throw error;
+  }
+  return linhas.length;
+}
+
+async function importarBM(lista, avisar) {
+  const generos = [...new Set(lista.flatMap((m) => m.genres || []))];
+  if (generos.length) {
+    const { error } = await sb.from('categorias').upsert(generos.map((nome) => ({ nome })), { onConflict: 'nome', ignoreDuplicates: true });
+    if (error) throw error;
+    await carregarCategorias();
+  }
+  let feitas = 0, caps = 0;
+  for (const m of lista) {
+    avisar(`Importando ${feitas + 1} de ${lista.length}: ${m.title}…`);
+    const ids = (m.genres || []).map((g) => categorias.find((c) => c.nome === g)?.id).filter(Boolean);
+    const { data: obra, error } = await sb.from('obras').upsert({
+      bettermanga_id: m.id, titulo: m.title, titulo_original: m.alt_titles, descricao: m.synopsis,
+      capa_url: m.cover_url, banner_url: m.banner_url, autor: m.author, artista: m.artist,
+      generos: m.genres || [], categoria_ids: ids, categoria_id: ids[0] ?? null,
+      status: statusBM(m.status), classificacao: classifBM(m.age_rating), visualizacoes: m.views || 0,
+      slug: m.slug, anilist_id: m.anilist_id || null, tipo: 'manhwa', publicacao: 'publicado',
+    }, { onConflict: 'bettermanga_id' }).select('id').single();
+    if (error) throw error;
+    caps += await copiarCapitulos(obra.id, m.id);
+    feitas++;
+  }
+  return { feitas, caps };
+}
+
+async function sincronizarBM(avisar) {
+  const { data: obras, error } = await sb.from('obras').select('id, titulo, bettermanga_id').not('bettermanga_id', 'is', null);
+  if (error) throw error;
+  let novos = 0;
+  for (const [i, o] of obras.entries()) {
+    avisar(`Conferindo ${i + 1} de ${obras.length}: ${o.titulo}…`);
+    const { count: antes } = await sb.from('capitulos').select('*', { count: 'exact', head: true }).eq('obra_id', o.id);
+    await copiarCapitulos(o.id, o.bettermanga_id);
+    const { count: depois } = await sb.from('capitulos').select('*', { count: 'exact', head: true }).eq('obra_id', o.id);
+    novos += (depois || 0) - (antes || 0);
+  }
+  return { obras: obras.length, novos };
+}
+
+function abrirBetterManga() {
+  bmPagina = 1;
+  $('#modal-box').classList.add('largo');
+  $('#modal-box').innerHTML = `<h3><i data-lucide="flower"></i> Shoujos do Better Mangá</h3>
+    <p class="desc" style="margin:-8px 0 14px">Só aparecem obras do formato <b>Shoujo</b> publicadas no Better Mangá. A importação copia a obra e todos os capítulos.</p>
+    <div class="barra-topo">
+      <input id="bm-busca" placeholder="Buscar shoujo pelo título…"/>
+      <button class="btn" id="bm-buscar"><i data-lucide="search"></i> Buscar</button>
+      <button class="btn" id="bm-sinc" title="Puxa capítulos novos das obras já importadas"><i data-lucide="refresh-cw"></i> Sincronizar capítulos</button>
+    </div>
+    <div id="bm-res" class="ani-lista"></div>
+    <p id="bm-prog" class="desc"></p>
+    <div class="modal-acoes" style="justify-content:space-between;flex-wrap:wrap">
+      <span class="barra-topo" style="margin:0;align-items:center">
+        <button class="btn" id="bm-ant"><i data-lucide="chevron-left"></i></button><small id="bm-pag"></small>
+        <button class="btn" id="bm-prox"><i data-lucide="chevron-right"></i></button></span>
+      <span class="barra-topo" style="margin:0">
+        <button class="btn" id="bm-todas">Marcar página</button>
+        <button class="btn" id="cancelar">Fechar</button>
+        <button class="btn btn-primario" id="bm-importar"><i data-lucide="download"></i> Importar selecionadas</button></span>
+    </div>`;
+  $('#modal').classList.remove('hidden');
+  const avisar = (t) => ($('#bm-prog').textContent = t);
+  const ocupado = (sim) => $$('#modal-box button').forEach((b) => (b.disabled = sim));
+  $('#cancelar').onclick = () => { fecharModal(); if (location.hash === '#obras') recarregar(); };
+  const nova = () => { bmPagina = 1; buscarBM(); };
+  $('#bm-buscar').onclick = nova;
+  $('#bm-busca').onkeydown = (e) => { if (e.key === 'Enter') nova(); };
+  $('#bm-ant').onclick = () => { bmPagina--; buscarBM(); };
+  $('#bm-prox').onclick = () => { bmPagina++; buscarBM(); };
+  $('#bm-todas').onclick = () => $$('[data-bm]:not(:disabled)').forEach((c) => (c.checked = true));
+  $('#bm-importar').onclick = async () => {
+    const sel = [...$$('[data-bm]:checked')].map((c) => bmLista[c.dataset.bm]);
+    if (!sel.length) return toast('Marque pelo menos uma obra.');
+    ocupado(true);
+    try { const r = await importarBM(sel, avisar); avisar(''); toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados! 🌸`); }
+    catch (e) { avisar('Erro: ' + e.message); }
+    ocupado(false); buscarBM();
+  };
+  $('#bm-sinc').onclick = async () => {
+    ocupado(true);
+    try { const r = await sincronizarBM(avisar); avisar(`Pronto: ${r.obras} obra(s) conferidas, ${r.novos} capítulo(s) novo(s).`); }
+    catch (e) { avisar('Erro: ' + e.message); }
+    ocupado(false);
+  };
+  buscarBM();
 }
 
 // ---------- 2b. Editar / nova obra ----------
