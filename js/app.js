@@ -3,7 +3,16 @@ const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.MOTI_CONFIG;
 // Login obrigatório sempre: a sessão fica só nesta aba (sessionStorage) e some ao fechar o painel
 try { Object.keys(localStorage).filter((k) => /^sb-.*-auth-token/.test(k) || k === 'moti_temporaria').forEach((k) => localStorage.removeItem(k)); } catch (_) {}
 const armazenamentoAba = (() => { try { sessionStorage.setItem('_t', '1'); sessionStorage.removeItem('_t'); return sessionStorage; } catch (_) { return undefined; } })();
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storage: armazenamentoAba, persistSession: !!armazenamentoAba } });
+// Barra de carregamento no topo enquanto há pedidos ao servidor (mostra que o clique foi recebido)
+let pedidosAbertos = 0, tBarra;
+function barraCarregando(delta) {
+  pedidosAbertos = Math.max(0, pedidosAbertos + delta);
+  const b = document.getElementById('carregando'); if (!b) return;
+  clearTimeout(tBarra);
+  if (pedidosAbertos) b.classList.add('ativo'); else tBarra = setTimeout(() => b.classList.remove('ativo'), 150);
+}
+const fetchContado = async (...args) => { barraCarregando(1); try { return await fetch(...args); } finally { barraCarregando(-1); } };
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storage: armazenamentoAba, persistSession: !!armazenamentoAba }, global: { fetch: fetchContado } });
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +36,8 @@ function toast(msg) {
 function erro(e) { if (e) { toast('Erro: ' + e.message); return true; } return false; }
 function petalas() {
   const box = $('#petalas');
-  for (let i = 0; i < 14; i++) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < (innerWidth < 700 ? 4 : 7); i++) {
     const p = document.createElement('i'); p.className = 'petala';
     p.style.left = Math.random() * 110 + '%';
     p.style.animationDuration = 8 + Math.random() * 10 + 's';
@@ -119,6 +129,7 @@ async function checarSessao() {
   $('#tela-app').classList.remove('hidden');
   await carregarCategorias();
   navegar();
+  atualizarSino();
 }
 function mostrarLogin(msg = '') {
   $('#tela-app').classList.add('hidden');
@@ -208,7 +219,6 @@ function navegar() {
     : rota === 'obra' ? `<a href="#obras">Obras</a><i data-lucide="chevron-right"></i><b>${param === 'nova' ? 'Nova Obra' : 'Editar Obra'}</b>`
     : `<a href="#painel">Painel</a><i data-lucide="chevron-right"></i><b>${esc(nomeMenu)}</b>`);
   (PAGINAS[rota] || paginaPainel)(param, extra);
-  atualizarSino();
 }
 const recarregar = () => navegar();
 window.addEventListener('hashchange', () => { if (!$('#tela-app').classList.contains('hidden')) navegar(); });
@@ -251,17 +261,21 @@ async function paginaPainel() {
     tipo === 'ir' ? (location.hash = alvo) : novos[alvo]();
   }));
 
-  const contagens = await Promise.all(cards.map(([t]) => sb.from(t).select('*', { count: 'exact', head: true }).then((r) => r.count ?? 0)));
+  // tudo em paralelo: contagens, últimas obras e moderação
+  const [contagens, { data: ult }, { data: pend }] = await Promise.all([
+    Promise.all(cards.map(([t]) => sb.from(t).select('*', { count: 'exact', head: true }).then((r) => r.count ?? 0))),
+    sb.from('obras').select('id, titulo, capa_url, created_at').order('created_at', { ascending: false }).limit(5),
+    sb.from('moderacao').select('id, tipo, conteudo, autor').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5),
+  ]);
+  if (!$('#ultimas')) return; // saiu da página enquanto carregava
   const maior = Math.max(...contagens, 1);
   cards.forEach(([t], i) => {
     const el = $('#n-' + t); if (el) el.textContent = contagens[i].toLocaleString('pt-BR');
     const b = $('#b-' + t); if (b) b.style.width = (35 + 60 * Math.log(contagens[i] + 1) / Math.log(maior + 1)) + '%';
   });
-  const { data: ult } = await sb.from('obras').select('id, titulo, capa_url, created_at').order('created_at', { ascending: false }).limit(5);
   $('#ultimas').innerHTML = ult?.length ? ult.map((o) => `<a class="item" href="#obra/${o.id}">
-      <img src="${esc(o.capa_url || 'assets/moti.webp')}"/><div><b>${esc(o.titulo)}</b><small>${data(o.created_at)}</small></div></a>`).join('')
+      <img src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/><div><b>${esc(o.titulo)}</b><small>${data(o.created_at)}</small></div></a>`).join('')
     : '<p class="vazio">Nenhuma obra ainda 🌸</p>';
-  const { data: pend } = await sb.from('moderacao').select('id, tipo, conteudo, autor').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5);
   $('#pendentes').innerHTML = pend?.length ? pend.map((m) => `<a class="item" href="#moderado">
       <span class="tag">${esc(m.tipo)}</span><div><b>${curto(m.conteudo, 60)}</b><small>${esc(m.autor || 'anônimo')}</small></div></a>`).join('')
     : '<p class="vazio">Tudo limpo por aqui ✨</p>';
@@ -329,7 +343,7 @@ async function paginaObras() {
         const [pub, cor] = PUBLICACAO[o.publicacao] || PUBLICACAO.publicado;
         const cats = nomesCats(o.categoria_ids);
         return `<tr><td class="col-sel"><input type="checkbox" data-sel="${o.id}"/></td>
-          <td><img class="capa-mini" src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy"/></td>
+          <td><img class="capa-mini" src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/></td>
           <td><a class="titulo-obra" href="#obra/${o.id}">${esc(o.titulo)}</a>
             <div class="selos"><span class="selo-tipo">${TIPOS_OBRA[o.tipo] || 'Manhwa'}</span>${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
           <td>${cats.length ? `<span class="pilula">${esc(cats.slice(0, 3).join(', '))}${cats.length > 3 ? '…' : ''}</span>` : '<small class="mudo">—</small>'}</td>
@@ -399,7 +413,7 @@ async function buscarAniList() {
     $('#ani-res').innerHTML = aniResultados.length ? aniResultados.map((m, i) => `
       <label class="ani-item ${importados.has(m.id) ? 'ja' : ''}">
         <input type="checkbox" data-ani="${i}" ${importados.has(m.id) ? 'disabled' : ''}/>
-        <img src="${esc(m.coverImage.large)}" loading="lazy"/>
+        <img src="${esc(m.coverImage.large)}" loading="lazy" decoding="async"/>
         <div><b>${esc(m.title.english || m.title.romaji)}</b>
           <small>${esc(m.countryOfOrigin)} · ${esc(m.format || '')} · ${m.averageScore ? m.averageScore + '%' : 'sem nota'}</small>
           <small>${esc(m.genres.slice(0, 4).join(', '))}</small>
@@ -485,7 +499,7 @@ function abrirAniList() {
 }
 
 // ---------- 2c. Importar shoujos do Better Mangá ----------
-const bm = supabase.createClient(window.MOTI_CONFIG.BM_URL, window.MOTI_CONFIG.BM_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bm-leitura' } });
+const bm = supabase.createClient(window.MOTI_CONFIG.BM_URL, window.MOTI_CONFIG.BM_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bm-leitura' }, global: { fetch: fetchContado } });
 const BM_SHOUJO = ['Shoujo', 'Shoujo2'];
 const BM_CAMPOS = 'id, title, alt_titles, synopsis, cover_url, banner_url, author, artist, genres, status, age_rating, views, slug, chapter_count, anilist_id';
 let bmPagina = 1, bmLista = [];
@@ -514,7 +528,7 @@ async function buscarBM() {
   $('#bm-res').innerHTML = lista.length ? lista.map((m, i) => `
     <label class="ani-item ${importados.has(m.id) ? 'ja' : ''}">
       <input type="checkbox" data-bm="${i}" ${importados.has(m.id) ? 'disabled' : ''}/>
-      <img src="${esc(m.cover_url || 'assets/moti.webp')}" loading="lazy"/>
+      <img src="${esc(m.cover_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
       <div><b>${esc(m.title)}</b><small>${m.chapter_count || 0} capítulos · ${esc(m.status || '')}</small>
         <small>${esc((m.genres || []).slice(0, 4).join(', '))}</small>
         ${importados.has(m.id) ? '<span class="tag">Já importada</span>' : ''}</div></label>`).join('')
@@ -1031,7 +1045,7 @@ async function carregarCapitulos(o) {
 
 function verCapitulo(c) {
   $('#modal-box').innerHTML = `<h3>Capítulo ${c.numero}${c.titulo ? ' — ' + esc(c.titulo) : ''}</h3>
-    <div class="leitor">${c.paginas.map((p) => `<img src="${esc(p)}" loading="lazy"/>`).join('') || '<p class="vazio">Sem páginas.</p>'}</div>
+    <div class="leitor">${c.paginas.map((p) => `<img src="${esc(p)}" loading="lazy" decoding="async"/>`).join('') || '<p class="vazio">Sem páginas.</p>'}</div>
     <div class="modal-acoes"><button class="btn" id="cancelar">Fechar</button></div>`;
   $('#modal').classList.remove('hidden');
   $('#cancelar').onclick = fecharModal;
@@ -1242,8 +1256,11 @@ async function paginaConfig() {
 
 // ================= Ícones, sino e menu do usuário =================
 let tIcones;
-new MutationObserver(() => { clearTimeout(tIcones); tIcones = setTimeout(() => window.lucide && lucide.createIcons(), 30); })
-  .observe(document.body, { childList: true, subtree: true });
+function desenharIcones() { if (window.lucide && document.querySelector('i[data-lucide]')) lucide.createIcons(); }
+new MutationObserver((muds) => {
+  if (!muds.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.('i[data-lucide]') || n.querySelector?.('i[data-lucide]'))))) return;
+  clearTimeout(tIcones); tIcones = setTimeout(desenharIcones, 16);
+}).observe(document.body, { childList: true, subtree: true });
 async function atualizarSino() {
   const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', 'pendente');
   const b = $('#badge'); b.textContent = count > 99 ? '99+' : count; b.classList.toggle('hidden', !count);
@@ -1255,5 +1272,6 @@ $('#fundo-menu').onclick = () => $('#sidebar').classList.remove('aberta');
 
 // ================= Início =================
 petalas();
+setInterval(() => { if (!document.hidden && usuarioAtual) atualizarSino(); }, 60000);
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') mostrarLogin(); });
 checarSessao();

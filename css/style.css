@@ -604,3 +604,22 @@ nav a svg { display: block; }
 .filtros .btn { order: 1; }
 .filtros .campo-ic:not(:first-child) { order: 2; flex: 1 1 calc(50% - 7px); }
 .lembrar svg { width: 20px; height: 20px; color: #ff8fd6; }
+
+/* ===== Desempenho ===== */
+/* desfoque de fundo (backdrop-filter) refaz a tela inteira a cada quadro das pétalas: removido no painel */
+.app *, .modal, .modal-box { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.stat, .acao, .obra-card, .chip { background: linear-gradient(160deg, #5a1f55, #3f1640); }
+.caixa { background: linear-gradient(160deg, #4a1846, #331132); }
+.cab-banner { background: linear-gradient(100deg, #3a1238 30%, #5a1f55); }
+.petala { will-change: transform; contain: strict; }
+.login::before { backdrop-filter: none; }
+.login-card, .heroi-cards div, .login-topo { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.login-card { background: linear-gradient(170deg, rgba(70,18,70,.95), rgba(40,10,44,.97)); }
+/* animações pausam com a aba em segundo plano */
+.moti-cab, .heroi-moti, .login-moti { will-change: transform; }
+/* barra de carregamento no topo */
+#carregando { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 80; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(90deg, transparent, #ff8fd0, #c47ae6, transparent); background-size: 200% 100%; }
+#carregando.ativo { opacity: 1; animation: barra 1s linear infinite; }
+@keyframes barra { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+button:disabled { cursor: progress; }
