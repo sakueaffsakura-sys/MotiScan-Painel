@@ -691,8 +691,31 @@ async function paginaObra(id, abaInicial = 'info') {
         </div>
 
         <div class="painel-aba" data-painel="capitulos">
-          <div class="cab-cap"><b>Capítulos</b><button type="button" class="btn btn-rosa" id="novo-cap"><i data-lucide="plus"></i> Novo capítulo</button></div>
-          <div id="caps" class="tabela-wrap"></div>
+          <div class="caps-layout">
+            <div class="cap-form" id="cap-form">
+              <h4 id="cap-form-titulo"><i data-lucide="upload"></i> Novo capítulo</h4>
+              <div class="cap-linha">
+                <label>Número<input type="number" step="any" id="cap-num"/></label>
+                <label>Título (opcional)<input id="cap-tit"/></label>
+              </div>
+              <label class="soltar" id="soltar">
+                <input type="file" id="cap-arqs" multiple accept="image/*,.zip,application/zip,.pdf,application/pdf" hidden/>
+                <i data-lucide="upload"></i>
+                <b>Arraste imagens, .zip ou .pdf ou toque para escolher</b>
+                <small>ZIP/PDF: as imagens são extraídas e só elas são salvas. Ordem pelo nome (01.jpg, 02.jpg…)</small>
+                <span id="soltar-info" class="soltar-info"></span>
+              </label>
+              <label class="rot-links"><i data-lucide="link"></i> Ou links das páginas (um por linha)
+                <textarea id="cap-links" rows="4" placeholder="https://…/01.jpg&#10;https://…/02.jpg"></textarea></label>
+              <p id="cap-prog" class="cap-prog"></p>
+              <button type="button" class="btn-publicar" id="cap-publicar">Publicar capítulo</button>
+              <button type="button" class="btn btn-ghost hidden" id="cap-cancelar">Cancelar edição</button>
+            </div>
+            <div class="cap-lista-caixa">
+              <div class="cap-lista-topo"><b>Capítulos</b><small id="cap-total"></small></div>
+              <div id="caps" class="cap-lista"></div>
+            </div>
+          </div>
         </div>
 
         <div class="painel-aba" data-painel="config">
@@ -785,46 +808,151 @@ async function paginaObra(id, abaInicial = 'info') {
     } catch (e2) { toast('Erro: ' + e2.message); } finally { btn.disabled = false; }
   };
   $('#excluir-obra')?.addEventListener('click', () => excluir('obras', 'id', o.id, () => (location.hash = 'obras')));
-  $('#novo-cap')?.addEventListener('click', () => formCapitulo(o));
+  if (!nova) prepararFormCapitulo(o);
+}
+
+// ---------- Capítulos (formulário + lista) ----------
+const atras = (d) => {
+  const m = Math.floor((Date.now() - new Date(d)) / 60000);
+  if (m < 60) return `${Math.max(1, m)}min atrás`;
+  if (m < 1440) return `${Math.floor(m / 60)}h atrás`;
+  if (m < 43200) return `${Math.floor(m / 1440)}d atrás`;
+  return data(d);
+};
+let capEditando = null, capArquivos = [], capsAtuais = [];
+
+let libsCarregadas = {};
+function carregarScript(url) {
+  return libsCarregadas[url] ||= new Promise((ok, falha) => {
+    const sc = document.createElement('script'); sc.src = url; sc.onload = ok; sc.onerror = () => falha(new Error('não carregou ' + url));
+    document.head.appendChild(sc);
+  });
+}
+const ehImagem = (nome) => /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(nome);
+const ordemNome = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+
+async function extrairPaginas(arquivos, avisar) {
+  const saida = [];
+  for (const f of arquivos) {
+    if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
+      avisar(`Abrindo ${f.name}…`);
+      await carregarScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+      const zip = await JSZip.loadAsync(f);
+      const itens = Object.values(zip.files).filter((z) => !z.dir && ehImagem(z.name) && !z.name.includes('__MACOSX'))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      for (const z of itens) {
+        const blob = await z.async('blob');
+        saida.push(new File([blob], z.name.split('/').pop(), { type: blob.type || 'image/jpeg' }));
+      }
+    } else if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+      avisar(`Abrindo ${f.name}…`);
+      await carregarScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+      const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+      for (let n = 1; n <= pdf.numPages; n++) {
+        avisar(`Convertendo página ${n} de ${pdf.numPages} do PDF…`);
+        const pg = await pdf.getPage(n);
+        const vp = pg.getViewport({ scale: Math.min(2, 1400 / pg.getViewport({ scale: 1 }).width) });
+        const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        const blob = await new Promise((ok) => cv.toBlob(ok, 'image/webp', 0.9));
+        saida.push(new File([blob], `${String(n).padStart(3, '0')}.webp`, { type: 'image/webp' }));
+      }
+    } else if (ehImagem(f.name) || f.type.startsWith('image/')) saida.push(f);
+  }
+  // imagens soltas em ordem de nome; as de ZIP/PDF já vêm em ordem
+  return saida;
+}
+
+function prepararFormCapitulo(o) {
+  const zona = $('#soltar'), inp = $('#cap-arqs');
+  const mostrar = () => {
+    const n = capArquivos.length;
+    $('#soltar-info').textContent = n ? `${n} arquivo(s): ${capArquivos.slice(0, 3).map((f) => f.name).join(', ')}${n > 3 ? '…' : ''}` : '';
+    zona.classList.toggle('cheia', !!n);
+  };
+  inp.onchange = () => { capArquivos = [...inp.files].sort(ordemNome); mostrar(); };
+  ['dragenter', 'dragover'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add('sobre'); }));
+  ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove('sobre'); }));
+  zona.addEventListener('drop', (e) => { capArquivos = [...e.dataTransfer.files].sort(ordemNome); mostrar(); });
+  $$('#cap-form input').forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); }));
+
+  const limpar = () => {
+    capEditando = null; capArquivos = []; inp.value = '';
+    $('#cap-tit').value = ''; $('#cap-links').value = ''; $('#cap-prog').textContent = '';
+    $('#cap-form-titulo').innerHTML = '<i data-lucide="upload"></i> Novo capítulo';
+    $('#cap-publicar').textContent = 'Publicar capítulo';
+    $('#cap-cancelar').classList.add('hidden');
+    const maior = Math.max(0, ...capsAtuais.map((c) => Number(c.numero) || 0));
+    $('#cap-num').value = maior + 1; mostrar();
+  };
+  window.editarCapitulo = (c) => {
+    capEditando = c; capArquivos = []; inp.value = '';
+    $('#cap-num').value = c.numero; $('#cap-tit').value = c.titulo || '';
+    $('#cap-links').value = (c.paginas || []).join('\n');
+    $('#cap-form-titulo').innerHTML = `<i data-lucide="pencil"></i> Editar capítulo ${esc(c.numero)}`;
+    $('#cap-publicar').textContent = 'Salvar capítulo';
+    $('#cap-cancelar').classList.remove('hidden'); mostrar();
+    $('#cap-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $('#cap-cancelar').onclick = limpar;
+
+  $('#cap-publicar').onclick = async () => {
+    const numero = $('#cap-num').value === '' ? NaN : Number($('#cap-num').value);
+    if (Number.isNaN(numero)) return toast('Informe o número do capítulo.');
+    const links = $('#cap-links').value.split('\n').map((l) => l.trim()).filter((l) => /^https?:\/\//.test(l));
+    if (!capArquivos.length && !links.length) return toast('Envie imagens, um .zip/.pdf ou cole os links.');
+    const btn = $('#cap-publicar'); btn.disabled = true;
+    const avisar = (t) => ($('#cap-prog').textContent = t);
+    try {
+      let paginas = links;
+      if (capArquivos.length) {
+        const imgs = await extrairPaginas(capArquivos, avisar);
+        if (!imgs.length) throw new Error('nenhuma imagem encontrada nos arquivos');
+        paginas = [];
+        for (const [i, f] of imgs.entries()) {
+          avisar(`Enviando página ${i + 1} de ${imgs.length}…`);
+          paginas.push(await upload(f, `obras/${o.id}/cap-${numero}`));
+        }
+      }
+      const d = { obra_id: o.id, numero, titulo: $('#cap-tit').value.trim() || null, paginas };
+      const { error } = capEditando ? await sb.from('capitulos').update(d).eq('id', capEditando.id) : await sb.from('capitulos').insert(d);
+      if (error) throw error;
+      toast(capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
+      await carregarCapitulos(o); limpar();
+    } catch (e) { avisar('Erro: ' + e.message); }
+    btn.disabled = false;
+  };
+  window.limparFormCapitulo = limpar;
 }
 
 async function carregarCapitulos(o) {
   $('#caps').innerHTML = '<p class="vazio">Carregando…</p>';
-  const { data: caps } = await sb.from('capitulos').select('*').eq('obra_id', o.id).order('numero', { ascending: false });
-  $('#caps').innerHTML = caps?.length ? `<table><thead><tr><th>Nº</th><th>Título</th><th>Páginas</th><th>Data</th><th class="col-acoes">Ações</th></tr></thead><tbody>
-    ${caps.map((c) => `<tr><td><b>${c.numero}</b></td><td>${esc(c.titulo || '—')}</td><td>${c.paginas.length}</td><td>${data(c.created_at)}</td>
-      <td class="col-acoes nowrap"><button type="button" class="btn-ic" data-ed="${c.id}" title="Editar"><i data-lucide="pencil"></i></button>
-      <button type="button" class="btn-ic" data-ver="${c.id}" title="Ler"><i data-lucide="eye"></i></button>
-      <button type="button" class="btn-ic perigo" data-del="${c.id}" title="Excluir"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>`
-    : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
-  const acha = (b) => caps.find((c) => c.id == (b.dataset.ver || b.dataset.ed));
-  $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b))));
-  $$('#caps [data-ed]').forEach((b) => (b.onclick = () => formCapitulo(o, acha(b))));
+  const { data: caps } = await sb.from('capitulos').select('id, numero, titulo, paginas, publicado, created_at').eq('obra_id', o.id).order('numero', { ascending: false });
+  capsAtuais = caps || [];
+  $('#cap-total').textContent = `${capsAtuais.length} no total`;
+  if (!capEditando && window.limparFormCapitulo) window.limparFormCapitulo();
+  $('#caps').innerHTML = capsAtuais.length ? capsAtuais.map((c) => `
+    <div class="cap-item ${c.publicado ? '' : 'off'}">
+      <span class="cap-num">${esc(c.numero)}</span>
+      <div class="cap-info"><b>Capítulo ${esc(c.numero)}${c.titulo ? ' — ' + esc(c.titulo) : ''}</b>
+        <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)}</small></div>
+      <label class="chave" title="${c.publicado ? 'Publicado' : 'Oculto'}"><input type="checkbox" data-pub="${c.id}" ${c.publicado ? 'checked' : ''}/><span></span></label>
+      <button type="button" class="cap-btn" data-ver="${c.id}" title="Ler"><i data-lucide="eye"></i></button>
+      <button type="button" class="cap-btn" data-ed="${c.id}" title="Editar"><i data-lucide="pencil"></i></button>
+      <button type="button" class="cap-btn perigo" data-del="${c.id}" title="Excluir"><i data-lucide="trash-2"></i></button>
+    </div>`).join('') : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
+  const acha = (id) => capsAtuais.find((c) => c.id == id);
+  $$('#caps [data-pub]').forEach((c) => (c.onchange = async () => {
+    const { error } = await sb.from('capitulos').update({ publicado: c.checked }).eq('id', c.dataset.pub);
+    if (erro(error)) { c.checked = !c.checked; return; }
+    c.closest('.cap-item').classList.toggle('off', !c.checked); toast(c.checked ? 'Capítulo publicado' : 'Capítulo ocultado');
+  }));
+  $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b.dataset.ver))));
+  $$('#caps [data-ed]').forEach((b) => (b.onclick = () => window.editarCapitulo(acha(b.dataset.ed))));
   $$('#caps [data-del]').forEach((b) => (b.onclick = () => excluir('capitulos', 'id', b.dataset.del, () => carregarCapitulos(o))));
 }
 
-function formCapitulo(obra, cap = null) {
-  formulario({
-    titulo: cap ? `Editar capítulo ${cap.numero}` : `Novo capítulo — ${esc(obra.titulo)}`, valores: cap || {},
-    campos: [{ k: 'numero', l: 'Número', t: 'numero', req: true }, { k: 'titulo', l: 'Título (opcional)' }],
-    extra: `<label>${cap ? 'Substituir páginas (opcional)' : 'Páginas'} — selecione todas as imagens, em ordem de nome
-      <input type="file" accept="image/*" multiple id="pags" ${cap ? '' : 'required'}/></label><p id="prog" class="desc"></p>`,
-    aoSalvar: async (d) => {
-      const arqs = [...$('#pags').files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-      if (arqs.length) {
-        d.paginas = [];
-        for (const [i, a] of arqs.entries()) {
-          $('#prog').textContent = `Enviando página ${i + 1} de ${arqs.length}…`;
-          d.paginas.push(await upload(a, `obras/${obra.id}/cap-${d.numero}`));
-        }
-      }
-      d.obra_id = obra.id;
-      const { error } = cap ? await sb.from('capitulos').update(d).eq('id', cap.id) : await sb.from('capitulos').insert(d);
-      if (erro(error)) return false;
-      carregarCapitulos(obra);
-    },
-  });
-}
 function verCapitulo(c) {
   $('#modal-box').innerHTML = `<h3>Capítulo ${c.numero}${c.titulo ? ' — ' + esc(c.titulo) : ''}</h3>
     <div class="leitor">${c.paginas.map((p) => `<img src="${esc(p)}" loading="lazy"/>`).join('') || '<p class="vazio">Sem páginas.</p>'}</div>
