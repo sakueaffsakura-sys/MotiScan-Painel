@@ -504,3 +504,28 @@ body:not([data-rota="painel"]) .conteudo > .galho, body:not([data-rota="painel"]
   .cap-item .chave { margin-left: 56px; }
   .cap-item .cap-btn[data-ver] { margin-left: auto; }
 }
+
+/* ===== Janela Editar capítulo ===== */
+.modal-box.modal-cap { position: relative; max-width: 680px; }
+.modal-cap h3 { font-size: 1.4rem; margin-bottom: 18px; }
+.fechar-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; color: var(--texto); cursor: pointer; }
+.fechar-x:hover { background: rgba(255,150,210,.12); }
+.cap-linha2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.modal-cap label { color: var(--texto); font-weight: 700; }
+.ec-rot { font-weight: 800; margin: 4px 0 10px; }
+.ec-lista { display: flex; flex-direction: column; gap: 10px; max-height: 330px; overflow-y: auto; padding-right: 6px; }
+.ec-pag { display: flex; align-items: center; gap: 10px; padding: 4px; border-radius: 12px; border: 1px solid transparent; }
+.ec-pag.arrastando { opacity: .4; border-color: var(--rosa); }
+.ec-pag img { width: 38px; height: 50px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: rgba(255,255,255,.08); cursor: grab; }
+.ec-n { width: 22px; text-align: center; color: var(--mudo); font-size: .9rem; flex-shrink: 0; }
+.ec-pag input { flex: 1; margin: 0; height: 44px; font-family: ui-monospace, monospace; font-size: .88rem; }
+.ec-setas { display: flex; flex-direction: column; flex-shrink: 0; }
+.ec-setas button, .ec-x { display: grid; place-items: center; border: 0; background: none; color: var(--texto); cursor: pointer; border-radius: 8px; }
+.ec-setas button { width: 30px; height: 20px; }
+.ec-setas button:disabled { opacity: .25; cursor: default; }
+.ec-setas svg { width: 18px; height: 18px; }
+.ec-x { width: 36px; height: 36px; flex-shrink: 0; }
+.ec-x:hover { background: rgba(255,80,120,.2); color: #ff8fa8; }
+.ec-add { margin: 12px 0 16px; padding: 8px 16px; }
+.modal-cap .btn-publicar { display: flex; align-items: center; justify-content: center; gap: 10px; }
+@media (max-width: 600px) { .cap-linha2 { grid-template-columns: 90px minmax(0, 1fr); } .ec-n { display: none; } }

@@ -90,7 +90,7 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
     btn.disabled = false; btn.textContent = 'Salvar';
   };
 }
-function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo'); }
+function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo', 'modal-cap'); }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fecharModal(); });
 
 async function excluir(tabela, campo, valor, depois) {
@@ -886,15 +886,7 @@ function prepararFormCapitulo(o) {
     const maior = Math.max(0, ...capsAtuais.map((c) => Number(c.numero) || 0));
     $('#cap-num').value = maior + 1; mostrar();
   };
-  window.editarCapitulo = (c) => {
-    capEditando = c; capArquivos = []; inp.value = '';
-    $('#cap-num').value = c.numero; $('#cap-tit').value = c.titulo || '';
-    $('#cap-links').value = (c.paginas || []).join('\n');
-    $('#cap-form-titulo').innerHTML = `<i data-lucide="pencil"></i> Editar capítulo ${esc(c.numero)}`;
-    $('#cap-publicar').textContent = 'Salvar capítulo';
-    $('#cap-cancelar').classList.remove('hidden'); mostrar();
-    $('#cap-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  window.editarCapitulo = (c) => abrirEditarCapitulo(o, c);
   $('#cap-cancelar').onclick = limpar;
 
   $('#cap-publicar').onclick = async () => {
@@ -924,6 +916,90 @@ function prepararFormCapitulo(o) {
     btn.disabled = false;
   };
   window.limparFormCapitulo = limpar;
+}
+
+// ---------- Janela "Editar capítulo" ----------
+function abrirEditarCapitulo(o, c) {
+  let paginas = [...(c.paginas || [])];
+  let novos = [];
+  $('#modal-box').classList.add('largo', 'modal-cap');
+  $('#modal-box').innerHTML = `
+    <button type="button" class="fechar-x" id="cancelar" aria-label="Fechar"><i data-lucide="x"></i></button>
+    <h3>Editar capítulo</h3>
+    <div class="cap-linha2">
+      <label>Número<input type="number" step="any" id="ec-num" value="${esc(c.numero)}"/></label>
+      <label>Título<input id="ec-tit" value="${esc(c.titulo || '')}"/></label>
+    </div>
+    <p class="ec-rot" id="ec-rot"></p>
+    <div class="ec-lista" id="ec-lista"></div>
+    <button type="button" class="btn ec-add" id="ec-add"><i data-lucide="link"></i> Adicionar link</button>
+    <label class="soltar" id="ec-soltar">
+      <input type="file" id="ec-arqs" multiple accept="image/*,.zip,application/zip,.pdf,application/pdf" hidden/>
+      <i data-lucide="upload"></i><b>Arraste imagens, .zip ou .pdf ou toque para escolher</b>
+      <small>As novas páginas entram no fim da lista. ZIP/PDF: só as imagens são salvas. Ordem pelo nome (01.jpg, 02.jpg…)</small>
+      <span class="soltar-info" id="ec-info"></span>
+    </label>
+    <p class="cap-prog" id="ec-prog"></p>
+    <button type="button" class="btn-publicar" id="ec-salvar"><i data-lucide="save"></i> Salvar capítulo</button>`;
+  $('#modal').classList.remove('hidden');
+  $('#cancelar').onclick = fecharModal;
+
+  const ler = () => { $$('#ec-lista [data-i]').forEach((inp) => (paginas[inp.dataset.i] = inp.value.trim())); };
+  const desenhar = () => {
+    $('#ec-rot').textContent = `Páginas (${paginas.length}) — links editáveis`;
+    $('#ec-lista').innerHTML = paginas.length ? paginas.map((u, i) => `
+      <div class="ec-pag" draggable="true" data-arr="${i}">
+        <img src="${esc(u)}" loading="lazy" alt=""/>
+        <span class="ec-n">${i + 1}</span>
+        <input data-i="${i}" value="${esc(u)}" placeholder="https://…"/>
+        <span class="ec-setas"><button type="button" data-sobe="${i}" ${i ? '' : 'disabled'} aria-label="Subir"><i data-lucide="chevron-up"></i></button>
+          <button type="button" data-desce="${i}" ${i < paginas.length - 1 ? '' : 'disabled'} aria-label="Descer"><i data-lucide="chevron-down"></i></button></span>
+        <button type="button" class="ec-x" data-tira="${i}" aria-label="Remover página"><i data-lucide="x"></i></button>
+      </div>`).join('') : '<p class="vazio">Nenhuma página. Adicione links ou envie imagens.</p>';
+    $$('#ec-lista [data-i]').forEach((inp) => (inp.onchange = () => { ler(); inp.closest('.ec-pag').querySelector('img').src = inp.value; }));
+    const mover = (de, para) => { ler(); const [x] = paginas.splice(de, 1); paginas.splice(para, 0, x); desenhar(); };
+    $$('#ec-lista [data-sobe]').forEach((b) => (b.onclick = () => mover(+b.dataset.sobe, +b.dataset.sobe - 1)));
+    $$('#ec-lista [data-desce]').forEach((b) => (b.onclick = () => mover(+b.dataset.desce, +b.dataset.desce + 1)));
+    $$('#ec-lista [data-tira]').forEach((b) => (b.onclick = () => { ler(); paginas.splice(+b.dataset.tira, 1); desenhar(); }));
+    let arrastando = null;
+    $$('#ec-lista .ec-pag').forEach((el) => {
+      el.ondragstart = () => { arrastando = +el.dataset.arr; el.classList.add('arrastando'); };
+      el.ondragend = () => el.classList.remove('arrastando');
+      el.ondragover = (e) => e.preventDefault();
+      el.ondrop = (e) => { e.preventDefault(); if (arrastando !== null && arrastando !== +el.dataset.arr) mover(arrastando, +el.dataset.arr); arrastando = null; };
+    });
+  };
+  desenhar();
+
+  $('#ec-add').onclick = () => { ler(); paginas.push(''); desenhar(); const ult = $$('#ec-lista [data-i]'); ult[ult.length - 1]?.focus(); };
+  const zona = $('#ec-soltar'), inp = $('#ec-arqs');
+  const mostrar = () => ($('#ec-info').textContent = novos.length ? `${novos.length} arquivo(s) para adicionar ao salvar` : '');
+  inp.onchange = () => { novos = [...inp.files].sort(ordemNome); mostrar(); };
+  ['dragenter', 'dragover'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add('sobre'); }));
+  ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove('sobre'); }));
+  zona.addEventListener('drop', (e) => { novos = [...e.dataTransfer.files].sort(ordemNome); mostrar(); });
+
+  $('#ec-salvar').onclick = async () => {
+    ler();
+    const numero = Number($('#ec-num').value);
+    if ($('#ec-num').value === '' || Number.isNaN(numero)) return toast('Informe o número do capítulo.');
+    const btn = $('#ec-salvar'); btn.disabled = true;
+    const avisar = (t) => ($('#ec-prog').textContent = t);
+    try {
+      let lista = paginas.filter((u) => /^https?:\/\//.test(u));
+      if (novos.length) {
+        const imgs = await extrairPaginas(novos, avisar);
+        for (const [i, f] of imgs.entries()) {
+          avisar(`Enviando página ${i + 1} de ${imgs.length}…`);
+          lista.push(await upload(f, `obras/${o.id}/cap-${numero}`));
+        }
+      }
+      const { error } = await sb.from('capitulos').update({ numero, titulo: $('#ec-tit').value.trim() || null, paginas: lista }).eq('id', c.id);
+      if (error) throw error;
+      fecharModal(); toast('Capítulo salvo! 🌸'); carregarCapitulos(o);
+    } catch (e) { avisar('Erro: ' + e.message); }
+    btn.disabled = false;
+  };
 }
 
 async function carregarCapitulos(o) {
