@@ -10,9 +10,9 @@ let categorias = [];
 let usuarioAtual = null;
 
 const MENU = [
-  ['painel', 'Painel', '🏠'], ['obras', 'Obras', '📖'], ['usuarios', 'Usuários', '👥'],
-  ['categorias', 'Categorias', '🏷️'], ['anuncios', 'Anúncios', '📣'], ['ads', 'Ads Unity', '🎮'],
-  ['moderado', 'Moderado', '🛡️'], ['config', 'Configuração', '⚙️'],
+  ['painel', 'Painel', 'house'], ['obras', 'Obras', 'book-open'], ['usuarios', 'Usuários', 'users'],
+  ['categorias', 'Categorias', 'tag'], ['anuncios', 'Anúncios', 'megaphone'], ['ads', 'Ads Unity', 'box'],
+  ['moderado', 'Moderado', 'shield-check'], ['config', 'Configuração', 'settings'],
 ];
 const STATUS_OBRA = { em_andamento: 'Em andamento', completo: 'Completo', hiato: 'Hiato' };
 
@@ -144,10 +144,11 @@ function navegar() {
   const [rota, param] = (location.hash.slice(1) || 'painel').split('/');
   const menuAtivo = rota === 'obra' ? 'obras' : rota;
   $('#menu').innerHTML = MENU.map(([id, n, ic]) =>
-    `<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><span class="ic">${ic}</span>${n}</a>`).join('');
+    `<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><i data-lucide="${ic}"></i>${n}</a>`).join('');
   $('#sidebar').classList.remove('aberta');
   window.scrollTo(0, 0);
   (PAGINAS[rota] || paginaPainel)(param);
+  atualizarSino();
 }
 const recarregar = () => navegar();
 window.addEventListener('hashchange', () => { if (!$('#tela-app').classList.contains('hidden')) navegar(); });
@@ -156,41 +157,49 @@ $('#menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('a
 // ================= 1. PAINEL =================
 async function paginaPainel() {
   const cards = [
-    ['obras', 'Obras', '📖', '#b26cf0'], ['perfis', 'Usuários', '👥', '#3fa9f5'],
-    ['categorias', 'Categorias', '🏷️', '#ff9f43'], ['anuncios', 'Anúncios', '📣', '#ff5c8a'],
+    ['obras', 'Obras', 'book-open', '#b26cf0', 'rgba(178,108,240,.3)', 'linear-gradient(90deg,#c27bff,#8f4ce0)'],
+    ['perfis', 'Usuários', 'users', '#4fb8ff', 'rgba(79,184,255,.25)', 'linear-gradient(90deg,#5cc8ff,#2f86e8)'],
+    ['categorias', 'Categorias', 'tag', '#ffa552', 'rgba(255,140,60,.3)', 'linear-gradient(90deg,#ffc04d,#ff7a2e)'],
+    ['anuncios', 'Anúncios', 'megaphone', '#ff6b9e', 'rgba(255,80,140,.3)', 'linear-gradient(90deg,#ff7eb3,#ff3d7f)'],
+  ];
+  const acoes = [
+    ['novo:obra', 'Nova Obra', 'book-open', 1], ['ir:usuarios', 'Adicionar Usuário', 'users', 1],
+    ['novo:cat', 'Nova Categoria', 'tag', 1], ['novo:anuncio', 'Novo Anúncio', 'megaphone', 1],
+    ['ir:config', 'Configurações', 'settings', 0], ['ir:ads', 'Ads Unity', 'box', 0], ['ir:moderado', 'Ver Moderado', 'shield-check', 0],
   ];
   $('#pagina').innerHTML = `
-    ${cabecalho('Painel', 'Gerencie as obras, usuários, categorias, anúncios, Ads Unity, moderação e as configurações do site.')}
-    <div class="stats">${cards.map(([t, n, ic, cor]) => `
-      <div class="stat"><div class="bola">${ic}</div>
-        <div><div>${n}</div><div class="num" id="n-${t}">…</div>
-        <div class="barra"><i style="background:${cor}"></i></div></div></div>`).join('')}
+    <div class="cab"><div><h1 class="titulo">Painel</h1>
+      <p class="desc">Gerencie as obras, usuários, categorias, anúncios, Ads Unity, moderado e as configurações do site.</p></div>
+      <img src="assets/moti.webp" class="moti-cab" alt=""/></div>
+    <div class="stats">${cards.map(([t, n, ic, cor, fundo, barra]) => `
+      <div class="stat"><div class="bola" style="background:${fundo};color:${cor};box-shadow:0 0 18px ${fundo}"><i data-lucide="${ic}"></i></div>
+        <div style="flex:1"><div class="rot">${n}</div><div class="num" id="n-${t}">…</div>
+        <div class="barra"><i id="b-${t}" style="background:${barra}"></i></div></div></div>`).join('')}
     </div>
-    <div class="caixa"><h2>⚡ Ações Rápidas</h2><div class="acoes">
-      <button class="acao" data-a="obra"><span>📖</span>Nova Obra</button>
-      <button class="acao" data-ir="usuarios"><span>👥</span>Usuários</button>
-      <button class="acao" data-a="cat"><span>🏷️</span>Nova Categoria</button>
-      <button class="acao" data-a="anuncio"><span>📣</span>Novo Anúncio</button>
-      <button class="acao" data-ir="config"><span>⚙️</span>Configurações</button>
-      <button class="acao" data-ir="ads"><span>🎮</span>Ads Unity</button>
-      <button class="acao" data-ir="moderado"><span>🛡️</span>Ver Moderado</button>
-    </div></div>
+    <div class="caixa"><div class="ondas" aria-hidden="true"></div>
+      <h2><i data-lucide="zap"></i> Ações Rápidas</h2>
+      <div class="acoes">${acoes.map(([a, n, ic, mais]) => `
+        <button class="acao" data-acao="${a}"><span class="ic"><i data-lucide="${ic}"></i>${mais ? '<i data-lucide="plus" class="mais"></i>' : ''}</span>${n}</button>`).join('')}
+      </div></div>
     <div class="duas">
-      <div class="caixa"><h2>🆕 Últimas obras</h2><div id="ultimas" class="lista"><p class="vazio">Carregando…</p></div></div>
-      <div class="caixa"><h2>🛡️ Aguardando moderação</h2><div id="pendentes" class="lista"><p class="vazio">Carregando…</p></div></div>
+      <div class="caixa"><h2><i data-lucide="sparkles"></i> Últimas obras</h2><div id="ultimas" class="lista"><p class="vazio">Carregando…</p></div></div>
+      <div class="caixa"><h2><i data-lucide="shield-alert"></i> Aguardando moderação</h2><div id="pendentes" class="lista"><p class="vazio">Carregando…</p></div></div>
     </div>`;
-  $$('[data-ir]').forEach((b) => (b.onclick = () => (location.hash = b.dataset.ir)));
-  $('[data-a="obra"]').onclick = () => formObra();
-  $('[data-a="cat"]').onclick = () => formCategoria();
-  $('[data-a="anuncio"]').onclick = () => formAnuncio();
+  const novos = { obra: () => formObra(), cat: () => formCategoria(), anuncio: () => formAnuncio() };
+  $$('[data-acao]').forEach((b) => (b.onclick = () => {
+    const [tipo, alvo] = b.dataset.acao.split(':');
+    tipo === 'ir' ? (location.hash = alvo) : novos[alvo]();
+  }));
 
-  cards.forEach(async ([t]) => {
-    const { count } = await sb.from(t).select('*', { count: 'exact', head: true });
-    const el = $('#n-' + t); if (el) el.textContent = (count ?? 0).toLocaleString('pt-BR');
+  const contagens = await Promise.all(cards.map(([t]) => sb.from(t).select('*', { count: 'exact', head: true }).then((r) => r.count ?? 0)));
+  const maior = Math.max(...contagens, 1);
+  cards.forEach(([t], i) => {
+    const el = $('#n-' + t); if (el) el.textContent = contagens[i].toLocaleString('pt-BR');
+    const b = $('#b-' + t); if (b) b.style.width = (35 + 60 * Math.log(contagens[i] + 1) / Math.log(maior + 1)) + '%';
   });
   const { data: ult } = await sb.from('obras').select('id, titulo, capa_url, created_at').order('created_at', { ascending: false }).limit(5);
   $('#ultimas').innerHTML = ult?.length ? ult.map((o) => `<a class="item" href="#obra/${o.id}">
-      <img src="${esc(o.capa_url || 'assets/moti.png')}"/><div><b>${esc(o.titulo)}</b><small>${data(o.created_at)}</small></div></a>`).join('')
+      <img src="${esc(o.capa_url || 'assets/moti.webp')}"/><div><b>${esc(o.titulo)}</b><small>${data(o.created_at)}</small></div></a>`).join('')
     : '<p class="vazio">Nenhuma obra ainda 🌸</p>';
   const { data: pend } = await sb.from('moderacao').select('id, tipo, conteudo, autor').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5);
   $('#pendentes').innerHTML = pend?.length ? pend.map((m) => `<a class="item" href="#moderado">
@@ -234,10 +243,10 @@ async function paginaObras() {
     const { data: obras, error } = await q;
     if (error) return ($('#grade').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
     $('#grade').innerHTML = obras.length ? obras.map((o) => `
-      <div class="obra-card"><a href="#obra/${o.id}"><img src="${esc(o.capa_url || 'assets/moti.png')}"/>
-        ${o.destaque ? '<span class="selo">⭐</span>' : ''}
+      <div class="obra-card"><a href="#obra/${o.id}"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/>
+        ${o.destaque ? '<span class="selo"><i data-lucide="star"></i></span>' : ''}
         <b>${esc(o.titulo)}</b><small>${esc(categorias.find((c2) => c2.id === o.categoria_id)?.nome || 'Sem categoria')} · ${STATUS_OBRA[o.status]}</small></a>
-        <div class="mini"><button class="btn" data-ed="${o.id}">Editar</button><button class="btn btn-perigo" data-del="${o.id}">🗑</button></div></div>`).join('')
+        <div class="mini"><button class="btn" data-ed="${o.id}">Editar</button><button class="btn btn-perigo" data-del="${o.id}"><i data-lucide="trash-2"></i></button></div></div>`).join('')
       : '<p class="vazio">Nenhuma obra encontrada 🌸</p>';
     $$('[data-ed]').forEach((b2) => (b2.onclick = () => formObra(obras.find((o) => o.id == b2.dataset.ed))));
     $$('[data-del]').forEach((b2) => (b2.onclick = () => excluir('obras', 'id', b2.dataset.del, filtrar)));
@@ -251,23 +260,23 @@ async function paginaObras() {
 async function paginaObra(id) {
   const { data: o, error } = await sb.from('obras').select('*').eq('id', id).maybeSingle();
   if (error || !o) return ($('#pagina').innerHTML = '<p class="vazio">Obra não encontrada.</p>');
-  $('#pagina').innerHTML = `<a href="#obras" class="voltar">← Voltar para Obras</a>
+  $('#pagina').innerHTML = `<a href="#obras" class="voltar"><i data-lucide="arrow-left"></i> Voltar para Obras</a>
     <div class="caixa obra-det">
-      <img src="${esc(o.capa_url || 'assets/moti.png')}"/>
+      <img src="${esc(o.capa_url || 'assets/moti.webp')}"/>
       <div><h1 class="titulo sem-flor">${esc(o.titulo)}</h1>
         <p class="desc">${esc(o.autor || 'Autor desconhecido')} · ${esc(categorias.find((c) => c.id === o.categoria_id)?.nome || 'Sem categoria')} · <span class="tag">${STATUS_OBRA[o.status]}</span></p>
         <p>${esc(o.descricao || 'Sem sinopse.')}</p>
         <div class="barra-topo" style="margin-top:14px"><button class="btn" id="ed">Editar obra</button>
         <button class="btn btn-primario" id="novo-cap">+ Novo capítulo</button></div></div>
     </div>
-    <div class="caixa"><h2>📚 Capítulos</h2><div id="caps" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
+    <div class="caixa"><h2><i data-lucide="library"></i> Capítulos</h2><div id="caps" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
   $('#ed').onclick = () => formObra(o);
   $('#novo-cap').onclick = () => formCapitulo(o);
   const { data: caps } = await sb.from('capitulos').select('*').eq('obra_id', id).order('numero', { ascending: false });
   $('#caps').innerHTML = caps?.length ? `<table><thead><tr><th>Nº</th><th>Título</th><th>Páginas</th><th>Data</th><th></th></tr></thead><tbody>
     ${caps.map((c) => `<tr><td><b>${c.numero}</b></td><td>${esc(c.titulo || '—')}</td><td>${c.paginas.length}</td><td>${data(c.created_at)}</td>
       <td class="nowrap"><button class="btn" data-ver="${c.id}">Ver</button><button class="btn" data-ed="${c.id}">Editar</button>
-      <button class="btn btn-perigo" data-del="${c.id}">🗑</button></td></tr>`).join('')}</tbody></table>`
+      <button class="btn btn-perigo" data-del="${c.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>`
     : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
   const acha = (b) => caps.find((c) => c.id == b.dataset.ver || c.id == b.dataset.ed);
   $$('[data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b))));
@@ -366,8 +375,8 @@ async function paginaCategorias() {
   await carregarCategorias();
   const { data: obras } = await sb.from('obras').select('categoria_id');
   const conta = {}; (obras || []).forEach((o) => (conta[o.categoria_id] = (conta[o.categoria_id] || 0) + 1));
-  $('#cats').innerHTML = categorias.length ? categorias.map((c) => `<div class="chip"><span>🏷️ <b>${esc(c.nome)}</b> <small>${conta[c.id] || 0} obras</small></span>
-      <span><button class="btn" data-ed="${c.id}">✏️</button><button class="btn btn-perigo" data-del="${c.id}">🗑</button></span></div>`).join('')
+  $('#cats').innerHTML = categorias.length ? categorias.map((c) => `<div class="chip"><span><i data-lucide="tag"></i> <b>${esc(c.nome)}</b> <small>${conta[c.id] || 0} obras</small></span>
+      <span><button class="btn" data-ed="${c.id}"><i data-lucide="pencil"></i></button><button class="btn btn-perigo" data-del="${c.id}"><i data-lucide="trash-2"></i></button></span></div>`).join('')
     : '<p class="vazio">Nenhuma categoria ainda 🌸</p>';
   $$('[data-ed]').forEach((b) => (b.onclick = () => formCategoria(categorias.find((c) => c.id == b.dataset.ed))));
   $$('[data-del]').forEach((b) => (b.onclick = () => excluir('categorias', 'id', b.dataset.del, async () => { await carregarCategorias(); recarregar(); })));
@@ -396,10 +405,10 @@ async function paginaAnuncios() {
   $('#novo').onclick = () => formAnuncio();
   const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
   $('#ans').innerHTML = ans?.length ? ans.map((a) => `<div class="caixa anuncio ${a.ativo ? '' : 'off'}">
-      ${a.imagem_url ? `<img src="${esc(a.imagem_url)}"/>` : '<div class="sem-img">📣</div>'}
+      ${a.imagem_url ? `<img src="${esc(a.imagem_url)}"/>` : '<div class="sem-img"><i data-lucide="megaphone"></i></div>'}
       <b>${esc(a.titulo)}</b><small>${esc(POSICOES.find((p) => p[0] === a.posicao)?.[1] || a.posicao)} · ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>` : 'sem link'}</small>
       <div class="mini"><label class="check"><input type="checkbox" data-on="${a.id}" ${a.ativo ? 'checked' : ''}/> Ativo</label>
-      <span><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}">🗑</button></span></div></div>`).join('')
+      <span><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}"><i data-lucide="trash-2"></i></button></span></div></div>`).join('')
     : '<div class="caixa"><p class="vazio">Nenhum anúncio ainda 🌸</p></div>';
   $$('[data-on]').forEach((c) => (c.onchange = async () => {
     if (!erro((await sb.from('anuncios').update({ ativo: c.checked }).eq('id', c.dataset.on)).error)) { toast(c.checked ? 'Ativado' : 'Desativado'); recarregar(); }
@@ -432,7 +441,7 @@ async function paginaAds() {
       <td><span class="tag">${TIPOS_AD.find((t) => t[0] === a.tipo)?.[1]}</span></td>
       <td><input type="checkbox" class="sw" data-campo="ativo" data-id="${a.id}" ${a.ativo ? 'checked' : ''}/></td>
       <td><input type="checkbox" class="sw" data-campo="modo_teste" data-id="${a.id}" ${a.modo_teste ? 'checked' : ''}/></td>
-      <td class="nowrap"><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}">🗑</button></td></tr>`).join('')}
+      <td class="nowrap"><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
     </tbody></table>` : '<p class="vazio">Nenhum placement cadastrado 🎮</p>';
   $$('.sw').forEach((c) => (c.onchange = async () => {
     if (!erro((await sb.from('ads_unity').update({ [c.dataset.campo]: c.checked }).eq('id', c.dataset.id)).error)) toast('Atualizado!');
@@ -443,9 +452,9 @@ async function paginaAds() {
 
 // ================= 7. MODERADO =================
 async function paginaModerado(aba = 'pendente') {
-  const abas = [['pendente', '⏳ Pendentes'], ['aprovado', '✅ Aprovados'], ['removido', '🚫 Removidos']];
+  const abas = [['pendente', 'Pendentes', 'clock'], ['aprovado', 'Aprovados', 'circle-check'], ['removido', 'Removidos', 'ban']];
   $('#pagina').innerHTML = `${cabecalho('Moderado', 'Comentários e denúncias enviados pelos leitores.')}
-    <div class="abas">${abas.map(([k, n]) => `<button class="aba ${k === aba ? 'ativa' : ''}" data-aba="${k}">${n} <span id="c-${k}"></span></button>`).join('')}</div>
+    <div class="abas">${abas.map(([k, n, ic]) => `<button class="aba ${k === aba ? 'ativa' : ''}" data-aba="${k}"><i data-lucide="${ic}"></i>${n} <span id="c-${k}"></span></button>`).join('')}</div>
     <div id="itens" class="lista"><p class="vazio">Carregando…</p></div>`;
   $$('[data-aba]').forEach((b) => (b.onclick = () => paginaModerado(b.dataset.aba)));
   abas.forEach(async ([k]) => {
@@ -456,10 +465,10 @@ async function paginaModerado(aba = 'pendente') {
   $('#itens').innerHTML = itens?.length ? itens.map((m) => `<div class="caixa mod">
       <div class="mod-topo"><span class="tag">${esc(m.tipo)}</span><small>${esc(m.autor || 'anônimo')} · ${data(m.created_at)}${m.obras ? ' · ' + esc(m.obras.titulo) : ''}</small></div>
       <p>${esc(m.conteudo || '')}</p>
-      <div class="mini">${aba !== 'aprovado' ? `<button class="btn" data-st="aprovado" data-id="${m.id}">✅ Aprovar</button>` : ''}
-        ${aba !== 'removido' ? `<button class="btn btn-perigo" data-st="removido" data-id="${m.id}">🚫 Remover</button>` : ''}
-        ${aba !== 'pendente' ? `<button class="btn" data-st="pendente" data-id="${m.id}">↩ Voltar p/ pendente</button>` : ''}
-        <button class="btn btn-ghost" data-del="${m.id}">🗑 Apagar</button></div></div>`).join('')
+      <div class="mini">${aba !== 'aprovado' ? `<button class="btn" data-st="aprovado" data-id="${m.id}"><i data-lucide="circle-check"></i> Aprovar</button>` : ''}
+        ${aba !== 'removido' ? `<button class="btn btn-perigo" data-st="removido" data-id="${m.id}"><i data-lucide="ban"></i> Remover</button>` : ''}
+        ${aba !== 'pendente' ? `<button class="btn" data-st="pendente" data-id="${m.id}"><i data-lucide="undo-2"></i> Voltar p/ pendente</button>` : ''}
+        <button class="btn btn-ghost" data-del="${m.id}"><i data-lucide="trash-2"></i> Apagar</button></div></div>`).join('')
     : '<div class="caixa"><p class="vazio">Nada aqui ✨</p></div>';
   $$('[data-st]').forEach((b) => (b.onclick = async () => {
     if (!erro((await sb.from('moderacao').update({ status: b.dataset.st }).eq('id', b.dataset.id)).error)) { toast('Feito!'); paginaModerado(aba); }
@@ -506,6 +515,19 @@ async function paginaConfig() {
     btn.disabled = false; btn.textContent = 'Salvar configurações';
   };
 }
+
+// ================= Ícones, sino e menu do usuário =================
+let tIcones;
+new MutationObserver(() => { clearTimeout(tIcones); tIcones = setTimeout(() => window.lucide && lucide.createIcons(), 30); })
+  .observe(document.body, { childList: true, subtree: true });
+async function atualizarSino() {
+  const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', 'pendente');
+  const b = $('#badge'); b.textContent = count > 99 ? '99+' : count; b.classList.toggle('hidden', !count);
+}
+$('#sino').onclick = () => (location.hash = 'moderado');
+$('#usuario').onclick = (e) => { e.stopPropagation(); $('#dropdown').classList.toggle('hidden'); };
+document.addEventListener('click', () => $('#dropdown').classList.add('hidden'));
+$('#fundo-menu').onclick = () => $('#sidebar').classList.remove('aberta');
 
 // ================= Início =================
 petalas();

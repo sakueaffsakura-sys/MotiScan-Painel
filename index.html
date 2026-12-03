@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MotiScan — Painel Admin</title>
-  <link rel="icon" href="assets/moti.png" />
+  <link rel="icon" href="assets/moti.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -15,13 +15,13 @@
   <!-- LOGIN -->
   <section id="tela-login" class="login hidden">
     <div class="login-card">
-      <img src="assets/moti.png" class="login-moti" alt="" />
+      <img src="assets/moti.webp" class="login-moti" alt="" />
       <h1 class="logo">MotiScan</h1>
       <p class="sub">— Painel Admin —</p>
       <form id="form-login">
         <label>E-mail<input type="email" id="login-email" required autocomplete="username" /></label>
         <label>Senha<input type="password" id="login-senha" required autocomplete="current-password" /></label>
-        <button type="submit" class="btn btn-primario" id="btn-entrar">Entrar</button>
+        <button type="submit" class="btn btn-primario" id="btn-entrar"><i data-lucide="log-in"></i> Entrar</button>
         <p id="login-erro" class="erro"></p>
       </form>
     </div>
@@ -31,23 +31,35 @@
   <section id="tela-app" class="app hidden">
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <img src="assets/moti.png" alt="" />
-        <div><span class="logo">MotiScan</span><small>— Painel Admin —</small></div>
+        <img src="assets/moti.webp" alt="" />
+        <div><span class="logo">MotiScan</span><small>– Painel Admin –</small></div>
       </div>
       <nav id="menu"></nav>
-      <img src="assets/moti-piscando.png" class="side-moti" alt="" />
+      <div class="side-deco">
+        <img src="assets/galho.webp" class="side-galho" alt="" />
+        <img src="assets/moti-piscando.webp" class="side-moti" alt="" />
+      </div>
     </aside>
+    <div class="fundo-menu" id="fundo-menu"></div>
 
     <main class="conteudo">
+      <div class="ondas ondas-topo" aria-hidden="true"></div>
+      <img src="assets/galho.webp" class="galho" alt="" />
       <header class="topo">
-        <button class="menu-btn" id="menu-btn" aria-label="Menu">☰</button>
-        <div class="usuario">
+        <button class="icone-btn menu-btn" id="menu-btn" aria-label="Menu"><i data-lucide="menu"></i></button>
+        <button class="icone-btn sino" id="sino" aria-label="Moderação pendente">
+          <i data-lucide="bell"></i><span class="badge hidden" id="badge">0</span>
+        </button>
+        <div class="usuario" id="usuario">
           <div class="avatar" id="avatar">A</div>
-          <div><strong id="user-nome">Admin</strong><small>Administrador</small></div>
-          <button class="btn btn-ghost" id="btn-sair">Sair</button>
+          <div class="user-txt"><strong id="user-nome">Admin</strong><small>Administrador</small></div>
+          <i data-lucide="chevron-down" class="seta"></i>
+          <div class="dropdown hidden" id="dropdown">
+            <a href="#config"><i data-lucide="settings"></i> Configurações</a>
+            <button id="btn-sair"><i data-lucide="log-out"></i> Sair</button>
+          </div>
         </div>
       </header>
-      <img src="assets/galho.png" class="galho" alt="" />
       <div id="pagina"></div>
     </main>
   </section>
@@ -55,6 +67,7 @@
   <div id="modal" class="modal hidden"><div class="modal-box" id="modal-box"></div></div>
   <div id="toast" class="toast"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
   <script src="js/app.js"></script>
