@@ -20,6 +20,10 @@ const curto = (v, n = 80) => { const s = String(v ?? ''); return esc(s.length > 
 const data = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');
 let categorias = [];
 let usuarioAtual = null;
+let cargoAtual = null;
+// Moderador só envia obras: vê apenas Obras, Nova Obra e Editar Obra (sem excluir)
+const ROTAS_MODERADOR = ['obras', 'obra'];
+const ehAdmin = () => cargoAtual === 'admin';
 
 const MENU = [
   ['painel', 'Painel', 'house'], ['obras', 'Obras', 'book-open'], ['usuarios', 'Usuários', 'users'],
@@ -117,12 +121,15 @@ async function excluir(tabela, campo, valor, depois) {
 async function checarSessao() {
   let { data: { session } } = await sb.auth.getSession();
   if (!session) return mostrarLogin();
-  const { data: perfil } = await sb.from('perfis').select('nome, cargo').eq('id', session.user.id).maybeSingle();
-  if (!perfil || perfil.cargo !== 'admin') {
+  const { data: perfil } = await sb.from('perfis').select('nome, cargo, banido').eq('id', session.user.id).maybeSingle();
+  if (!perfil || !['admin', 'moderador'].includes(perfil.cargo) || perfil.banido) {
     await sb.auth.signOut();
-    return mostrarLogin('Esta conta não tem permissão de administrador.');
+    return mostrarLogin(perfil?.banido ? 'Esta conta está banida.' : 'Esta conta não tem permissão para entrar no painel.');
   }
   usuarioAtual = session.user;
+  cargoAtual = perfil.cargo;
+  document.body.classList.toggle('papel-moderador', cargoAtual !== 'admin');
+  $('.user-txt small').textContent = cargoAtual === 'admin' ? 'Administrador' : 'Moderador';
   $('#user-nome').textContent = perfil.nome || session.user.email;
   $('#avatar').textContent = (perfil.nome || session.user.email)[0].toUpperCase();
   $('#tela-login').classList.add('hidden');
@@ -207,16 +214,21 @@ const PAGINAS = {
   moderado: paginaModerado, config: paginaConfig,
 };
 function navegar() {
-  const [rota, param, extra] = (location.hash.slice(1) || 'painel').split('/');
+  let [rota, param, extra] = (location.hash.slice(1) || (ehAdmin() ? 'painel' : 'obras')).split('/');
+  if (!ehAdmin() && !ROTAS_MODERADOR.includes(rota)) {
+    if (location.hash !== '#obras') { location.replace('#obras'); return; }
+    rota = 'obras';
+  }
   const menuAtivo = rota === 'obra' ? 'obras' : rota;
   document.body.dataset.rota = PAGINAS[rota] ? rota : 'painel';
-  $('#menu').innerHTML = MENU.map(([id, n, ic]) =>
+  $('#menu').innerHTML = MENU.filter(([id]) => ehAdmin() || ROTAS_MODERADOR.includes(id)).map(([id, n, ic]) =>
     `<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><i data-lucide="${ic}"></i>${n}</a>`).join('');
   $('#sidebar').classList.remove('aberta');
   window.scrollTo(0, 0);
   const nomeMenu = MENU.find((m) => m[0] === menuAtivo)?.[1] || 'Painel';
-  $('#migalhas').innerHTML = `<a href="#painel"><i data-lucide="house"></i></a>` + (menuAtivo === 'painel' ? '<b>Painel</b>'
+  $('#migalhas').innerHTML = `<a href="#${ehAdmin() ? 'painel' : 'obras'}"><i data-lucide="house"></i></a>` + (menuAtivo === 'painel' ? '<b>Painel</b>'
     : rota === 'obra' ? `<a href="#obras">Obras</a><i data-lucide="chevron-right"></i><b>${param === 'nova' ? 'Nova Obra' : 'Editar Obra'}</b>`
+    : !ehAdmin() ? `<b>${esc(nomeMenu)}</b>`
     : `<a href="#painel">Painel</a><i data-lucide="chevron-right"></i><b>${esc(nomeMenu)}</b>`);
   (PAGINAS[rota] || paginaPainel)(param, extra);
 }
@@ -1262,6 +1274,7 @@ new MutationObserver((muds) => {
   clearTimeout(tIcones); tIcones = setTimeout(desenharIcones, 16);
 }).observe(document.body, { childList: true, subtree: true });
 async function atualizarSino() {
+  if (!ehAdmin()) return;
   const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', 'pendente');
   const b = $('#badge'); b.textContent = count > 99 ? '99+' : count; b.classList.toggle('hidden', !count);
 }

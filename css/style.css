@@ -623,3 +623,12 @@ nav a svg { display: block; }
 #carregando.ativo { opacity: 1; animation: barra 1s linear infinite; }
 @keyframes barra { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 button:disabled { cursor: progress; }
+
+/* ===== Moderador: só envio de obras ===== */
+body.papel-moderador #sino,
+body.papel-moderador .dropdown a[href="#config"],
+body.papel-moderador [data-del],
+body.papel-moderador [data-lote="excluir"],
+body.papel-moderador #excluir-obra,
+body.papel-moderador .aba-obra[data-aba="config"] { display: none !important; }
+body.papel-moderador .abas-obra { grid-template-columns: repeat(3, minmax(0, 1fr)); }
