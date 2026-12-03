@@ -497,7 +497,6 @@ body:not([data-rota="painel"]) .conteudo > .galho, body:not([data-rota="painel"]
 .cap-btn:hover { background: rgba(255,150,210,.12); }
 .cap-btn.perigo { color: #ff6f8f; }
 .cap-btn svg { width: 20px; height: 20px; }
-@media (max-width: 1300px) { .caps-layout { grid-template-columns: minmax(0, 1fr); } .cap-lista { max-height: none; } }
 @media (max-width: 600px) {
   .cap-item { flex-wrap: wrap; padding: 12px; gap: 10px; }
   .cap-info { flex-basis: calc(100% - 60px); }
@@ -529,3 +528,78 @@ body:not([data-rota="painel"]) .conteudo > .galho, body:not([data-rota="painel"]
 .ec-add { margin: 12px 0 16px; padding: 8px 16px; }
 .modal-cap .btn-publicar { display: flex; align-items: center; justify-content: center; gap: 10px; }
 @media (max-width: 600px) { .cap-linha2 { grid-template-columns: 90px minmax(0, 1fr); } .ec-n { display: none; } }
+
+/* ===== Correções de interface ===== */
+/* pétalas atrás do conteúdo, sem cobrir textos */
+#petalas { z-index: 0; }
+.petala { opacity: .45; }
+.app, .login > * { position: relative; z-index: 1; }
+
+/* menu lateral: a decoração não cobre os itens em telas baixas */
+.sidebar nav { flex-shrink: 0; }
+nav a svg { display: block; }
+@media (max-height: 860px) {
+  .side-deco { height: 140px; }
+  .side-galho { width: 190px; left: -50px; }
+  .side-moti { width: 160px; bottom: -30px; }
+  nav a { padding: 10px 16px; margin-bottom: 4px; }
+}
+@media (max-height: 680px) { .side-deco { display: none; } .sidebar { overflow-y: auto; } }
+
+/* caminho no topo alinhado */
+.migalhas { line-height: 1; }
+.migalhas > * { display: inline-flex; align-items: center; }
+.migalhas svg.lucide-chevron-right { opacity: .7; }
+
+/* abas da obra não estouram a largura */
+.abas-obra { overflow-x: auto; scrollbar-width: none; }
+.abas-obra::-webkit-scrollbar { display: none; }
+.aba-obra { white-space: nowrap; font-size: clamp(.92rem, 1.1vw, 1.1rem); padding: 16px 14px; }
+.aba-obra svg { width: 22px; height: 22px; }
+
+/* na aba Capítulos a capa some e o espaço vai para os capítulos */
+.editor.aba-capitulos { grid-template-columns: minmax(0, 1fr); }
+.editor.aba-capitulos .editor-midia { display: none; }
+
+/* capítulos: empilha quando o espaço é pequeno, pela largura real do painel */
+.painel-aba { container-type: inline-size; }
+@container (max-width: 860px) { .caps-layout { grid-template-columns: minmax(0, 1fr); } .cap-lista { max-height: none; } }
+
+/* linha de capítulo em grade fixa: número | texto | ações */
+.cap-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; gap: 12px; }
+.cap-info small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) {
+  .cap-item { grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-template-areas: "n i i i c" "n v e d ."; gap: 4px 6px; padding: 12px; }
+  .cap-num { grid-area: n; align-self: center; }
+  .cap-info { grid-area: i; }
+  .cap-item .chave { grid-area: c; align-self: center; margin: 0; }
+  .cap-item [data-ver] { grid-area: v; justify-self: start; }
+  .cap-item [data-ed] { grid-area: e; }
+  .cap-item [data-del] { grid-area: d; }
+}
+
+
+/* galho do cabeçalho nunca cobre o texto */
+.cab-galho { z-index: 0; }
+.cab-ic, .cab-txt { z-index: 1; }
+.cab-txt p, .cab-txt h1 { text-shadow: 0 2px 8px rgba(30,6,30,.9); }
+@media (max-width: 1300px) { .cab-galho { width: 300px; opacity: .55; } }
+
+/* filtros de Obras: quebram em linhas em vez de cortar o texto */
+.filtros { display: flex; flex-wrap: wrap; }
+.filtros .campo-ic:first-child { flex: 2 1 260px; }
+.filtros .campo-ic { flex: 1 1 210px; }
+.filtros .btn { flex: 0 0 auto; }
+
+/* mochi do Painel fica no cabeçalho, sem cobrir os cards */
+.cab:has(.moti-cab) { min-height: 160px; margin-bottom: 10px; }
+.moti-cab { left: auto; right: 22%; top: -24px; width: auto; height: 190px; }
+@media (max-width: 1150px) { .moti-cab { right: 4%; height: 150px; top: -6px; } }
+@media (max-width: 820px) { .moti-cab { height: 110px; top: 0; right: 0; } .cab:has(.moti-cab) { min-height: 120px; } }
+.filtros .campo-ic:first-child { flex: 2 1 200px; }
+.filtros .campo-ic { flex: 1 1 200px; }
+.filtros .btn { padding: 10px 14px; }
+/* linha 1: busca + botões; linha 2: os dois filtros lado a lado */
+.filtros .campo-ic:first-child { flex: 1 1 260px; order: 0; }
+.filtros .btn { order: 1; }
+.filtros .campo-ic:not(:first-child) { order: 2; flex: 1 1 calc(50% - 7px); }

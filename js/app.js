@@ -740,6 +740,7 @@ async function paginaObra(id, abaInicial = 'info') {
   const mostrarAba = (k) => {
     $$('.aba-obra').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === k));
     $$('.painel-aba').forEach((p) => p.classList.toggle('hidden', p.dataset.painel !== k));
+    $('#form-obra').classList.toggle('aba-capitulos', k === 'capitulos');
     if (k === 'capitulos' && !nova) carregarCapitulos(o);
   };
   $$('.aba-obra').forEach((b) => (b.onclick = () => mostrarAba(b.dataset.aba)));
