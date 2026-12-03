@@ -102,7 +102,9 @@ async function excluir(tabela, campo, valor, depois) {
 
 // ================= Autenticação =================
 async function checarSessao() {
-  const { data: { session } } = await sb.auth.getSession();
+  let { data: { session } } = await sb.auth.getSession();
+  // "Lembrar de mim" desmarcado: a sessão acaba quando o navegador é fechado
+  if (session && ler('localStorage', 'moti_temporaria') && !ler('sessionStorage', 'moti_aberta')) { await sb.auth.signOut(); session = null; }
   if (!session) return mostrarLogin();
   const { data: perfil } = await sb.from('perfis').select('nome, cargo').eq('id', session.user.id).maybeSingle();
   if (!perfil || perfil.cargo !== 'admin') {
@@ -120,14 +122,66 @@ async function checarSessao() {
 function mostrarLogin(msg = '') {
   $('#tela-app').classList.add('hidden');
   $('#tela-login').classList.remove('hidden');
-  $('#login-erro').textContent = msg;
+  avisoLogin(msg);
 }
+// ---------- Tela de login ----------
+let modoLogin = 'entrar';
+const guardar = (tipo, k, v) => { try { v === null ? window[tipo].removeItem(k) : window[tipo].setItem(k, v); } catch (_) {} };
+const ler = (tipo, k) => { try { return window[tipo].getItem(k); } catch (_) { return null; } };
+function avisoLogin(msg, ok = false) { const p = $('#login-erro'); p.textContent = msg; p.classList.toggle('ok', ok); }
+function trocarModo(m) {
+  modoLogin = m;
+  const criar = m === 'criar';
+  $$('.login-aba').forEach((b) => b.classList.toggle('ativa', b.dataset.modo === m));
+  $$('.modo-criar').forEach((el) => el.classList.toggle('hidden', !criar));
+  $$('.modo-entrar').forEach((el) => el.classList.toggle('hidden', criar));
+  $('#login-titulo').textContent = criar ? 'Crie sua conta' : 'Bem-vindo de volta!';
+  $('#login-sub').textContent = criar ? 'Cadastre-se para salvar seus favoritos.' : 'Acesse sua conta para continuar lendo.';
+  $('#btn-entrar').innerHTML = `<i data-lucide="${criar ? 'user-plus' : 'log-in'}"></i> <span>${criar ? 'Criar conta' : 'Entrar'}</span>`;
+  $('#trocar-modo').innerHTML = `<i data-lucide="${criar ? 'log-in' : 'user-plus'}"></i> <span>${criar ? 'Já tenho uma conta' : 'Criar uma conta'}</span>`;
+  $('#login-senha').autocomplete = criar ? 'new-password' : 'current-password';
+  avisoLogin('');
+}
+$$('.login-aba').forEach((b) => (b.onclick = () => trocarModo(b.dataset.modo)));
+$('#trocar-modo').onclick = () => trocarModo(modoLogin === 'entrar' ? 'criar' : 'entrar');
+$('#ver-senha').onclick = () => {
+  const inp = $('#login-senha'); const ver = inp.type === 'password';
+  inp.type = ver ? 'text' : 'password';
+  $('#ver-senha').innerHTML = `<i data-lucide="${ver ? 'eye' : 'eye-off'}"></i>`;
+};
+$('#esqueci').onclick = async (e) => {
+  e.preventDefault();
+  const email = $('#login-email').value.trim();
+  if (!email) return avisoLogin('Digite seu e-mail acima e toque em "Esqueceu a senha?" de novo.');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  avisoLogin(error ? 'Não foi possível enviar: ' + error.message : 'Enviamos um link para redefinir sua senha. Confira seu e-mail.', !error);
+};
+$$('[data-site]').forEach((a) => (a.onclick = (e) => {
+  const base = window.MOTI_CONFIG.SITE_URL; if (!base) { e.preventDefault(); return; }
+  a.href = base.replace(/\/$/, '') + a.dataset.site;
+}));
 $('#form-login').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = $('#btn-entrar'); btn.disabled = true; btn.textContent = 'Entrando…';
-  const { error } = await sb.auth.signInWithPassword({ email: $('#login-email').value, password: $('#login-senha').value });
-  btn.disabled = false; btn.textContent = 'Entrar';
-  if (error) return ($('#login-erro').textContent = 'E-mail ou senha incorretos.');
+  const email = $('#login-email').value.trim(), senha = $('#login-senha').value;
+  if (!email || !senha) return avisoLogin('Preencha e-mail e senha.');
+  if (senha.length < 6) return avisoLogin('A senha precisa ter pelo menos 6 caracteres.');
+  const btn = $('#btn-entrar'); const txt = btn.innerHTML; btn.disabled = true;
+  btn.querySelector('span').textContent = modoLogin === 'criar' ? 'Criando…' : 'Entrando…';
+  if (modoLogin === 'criar') {
+    const nome = $('#login-nome').value.trim();
+    const { data: d, error } = await sb.auth.signUp({ email, password: senha, options: { data: { nome } } });
+    btn.disabled = false; btn.innerHTML = txt;
+    if (error) return avisoLogin(error.message.includes('registered') ? 'Este e-mail já tem conta.' : 'Erro: ' + error.message);
+    if (d.session) await sb.auth.signOut();
+    trocarModo('entrar');
+    return avisoLogin(d.session ? 'Conta criada! Um administrador precisa liberar seu acesso ao painel.'
+      : 'Conta criada! Confirme pelo link enviado ao seu e-mail.', true);
+  }
+  const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+  btn.disabled = false; btn.innerHTML = txt;
+  if (error) return avisoLogin(/confirm/i.test(error.message) ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.');
+  guardar('localStorage', 'moti_temporaria', $('#lembrar').checked ? null : '1');
+  guardar('sessionStorage', 'moti_aberta', '1');
   checarSessao();
 });
 $('#btn-sair').addEventListener('click', async () => { await sb.auth.signOut(); mostrarLogin(); });

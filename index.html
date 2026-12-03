@@ -7,23 +7,59 @@
   <link rel="icon" href="assets/moti.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=1796339158" />
+  <link rel="stylesheet" href="css/style.css?v=1796339717" />
 </head>
 <body>
   <div id="petalas" aria-hidden="true"></div>
 
   <!-- LOGIN -->
   <section id="tela-login" class="login hidden">
-    <div class="login-card">
-      <img src="assets/moti.webp" class="login-moti" alt="" />
-      <h1 class="logo">MotiScan</h1>
-      <p class="sub">— Painel Admin —</p>
-      <form id="form-login">
-        <label>E-mail<input type="email" id="login-email" required autocomplete="username" /></label>
-        <label>Senha<input type="password" id="login-senha" required autocomplete="current-password" /></label>
-        <button type="submit" class="btn btn-primario" id="btn-entrar"><i data-lucide="log-in"></i> Entrar</button>
-        <p id="login-erro" class="erro"></p>
-      </form>
+    <header class="login-topo">
+      <div class="login-marca"><img src="assets/moti-piscando.webp" alt=""/><span class="logo">MotiScan</span></div>
+      <nav class="login-nav">
+        <a href="#" data-site="/"><i data-lucide="house"></i> Início</a>
+        <a href="#" data-site="/obras"><i data-lucide="book-open-text"></i> Obras</a>
+        <a href="#" data-site="/explorar"><i data-lucide="compass"></i> Explorar</a>
+        <span class="login-nav-entrar"><i data-lucide="user"></i> Entrar</span>
+      </nav>
+    </header>
+
+    <div class="login-corpo">
+      <div class="login-heroi">
+        <img src="assets/moti-piscando.webp" class="heroi-moti" alt=""/>
+        <h1 class="logo heroi-logo">MotiScan</h1>
+        <p class="heroi-txt">Leia seus mangás, manhwas e manhuas favoritos em um só lugar.</p>
+        <div class="heroi-cards">
+          <div><i data-lucide="book-open-text"></i>Grande Acervo</div>
+          <div><i data-lucide="zap"></i>Atualizações Constantes</div>
+          <div><i data-lucide="layers"></i>Leitura Confortável</div>
+        </div>
+      </div>
+
+      <div class="login-card">
+        <img src="assets/galho.webp" class="card-galho" alt=""/>
+        <div class="ondas card-ondas" aria-hidden="true"></div>
+        <div class="login-abas">
+          <button type="button" class="login-aba ativa" data-modo="entrar"><i data-lucide="log-in"></i> Entrar</button>
+          <button type="button" class="login-aba" data-modo="criar"><i data-lucide="user-plus"></i> Criar conta</button>
+        </div>
+        <h2 id="login-titulo">Bem-vindo de volta!</h2>
+        <p class="login-sub" id="login-sub">Acesse sua conta para continuar lendo.</p>
+        <form id="form-login" novalidate>
+          <div class="campo-login modo-criar hidden"><i data-lucide="user"></i><input id="login-nome" placeholder="Nome" autocomplete="nickname"/></div>
+          <div class="campo-login"><i data-lucide="mail"></i><input type="email" id="login-email" placeholder="E-mail" required autocomplete="username"/></div>
+          <div class="campo-login"><i data-lucide="lock"></i><input type="password" id="login-senha" placeholder="Senha" required minlength="6" autocomplete="current-password"/>
+            <button type="button" class="olho" id="ver-senha" aria-label="Mostrar senha"><i data-lucide="eye-off"></i></button></div>
+          <div class="login-linha modo-entrar">
+            <label class="lembrar"><input type="checkbox" id="lembrar" checked/> Lembrar de mim</label>
+            <a href="#" id="esqueci">Esqueceu a senha?</a>
+          </div>
+          <button type="submit" class="btn-login" id="btn-entrar"><i data-lucide="log-in"></i> <span>Entrar</span></button>
+          <p id="login-erro" class="erro"></p>
+          <div class="ou"><span>Ou</span></div>
+          <button type="button" class="btn-login-2" id="trocar-modo"><i data-lucide="user-plus"></i> <span>Criar uma conta</span></button>
+        </form>
+      </div>
     </div>
   </section>
 
@@ -70,7 +106,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=1796339158"></script>
-  <script src="js/app.js?v=1796339158"></script>
+  <script src="js/config.js?v=1796339717"></script>
+  <script src="js/app.js?v=1796339717"></script>
 </body>
 </html>
