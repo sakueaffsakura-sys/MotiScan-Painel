@@ -1,5 +1,5 @@
-// Preencha com os dados do seu projeto Supabase (Project Settings > API)
+// Projeto Supabase do MotiScan (chave pública "anon" — pode ficar no site)
 window.MOTI_CONFIG = {
-  SUPABASE_URL: 'https://SEU-PROJETO.supabase.co',
-  SUPABASE_ANON_KEY: 'SUA_ANON_KEY_AQUI',
+  SUPABASE_URL: 'https://hrafsdtarqqtvcqnvukb.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhyYWZzZHRhcnFxdHZjcW52dWtiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTc0OTksImV4cCI6MjExMTM5MzQ5OX0.-f_u1Ldsb13lEx3OWSlrhBegJjpFBK-TnFDrkIA5nj0',
 };
