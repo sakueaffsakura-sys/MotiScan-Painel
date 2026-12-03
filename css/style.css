@@ -603,3 +603,4 @@ nav a svg { display: block; }
 .filtros .campo-ic:first-child { flex: 1 1 260px; order: 0; }
 .filtros .btn { order: 1; }
 .filtros .campo-ic:not(:first-child) { order: 2; flex: 1 1 calc(50% - 7px); }
+.lembrar svg { width: 20px; height: 20px; color: #ff8fd6; }

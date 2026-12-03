@@ -1,6 +1,9 @@
 // MotiScan — Painel Admin (Supabase)
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.MOTI_CONFIG;
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Login obrigatório sempre: a sessão fica só nesta aba (sessionStorage) e some ao fechar o painel
+try { Object.keys(localStorage).filter((k) => /^sb-.*-auth-token/.test(k) || k === 'moti_temporaria').forEach((k) => localStorage.removeItem(k)); } catch (_) {}
+const armazenamentoAba = (() => { try { sessionStorage.setItem('_t', '1'); sessionStorage.removeItem('_t'); return sessionStorage; } catch (_) { return undefined; } })();
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storage: armazenamentoAba, persistSession: !!armazenamentoAba } });
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,8 +106,6 @@ async function excluir(tabela, campo, valor, depois) {
 // ================= Autenticação =================
 async function checarSessao() {
   let { data: { session } } = await sb.auth.getSession();
-  // "Lembrar de mim" desmarcado: a sessão acaba quando o navegador é fechado
-  if (session && ler('localStorage', 'moti_temporaria') && !ler('sessionStorage', 'moti_aberta')) { await sb.auth.signOut(); session = null; }
   if (!session) return mostrarLogin();
   const { data: perfil } = await sb.from('perfis').select('nome, cargo').eq('id', session.user.id).maybeSingle();
   if (!perfil || perfil.cargo !== 'admin') {
@@ -180,8 +181,6 @@ $('#form-login').addEventListener('submit', async (e) => {
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
   btn.disabled = false; btn.innerHTML = txt;
   if (error) return avisoLogin(/confirm/i.test(error.message) ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.');
-  guardar('localStorage', 'moti_temporaria', $('#lembrar').checked ? null : '1');
-  guardar('sessionStorage', 'moti_aberta', '1');
   checarSessao();
 });
 $('#btn-sair').addEventListener('click', async () => { await sb.auth.signOut(); mostrarLogin(); });
