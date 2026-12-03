@@ -93,3 +93,32 @@ create policy ler_proprio on public.perfis for select using (id = auth.uid());
 
 -- DEPOIS de criar sua conta em Authentication > Users, torne-a admin:
 -- update public.perfis set cargo = 'admin' where email = 'SEU_EMAIL_AQUI';
+
+-- ===================== v2: páginas completas =====================
+alter table public.obras add column if not exists autor text;
+alter table public.obras add column if not exists destaque boolean not null default false;
+alter table public.perfis add column if not exists banido boolean not null default false;
+alter table public.anuncios add column if not exists posicao text not null default 'topo';
+alter table public.ads_unity add column if not exists modo_teste boolean not null default false;
+alter table public.moderacao add column if not exists autor text;
+alter table public.moderacao add column if not exists obra_id bigint references public.obras(id) on delete set null;
+
+create table if not exists public.capitulos (
+  id bigint generated always as identity primary key,
+  obra_id bigint not null references public.obras(id) on delete cascade,
+  numero numeric not null,
+  titulo text,
+  paginas text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+alter table public.capitulos enable row level security;
+drop policy if exists admin_tudo on public.capitulos;
+create policy admin_tudo on public.capitulos for all using (public.eh_admin()) with check (public.eh_admin());
+
+-- Bucket público para capas, páginas e banners
+insert into storage.buckets (id, name, public) values ('midia','midia', true) on conflict (id) do nothing;
+drop policy if exists midia_admin on storage.objects;
+create policy midia_admin on storage.objects for all
+  using (bucket_id = 'midia' and public.eh_admin()) with check (bucket_id = 'midia' and public.eh_admin());
+drop policy if exists midia_ler on storage.objects;
+create policy midia_ler on storage.objects for select using (bucket_id = 'midia');
