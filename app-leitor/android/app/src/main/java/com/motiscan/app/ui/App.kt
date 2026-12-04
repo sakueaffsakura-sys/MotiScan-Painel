@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.wrapContentWidth
 import com.motiscan.app.R
 import androidx.compose.foundation.Image
 import androidx.compose.animation.scaleIn
@@ -224,7 +225,7 @@ private fun BarraBaixo(rota: String?, nav: NavController) {
                             Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Vermelho, CircleShape))
                         }
                     }
-                    Text(nome, Modifier.padding(top = 3.dp), fontSize = 10.5.sp, lineHeight = 12.sp, color = cor, maxLines = 1)
+                    Text(nome, Modifier.padding(top = 3.dp).wrapContentWidth(unbounded = true), fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = (-0.1).sp, color = cor, maxLines = 1, softWrap = false)
                 }
             }
         }
