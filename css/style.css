@@ -752,3 +752,14 @@ td.neg { color: #ff8fa8; font-weight: 800; } td.pos { color: #7ef0ae; font-weigh
 .slide-rodape .mini { display: flex; gap: 4px; }
 .slide-rodape .mini .btn { padding: 6px 8px; }
 .slide-rodape .mini .btn:disabled { opacity: .35; }
+
+/* ===== Better Mangá: abas publicadas / não publicadas ===== */
+.abas-bm { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.abas-bm button { border: 1px solid rgba(255,160,215,.25); background: rgba(255,255,255,.04); color: var(--texto); padding: 8px 14px; border-radius: 20px; cursor: pointer; font-weight: 700; font-family: inherit; }
+.abas-bm button.ativa { background: linear-gradient(135deg, #ff6fb5, #b04ee0); border-color: transparent; }
+.abas-bm em { font-style: normal; margin-left: 6px; padding: 0 7px; border-radius: 10px; background: rgba(0,0,0,.28); font-size: .8rem; }
+.ani-item.na-moti { cursor: default; }
+.bm-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.btn.btn-mini { padding: 4px 10px; font-size: .78rem; border-radius: 10px; }
+.tag.verde { background: rgba(78,224,139,.22); color: #9ff0c1; }
+#bm-ordem { width: auto; }

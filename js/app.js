@@ -761,30 +761,85 @@ function statusBM(t) {
 }
 function classifBM(a) { return { L: 'livre', '10': 'livre', '12': '12', '14': '14', '16': '16', '18': '18' }[a] || 'livre'; }
 
+// obras da MotiScan que vieram do Better Mangá: id do BM → { id, publicacao, caps }
+let bmAba = 'novas', bmMinhas = new Map();
+async function carregarMinhasBM() {
+  const { data } = await sb.from('obras').select('id, titulo, publicacao, bettermanga_id, capitulos(count)').not('bettermanga_id', 'is', null).limit(5000);
+  bmMinhas = new Map((data || []).map((o) => [String(o.bettermanga_id), { id: o.id, publicacao: o.publicacao, caps: o.capitulos?.[0]?.count || 0 }]));
+}
+const idsBM = (filtro) => [...bmMinhas].filter(([, o]) => filtro(o)).map(([k]) => k);
+const listaIn = (ids) => `(${ids.map((x) => `"${x}"`).join(',')})`;
+
 async function buscarBM() {
   const termo = $('#bm-busca').value.trim();
+  const ordem = $('#bm-ordem').value;
   const de = (bmPagina - 1) * 20;
   $('#bm-res').innerHTML = '<p class="vazio">Buscando no Better Mangá…</p>';
-  let q = bm.from('series').select(BM_CAMPOS, { count: 'exact' }).in('kind', BM_SHOUJO).eq('published', true)
-    .order('views', { ascending: false }).range(de, de + 19);
-  if (termo) q = q.ilike('title', `%${termo}%`);
-  const { data: lista, count, error } = await q;
+  const publicadas = idsBM((o) => o.publicacao === 'publicado');
+  const semPublicar = idsBM((o) => o.publicacao !== 'publicado');
+  const todas = [...bmMinhas.keys()];
+  const base = (contar) => {
+    let q = bm.from('series').select(BM_CAMPOS, contar ? { count: 'exact', head: true } : { count: 'exact' }).in('kind', BM_SHOUJO).eq('published', true);
+    if (termo) q = q.ilike('title', `%${termo}%`);
+    return q;
+  };
+  const filtrar = (q, aba) => {
+    if (aba === 'novas') return todas.length ? q.not('id', 'in', listaIn(todas)) : q;
+    if (aba === 'publicadas') return publicadas.length ? q.in('id', publicadas) : null;
+    if (aba === 'rascunho') return semPublicar.length ? q.in('id', semPublicar) : null;
+    return q;
+  };
+  // contadores das abas
+  Promise.all(['novas', 'publicadas', 'rascunho'].map(async (aba) => {
+    const q = filtrar(base(true), aba);
+    return q ? (await q).count || 0 : 0;
+  })).then(([n, p, r]) => {
+    if (!$('#bm-abas')) return;
+    $('[data-bmaba="novas"] em').textContent = n; $('[data-bmaba="publicadas"] em').textContent = p; $('[data-bmaba="rascunho"] em').textContent = r;
+    $('[data-bmaba="rascunho"]').hidden = !r && bmAba !== 'rascunho';
+  });
+
+  let q = filtrar(base(false), bmAba);
+  const vazioAba = { novas: 'Todas as shoujos do Better Mangá já estão na MotiScan 🌸', publicadas: 'Nenhuma obra do Better Mangá publicada ainda.', rascunho: 'Nenhuma obra importada esperando publicação.' };
+  if (!q) { bmLista = []; $('#bm-res').innerHTML = `<p class="vazio">${vazioAba[bmAba]}</p>`; $('#bm-pag').textContent = ''; return; }
+  q = ordem === 'az' ? q.order('title') : ordem === 'caps' ? q.order('chapter_count', { ascending: false, nullsFirst: false }) : q.order('views', { ascending: false });
+  const { data: lista, count, error } = await q.range(de, de + 19);
   if (error) return ($('#bm-res').innerHTML = `<p class="vazio">Erro ao ler o Better Mangá: ${esc(error.message)}</p>`);
   bmLista = lista;
-  const ids = lista.map((m) => m.id);
-  const { data: ja } = ids.length ? await sb.from('obras').select('bettermanga_id').in('bettermanga_id', ids) : { data: [] };
-  const importados = new Set((ja || []).map((o) => o.bettermanga_id));
-  $('#bm-res').innerHTML = lista.length ? lista.map((m, i) => `
-    <label class="ani-item ${importados.has(m.id) ? 'ja' : ''}">
-      <input type="checkbox" data-bm="${i}" ${importados.has(m.id) ? 'disabled' : ''}/>
+  const naMoti = bmAba !== 'novas';
+  $('#bm-res').innerHTML = lista.length ? lista.map((m, i) => {
+    const minha = bmMinhas.get(String(m.id));
+    const faltam = minha ? Math.max(0, (m.chapter_count || 0) - minha.caps) : 0;
+    return `<label class="ani-item ${naMoti ? 'na-moti' : ''}">
+      ${naMoti ? '' : `<input type="checkbox" data-bm="${i}"/>`}
       <img src="${esc(m.cover_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
-      <div><b>${esc(m.title)}</b><small>${m.chapter_count || 0} capítulos · ${esc(m.status || '')}</small>
+      <div><b>${esc(m.title)}</b>
+        <small>${minha ? `MotiScan: ${minha.caps} cap. · Better Mangá: ${m.chapter_count || 0} cap.` : `${m.chapter_count || 0} capítulos`} · ${esc(m.status || '')}</small>
         <small>${esc((m.genres || []).slice(0, 4).join(', '))}</small>
-        ${importados.has(m.id) ? '<span class="tag">Já importada</span>' : ''}</div></label>`).join('')
-    : '<p class="vazio">Nenhuma obra shoujo encontrada.</p>';
+        ${minha ? `<div class="bm-acoes">
+            ${minha.publicacao === 'publicado' ? '<span class="tag verde">Publicada</span>' : `<span class="tag">Não publicada</span><button type="button" class="btn btn-mini" data-bmpub="${minha.id}">Publicar</button>`}
+            ${faltam ? `<span class="tag vermelha">${faltam} cap. novo(s)</span><button type="button" class="btn btn-mini" data-bmsinc="${i}">Puxar capítulos</button>` : '<span class="tag">Em dia</span>'}
+            <a class="btn btn-mini" href="#obra/${minha.id}">Abrir</a></div>` : ''}
+      </div></label>`;
+  }).join('') : `<p class="vazio">${termo ? 'Nada encontrado com esse título.' : vazioAba[bmAba]}</p>`;
   const total = Math.max(1, Math.ceil((count || 0) / 20));
-  $('#bm-pag').textContent = `Página ${bmPagina} de ${total} · ${count || 0} shoujos`;
+  $('#bm-pag').textContent = `Página ${bmPagina} de ${total} · ${count || 0} obra(s)`;
   $('#bm-ant').disabled = bmPagina === 1; $('#bm-prox').disabled = bmPagina >= total;
+  $('#bm-importar').hidden = naMoti; $('#bm-todas').hidden = naMoti;
+  $$('[data-bmpub]').forEach((b) => (b.onclick = async (e) => {
+    e.preventDefault();
+    if (erro((await sb.from('obras').update({ publicacao: 'publicado' }).eq('id', b.dataset.bmpub)).error)) return;
+    toast('Obra publicada no app! 🌸'); await carregarMinhasBM(); buscarBM();
+  }));
+  $$('[data-bmsinc]').forEach((b) => (b.onclick = async (e) => {
+    e.preventDefault();
+    const m = bmLista[b.dataset.bmsinc]; const minha = bmMinhas.get(String(m.id));
+    b.disabled = true; b.textContent = 'Puxando…';
+    try { const n = await copiarCapitulos(minha.id, m.id); toast(`${m.title}: capítulos conferidos (${n}) 🌸`); }
+    catch (err) { toast('Erro: ' + err.message); }
+    await carregarMinhasBM(); buscarBM();
+  }));
+  if (window.lucide) lucide.createIcons();
 }
 
 async function capitulosBM(serieId) {
@@ -854,9 +909,15 @@ function abrirBetterManga() {
   bmPagina = 1;
   $('#modal-box').classList.add('largo');
   $('#modal-box').innerHTML = `<h3><i data-lucide="flower"></i> Shoujos do Better Mangá</h3>
-    <p class="desc" style="margin:-8px 0 14px">Só aparecem obras do formato <b>Shoujo</b> publicadas no Better Mangá. A importação copia a obra e todos os capítulos.</p>
+    <p class="desc" style="margin:-8px 0 14px">Obras do formato <b>Shoujo</b> do Better Mangá, separadas entre as que ainda não estão na MotiScan e as que já foram publicadas. A importação copia a obra e todos os capítulos.</p>
+    <div class="abas-bm" id="bm-abas">
+      <button class="ativa" data-bmaba="novas">Ainda não publicadas <em>…</em></button>
+      <button data-bmaba="publicadas">Já publicadas na MotiScan <em>…</em></button>
+      <button data-bmaba="rascunho" hidden>Importadas sem publicar <em>…</em></button>
+    </div>
     <div class="barra-topo">
       <input id="bm-busca" placeholder="Buscar shoujo pelo título…"/>
+      <select id="bm-ordem"><option value="vistas">Mais vistas</option><option value="caps">Mais capítulos</option><option value="az">A–Z</option></select>
       <button class="btn" id="bm-buscar"><i data-lucide="search"></i> Buscar</button>
       <button class="btn" id="bm-sinc" title="Puxa capítulos novos das obras já importadas"><i data-lucide="refresh-cw"></i> Sincronizar capítulos</button>
     </div>
@@ -881,21 +942,26 @@ function abrirBetterManga() {
   $('#bm-ant').onclick = () => { bmPagina--; buscarBM(); };
   $('#bm-prox').onclick = () => { bmPagina++; buscarBM(); };
   $('#bm-todas').onclick = () => $$('[data-bm]:not(:disabled)').forEach((c) => (c.checked = true));
+  $('#bm-ordem').onchange = nova;
+  $$('[data-bmaba]').forEach((t) => (t.onclick = () => {
+    bmAba = t.dataset.bmaba; $$('[data-bmaba]').forEach((x) => x.classList.toggle('ativa', x === t)); nova();
+  }));
   $('#bm-importar').onclick = async () => {
     const sel = [...$$('[data-bm]:checked')].map((c) => bmLista[c.dataset.bm]);
     if (!sel.length) return toast('Marque pelo menos uma obra.');
     ocupado(true);
-    try { const r = await importarBM(sel, avisar); avisar(''); toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados! 🌸`); }
+    try { const r = await importarBM(sel, avisar); avisar(''); toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados e publicados! 🌸`); }
     catch (e) { avisar('Erro: ' + e.message); }
-    ocupado(false); buscarBM();
+    ocupado(false); await carregarMinhasBM(); buscarBM();
   };
   $('#bm-sinc').onclick = async () => {
     ocupado(true);
     try { const r = await sincronizarBM(avisar); avisar(`Pronto: ${r.obras} obra(s) conferidas, ${r.novos} capítulo(s) novo(s).`); }
     catch (e) { avisar('Erro: ' + e.message); }
-    ocupado(false);
+    ocupado(false); await carregarMinhasBM(); buscarBM();
   };
-  buscarBM();
+  bmAba = 'novas';
+  carregarMinhasBM().then(buscarBM);
 }
 
 // ---------- 2b. Editar / nova obra ----------
