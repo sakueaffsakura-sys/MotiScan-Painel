@@ -38,6 +38,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.motiscan.app.dados.TIPOS
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.res.stringResource
 import com.motiscan.app.R
 import androidx.compose.ui.res.painterResource
@@ -73,6 +77,7 @@ import kotlinx.coroutines.launch
 // ================= BUSCA =================
 class BuscaVM : ViewModel() {
     var termo by mutableStateOf(""); private set
+    var tipo by mutableStateOf("")
     var resultados by mutableStateOf<List<Obra>?>(null); private set
     var top by mutableStateOf<List<Obra>>(emptyList()); private set
     private var tarefa: Job? = null
@@ -107,7 +112,11 @@ fun TelaBusca(nav: NavController) {
                     cursorBrush = SolidColor(Rosa), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 )
             }
-            if (vm.termo.isNotEmpty()) Icon(Icons.Outlined.Close, null, Modifier.size(20.dp).toque { vm.mudar("") }, tint = Mudo)
+            // ⊗ branco como no modelo
+            if (vm.termo.isNotEmpty()) Box(
+                Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White).toque { vm.mudar("") },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Close, "Limpar", Modifier.size(15.dp), tint = Color(0xFF1C1B20)) }
         }
         val res = vm.resultados
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
@@ -121,12 +130,35 @@ fun TelaBusca(nav: NavController) {
                     Text(stringResource(R.string.em_alta_buscas), Modifier.padding(start = 15.dp, top = 30.dp, bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 itemsIndexed(vm.top) { i, o -> LinhaRanking(i + 1, o) { nav.navigate("obra/${o.id}") } }
-            } else if (res == null) {
-                item { Carregando() }
-            } else if (res.isEmpty()) {
-                item { Vazio(Icons.Outlined.SearchOff, "Nada encontrado", "Tente outro nome ou procure pelas categorias.") }
             } else {
-                items(res) { o -> LinhaRanking(null, o) { nav.navigate("obra/${o.id}") } }
+                // Palavras relacionadas: gêneros com o termo + os gêneros mais comuns nos resultados
+                val termoL = vm.termo.trim().lowercase()
+                val relacionadas = (
+                    Estado.categorias.filter { it.nome.lowercase().contains(termoL) } +
+                        (res ?: emptyList()).flatMap { it.categoria_ids }.groupingBy { it }.eachCount().entries
+                            .sortedByDescending { it.value }.mapNotNull { e -> Estado.categorias.firstOrNull { it.id == e.key } }
+                    ).distinctBy { it.id }.filterNot { it.nome.equals("teste", true) }.take(12)
+                if (relacionadas.isNotEmpty()) item {
+                    Text("Palavras relacionadas", Modifier.padding(start = 15.dp, top = 10.dp, bottom = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    LazyRow(contentPadding = PaddingValues(horizontal = 15.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(relacionadas, key = { it.id }) { c -> Chip(c.nome, tamanho = 15.sp) { nav.navigate("genero/${c.id}") } }
+                    }
+                }
+                item { AbasTipoBusca(vm.tipo) { vm.tipo = it } }
+                val lista = res?.filter { vm.tipo.isBlank() || it.tipo == vm.tipo }
+                when {
+                    lista == null -> item { Carregando() }
+                    lista.isEmpty() -> item { Vazio(Icons.Outlined.SearchOff, "Nada encontrado", "Tente outro nome ou procure pelas categorias.") }
+                    else -> {
+                        item {
+                            Text(
+                                "${lista.size} ${if (lista.size == 1) "resultado" else "resultados"}",
+                                Modifier.padding(start = 15.dp, top = 18.dp, bottom = 22.dp), fontSize = 14.sp, color = Color(0xFF8E8A93),
+                            )
+                        }
+                        items(lista, key = { it.id }) { o -> LinhaResultado(o) { nav.navigate("obra/${o.id}") } }
+                    }
+                }
             }
         }
     }
@@ -229,6 +261,51 @@ private fun CartaoGrande(o: Obra, onClick: () -> Unit) {
         ) {
             Text("VER MAIS", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(24.dp))
+        }
+    }
+}
+
+/** Todos | Manhwa | Mangá | Manhua, com o traço embaixo da escolhida (como "All Comic Manga Novel"). */
+@Composable
+private fun AbasTipoBusca(tipo: String, aoTrocar: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 36.dp)) {
+        Row {
+            (listOf("" to "Todos") + TIPOS.map { (k, _) -> k to (NOME_TIPO[k] ?: k) }).forEach { (k, n) ->
+                val sel = tipo == k
+                Text(
+                    n,
+                    Modifier.padding(end = 16.dp).toque { aoTrocar(k) }
+                        .drawBehind { if (sel) drawRect(Color.White, androidx.compose.ui.geometry.Offset(0f, size.height - 2.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx())) }
+                        .padding(bottom = 12.dp),
+                    fontSize = 16.sp, color = if (sel) Color.White else Color(0xFF8E8A93),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF3A3940)))
+    }
+}
+
+/** Linha de resultado da busca igual ao modelo: capa, título, gêneros e "Tipo · N capítulos · Situação". */
+@Composable
+private fun LinhaResultado(o: Obra, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().toque(onClick).padding(start = 15.dp, end = 15.dp, bottom = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(70.dp).height(99.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1A1619))) { Imagem(o.capa_url, Modifier.fillMaxSize()) }
+        Column(Modifier.weight(1f).padding(start = 15.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                if (o.visualizacoes >= 100) Box(
+                    Modifier.padding(top = 3.dp, end = 5.dp).size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF3A3A40)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.size(10.dp), tint = Color.White) }
+                Text(o.titulo, fontSize = 16.5.sp, lineHeight = 20.sp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            val generos = o.categoria_ids.mapNotNull { Estado.nomeCat(it) }.take(2)
+            if (generos.isNotEmpty()) Text(generos.joinToString(" · "), Modifier.padding(top = 1.dp), fontSize = 12.sp, color = Color(0xFFB6B2BA), maxLines = 1)
+            Spacer(Modifier.height(10.dp))
+            val situacao = mapOf("em_andamento" to "Em andamento", "completo" to "Completo", "hiato" to "Em hiato")[o.status] ?: ""
+            Text(
+                listOf(NOME_TIPO[o.tipo] ?: o.tipo, "${o.totalCaps} ${if (o.totalCaps == 1L) "capítulo" else "capítulos"}", situacao).filter { it.isNotBlank() }.joinToString(" · "),
+                fontSize = 12.sp, color = Color(0xFFB6B2BA), maxLines = 1,
+            )
         }
     }
 }
