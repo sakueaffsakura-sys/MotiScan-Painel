@@ -730,3 +730,7 @@ body.papel-moderador .abas-obra { grid-template-columns: repeat(3, minmax(0, 1fr
 .pac-dest { color: #e7e3ff; font-size: .78rem; }
 .pacote .mini { display: flex; gap: 6px; margin-top: 8px; }
 td.neg { color: #ff8fa8; font-weight: 800; } td.pos { color: #7ef0ae; font-weight: 800; }
+.ck-dias { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.ck-rodape { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ck-rodape small { color: var(--mudo); }
+@media (max-width: 820px) { .ck-dias { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

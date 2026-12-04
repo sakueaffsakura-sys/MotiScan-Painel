@@ -57,6 +57,21 @@ data class Capitulo(
 data class Carteira(val gemas: Int = 0)
 
 @Serializable
+data class EstadoCheckin(
+    val ativo: Boolean = true,
+    val pode: Boolean = false,
+    val feitos: Int = 0,
+    val sequencia: Int = 0,
+    val premios: List<Int> = listOf(50, 100, 150, 200, 250, 300, 500),
+    val ultimo_em: String? = null,
+    val proximo_em: String? = null,
+    val agora: String? = null,
+)
+
+@Serializable
+data class RespostaCheckin(val dia: Int = 0, val ganho: Int = 0, val estado: EstadoCheckin = EstadoCheckin(), val saldo: Int = 0)
+
+@Serializable
 data class Desbloqueio(val capitulo_id: Long)
 
 @Serializable

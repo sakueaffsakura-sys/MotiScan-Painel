@@ -267,7 +267,11 @@ private data class Atalho(
 private fun Atalhos(nav: NavController) {
     val escopo = rememberCoroutineScope()
     fun cor(vararg c: Long) = if (c.size == 1) Brush.linearGradient(listOf(Color(c[0]), Color(c[0]))) else Brush.linearGradient(c.map { Color(it) })
+    val ck = Estado.checkin
     val lista = listOf(
+        Atalho("Check-in diário", cor(0xFFB463E8, 0xFF6E2DB8), ponto = ck?.pode == true && ck.ativo, desenho = {
+            Imagem(com.motiscan.app.R.drawable.mochi_almofada, Modifier.size(46.dp), escala = androidx.compose.ui.layout.ContentScale.Fit)
+        }) { nav.navigate("checkin") },
         Atalho("Continuar lendo", cor(0xFFFF5BC0, 0xFFF0379A), ponto = Estado.leituras.isNotEmpty(), desenho = {
             Icon(Icons.Outlined.MenuBook, null, Modifier.size(30.dp), tint = Color.White)
         }) { nav.navigate("minhas?aba=lendo") { launchSingleTop = true } },

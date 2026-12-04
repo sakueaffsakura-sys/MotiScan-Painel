@@ -199,6 +199,8 @@ fun TelaMais(nav: NavController) {
 
             // grupo 1
             Grupo(Modifier.padding(top = 12.dp)) {
+                val ck = Estado.checkin
+                Linha("Check-in diário", valor = if (ck?.pode == true && ck.ativo) "Disponível 💎" else null) { nav.navigate("checkin") }
                 Linha("Continuar lendo") { nav.navigate("minhas?aba=lendo") }
                 Linha("Minha lista") { nav.aba("minhas") }
                 Linha("Downloads", valor = Downloads.itens.size.takeIf { it > 0 }?.toString()) { nav.navigate("minhas?aba=downloads") }

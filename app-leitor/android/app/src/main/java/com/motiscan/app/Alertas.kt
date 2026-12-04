@@ -65,6 +65,25 @@ object Alertas {
             .build()
         NotificationManagerCompat.from(ctx).notify(o.id.toInt(), n)
     }
+
+    @SuppressLint("MissingPermission")
+    fun notificarCheckin(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val abrir = Intent(ctx, MainActivity::class.java).putExtra("abrir", "checkin")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(ctx, 777, abrir, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(ctx, CANAL)
+            .setSmallIcon(R.drawable.ic_notificacao)
+            .setColor(0xFFB04EE0.toInt())
+            .setContentTitle("Check-in diário liberado 💎")
+            .setContentText("Entre na MotiScan e colete suas gemas de hoje!")
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(777, n)
+    }
 }
 
 class AlertasWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -72,6 +91,15 @@ class AlertasWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         Api.iniciar(applicationContext)
         Prefs.iniciar(applicationContext)
         if (Api.sessao == null || !Prefs.alertas) return Result.success()
+        // check-in diário: avisa uma vez quando as 24h passarem
+        runCatching {
+            val prox = Prefs.texto("checkin_proximo")
+            val pronto = prox == "agora" || (prox != null && java.time.OffsetDateTime.parse(prox).toInstant().isBefore(Instant.now()))
+            if (pronto && prox != null && Prefs.texto("checkin_notificado") != prox) {
+                Prefs.texto("checkin_notificado", prox)
+                Alertas.notificarCheckin(applicationContext)
+            }
+        }
         return try {
             val desde = Prefs.ultimaChecagem.takeIf { it > 0 } ?: (System.currentTimeMillis() - 3_600_000L)
             val favs = Api.lista<Favorito>("favoritos", "select" to "obra_id,alertas", "alertas" to "eq.true")

@@ -33,5 +33,6 @@ class MainActivity : ComponentActivity() {
     private fun lerIntent(i: Intent?) {
         val id = i?.getLongExtra("obra_id", 0L) ?: 0L
         if (id > 0) Estado.abrirObra = id
+        i?.getStringExtra("abrir")?.let { Estado.abrirTela = it }
     }
 }

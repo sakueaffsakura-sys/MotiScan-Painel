@@ -129,6 +129,10 @@ fun AppMoti() {
         pronto = true
     }
     LaunchedEffect(Estado.sessao) { if (Estado.sessao != null) mostrarEntrada = false }
+    LaunchedEffect(Estado.abrirTela, pronto) {
+        val t = Estado.abrirTela
+        if (pronto && t != null) { Estado.abrirTela = null; mostrarEntrada = false; nav.navigate(t) }
+    }
     LaunchedEffect(Estado.abrirObra, pronto) {
         val id = Estado.abrirObra
         if (pronto && id != null) { Estado.abrirObra = null; mostrarEntrada = false; nav.navigate("obra/$id") }
@@ -147,6 +151,7 @@ fun AppMoti() {
                     arguments = listOf(navArgument("aba") { type = NavType.StringType; defaultValue = "salvas" }),
                 ) { e -> TelaMinhas(nav, e.arguments?.getString("aba") ?: "salvas") }
                 composable("mais") { TelaMais(nav) }
+                composable("checkin") { TelaCheckin(nav) }
                 composable(
                     "obra/{id}?aba={aba}",
                     arguments = listOf(
@@ -240,6 +245,19 @@ private fun Popups(nav: NavController) {
                 Prefs.texto("atualizar_$nova", hoje)
                 atualizar = nova
                 return@LaunchedEffect
+            }
+            // check-in diário: aparece sozinho quando as 24h passam
+            if (Estado.logado) {
+                Estado.atualizarCheckin()
+                val ck = Estado.checkin
+                if (ck != null && ck.ativo && ck.pode) {
+                    val marca = ck.ultimo_em ?: "primeiro"
+                    if (Prefs.texto("checkin_mostrado") != marca) {
+                        Prefs.texto("checkin_mostrado", marca)
+                        nav.navigate("checkin")
+                        return@LaunchedEffect
+                    }
+                }
             }
             promo = runCatching { Repo.anuncios(listOf("popup")).firstOrNull() }.getOrNull()
                 ?.takeIf { Prefs.texto("popup_${it.id}") != hoje }

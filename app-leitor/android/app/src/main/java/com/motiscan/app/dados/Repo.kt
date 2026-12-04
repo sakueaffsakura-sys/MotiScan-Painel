@@ -56,6 +56,11 @@ object Repo {
         return c.copy(paginas = paginas)
     }
 
+    suspend fun estadoCheckin(): EstadoCheckin =
+        Api.json.decodeFromString(Api.rpcTexto("estado_checkin", buildJsonObject { }))
+    suspend fun fazerCheckin(): RespostaCheckin =
+        Api.json.decodeFromString(Api.rpcTexto("fazer_checkin", buildJsonObject { }))
+
     suspend fun gemas(): Int = Api.lista<Carteira>("carteiras", "select" to "gemas").firstOrNull()?.gemas ?: 0
     suspend fun desbloqueados(): List<Long> = Api.lista<Desbloqueio>("desbloqueios", "select" to "capitulo_id").map { it.capitulo_id }
     suspend fun pacotes(): List<Pacote> =
@@ -159,6 +164,8 @@ object Estado {
     var sessao by mutableStateOf<Sessao?>(null)
     var perfil by mutableStateOf<Perfil?>(null)
     var gemas by mutableStateOf(0)
+    var checkin by mutableStateOf<EstadoCheckin?>(null)
+    var abrirTela by mutableStateOf<String?>(null)
     val desbloqueados = mutableStateMapOf<Long, Boolean>()
     val leituras = mutableStateMapOf<Long, Leitura>()
     val favoritos = mutableStateMapOf<Long, Favorito>()
@@ -199,6 +206,7 @@ object Estado {
             favoritos.clear(); f.forEach { favoritos[it.obra_id] = it }
         }
         atualizarGemas()
+        atualizarCheckin()
         if (Api.sessao == null) sessao = null
         verificarNovidade()
     }
@@ -214,7 +222,17 @@ object Estado {
 
     fun sair() {
         Api.sair(); sessao = null; perfil = null; leituras.clear(); favoritos.clear(); novidade = false
-        gemas = 0; desbloqueados.clear()
+        gemas = 0; desbloqueados.clear(); checkin = null
+    }
+
+    /** Lê o check-in e guarda quando o próximo libera (para a notificação). */
+    suspend fun atualizarCheckin() {
+        if (Api.sessao == null) { checkin = null; return }
+        runCatching {
+            val e = Repo.estadoCheckin()
+            checkin = e
+            Prefs.texto("checkin_proximo", if (e.pode) "agora" else e.proximo_em)
+        }
     }
 
     suspend fun atualizarGemas() {

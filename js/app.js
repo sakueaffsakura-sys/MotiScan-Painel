@@ -381,6 +381,12 @@ async function paginaGemas() {
       </div>
       <div class="caixa"><h2><i data-lucide="wallet"></i> Saldos</h2><div id="g-saldos" class="lista"><p class="vazio">Carregando…</p></div></div>
     </div>
+    <div class="caixa caixa-app"><h2><i data-lucide="calendar-check"></i> Check-in diário</h2>
+      <p class="desc">No app, o check-in aparece sozinho a cada 24 horas. A pessoa só coleta de novo 24h depois da última coleta; se ficar mais de 48h sem coletar, a sequência volta para o Dia 1. Depois do Dia 7 começa outra rodada.</p>
+      <label class="check"><input type="checkbox" id="ck-ativo"/> Check-in ligado no app</label>
+      <div class="ck-dias">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label>Dia ${d}${d === 7 ? ' 👑' : ''}<input type="number" min="0" step="1" data-ck="${d}"/></label>`).join('')}</div>
+      <div class="ck-rodape"><button class="btn btn-rosa" id="ck-salvar"><i data-lucide="save"></i> Salvar check-in</button><small id="ck-info"></small></div>
+    </div>
     <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><p class="vazio">Carregando…</p></div></div>
     <div class="caixa caixa-app"><h2><i data-lucide="history"></i> Últimas movimentações</h2><div id="g-trans" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
   $('#novo-pacote').onclick = () => formPacote();
@@ -391,6 +397,23 @@ async function paginaGemas() {
     sb.from('pacotes_gemas').select('*').order('ordem').order('gemas'),
   ]);
   const quem = {}; (perfis || []).forEach((u) => (quem[u.id] = u));
+  // check-in diário
+  const { data: ckCfg } = await sb.from('configuracoes').select('chave, valor').in('chave', ['checkin_ativo', 'checkin_recompensas']);
+  const ck = {}; (ckCfg || []).forEach((l) => (ck[l.chave] = l.valor));
+  const premios = (ck.checkin_recompensas || '50,100,150,200,250,300,500').split(',').map((x) => parseInt(x, 10) || 0);
+  $('#ck-ativo').checked = (ck.checkin_ativo ?? 'true') === 'true';
+  $$('[data-ck]').forEach((i) => (i.value = premios[+i.dataset.ck - 1] ?? 0));
+  const somaCk = () => ($('#ck-info').textContent = `Uma semana completa dá 💎 ${[...$$('[data-ck]')].reduce((t, i) => t + (parseInt(i.value, 10) || 0), 0).toLocaleString('pt-BR')} gemas.`);
+  $$('[data-ck]').forEach((i) => (i.oninput = somaCk)); somaCk();
+  const coletas = (trans || []).filter((t) => (t.motivo || '').startsWith('Check-in')).length;
+  if (coletas) $('#ck-info').textContent += ` · ${coletas} coleta(s) entre as últimas movimentações.`;
+  $('#ck-salvar').onclick = async () => {
+    const valor = [...$$('[data-ck]')].map((i) => Math.max(0, parseInt(i.value, 10) || 0)).join(',');
+    const { error } = await sb.from('configuracoes').upsert([
+      { chave: 'checkin_ativo', valor: $('#ck-ativo').checked ? 'true' : 'false' }, { chave: 'checkin_recompensas', valor },
+    ]);
+    if (!erro(error)) toast('Check-in salvo! 📅');
+  };
   const nomeDe = (id) => esc(quem[id]?.email || quem[id]?.nome || id.slice(0, 8));
   $('#g-emails').innerHTML = (perfis || []).filter((u) => u.email).map((u) => `<option value="${esc(u.email)}">`).join('');
   $('#g-saldos').innerHTML = carts?.length ? carts.map((c) => `<div class="item"><span class="gema-bola">💎</span>
