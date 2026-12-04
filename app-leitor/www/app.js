@@ -393,43 +393,64 @@ async function telaDestaques(t) {
 
 // ================= MINHAS OBRAS =================
 async function telaMinhas(t, abaIni = 'salvas') {
-  let aba = abaIni, filtro = '', ordem = 'atualizadas', editar = false;
+  const ABAS = [['salvas', 'Salvas'], ['notificacoes', 'Notificações'], ['lendo', 'Lendo agora'], ['downloads', 'Downloads']];
+  let aba = ABAS.some(([k]) => k === abaIni) ? abaIni : 'salvas', filtro = '', ordem = 'atualizadas', editar = false;
   t.innerHTML = `<div class="titulo-tela">Minhas Obras</div>
-    <div class="abas">${[['salvas', 'Salvas'], ['alertas', 'Alertas'], ['lendo', 'Lendo agora']].map(([k, n]) => `<button data-aba="${k}" class="${k === aba ? 'ativo' : ''}">${n}</button>`).join('')}</div>
+    <div class="abas">${ABAS.map(([k, n]) => `<button data-aba="${k}" class="${k === aba ? 'ativo' : ''}">${n}</button>`).join('')}</div>
     <div id="m-corpo"></div>`;
-  $$('[data-aba]', t).forEach((b) => (b.onclick = () => { aba = b.dataset.aba; editar = false; $$('[data-aba]', t).forEach((x) => x.classList.toggle('ativo', x === b)); desenhar(); }));
+  $$('[data-aba]', t).forEach((b) => (b.onclick = () => {
+    aba = b.dataset.aba; editar = false; $$('[data-aba]', t).forEach((x) => x.classList.toggle('ativo', x === b));
+    b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); desenhar();
+  }));
+  const VAZIO = {
+    salvas: ['circle-plus', 'Nenhuma obra salva', 'Salve uma obra tocando no + na página dela'],
+    notificacoes: ['bell', 'Nenhuma notificação de obra', 'Toque no sino na página da obra para receber avisos de capítulos novos'],
+    lendo: ['layout-panel-left', 'Nenhuma obra sendo lida', 'Comece a ler um capítulo e acompanhe tudo por aqui.'],
+    downloads: ['arrow-down-to-line', 'Nenhuma obra baixada', 'Baixe capítulos para ler quando e onde quiser, mesmo sem internet'],
+  };
+  const vazio = (k) => `<div class="vazio"><i data-lucide="${VAZIO[k][0]}"></i><b>${VAZIO[k][1]}</b><p>${VAZIO[k][2]}</p></div>`;
+  const chama = (o) => (o.visualizacoes > 1000 ? '<span class="chama"><i data-lucide="flame"></i></span>' : '');
+
+  function subFiltros() {
+    const dir = aba === 'lendo' || aba === 'downloads' ? `<button class="direita" id="m-edit">${editar ? 'Pronto' : 'Editar'}</button>`
+      : `<button class="direita" id="m-ord">${{ atualizadas: 'Atualizadas', adicionadas: 'Adicionadas', az: 'A–Z' }[ordem]} <i data-lucide="chevron-down"></i></button>`;
+    return `<div class="sub-filtros">${[['', 'Todos'], ...TIPOS].map(([k, n], i) => `${i ? '<span class="sep"></span>' : ''}<button data-tf="${k}" class="${k === filtro ? 'ativo' : ''}">${n}</button>`).join('')}${dir}</div>`;
+  }
+  function ligarSub() {
+    $$('[data-tf]', t).forEach((b) => (b.onclick = () => { filtro = b.dataset.tf; desenhar(); }));
+    $('#m-edit', t)?.addEventListener('click', () => { editar = !editar; desenhar(); });
+    $('#m-ord', t)?.addEventListener('click', () => { ordem = { atualizadas: 'adicionadas', adicionadas: 'az', az: 'atualizadas' }[ordem]; desenhar(); });
+  }
+
   async function desenhar() {
     const corpo = $('#m-corpo', t);
+    if (aba === 'downloads') return desenharDownloads(corpo);
     if (!estado.usuario) {
-      corpo.innerHTML = `<div class="vazio"><i data-lucide="${aba === 'alertas' ? 'bell' : 'circle-plus'}"></i><b>Entre para montar sua lista</b>
-        <p>Salve obras, receba alertas e continue de onde parou.</p><br><button class="btn" id="m-entrar">Entrar</button></div>`;
+      corpo.innerHTML = `<div class="vazio"><i data-lucide="${VAZIO[aba][0]}"></i><b>Entre para montar sua lista</b>
+        <p>Salve obras, receba notificações e continue de onde parou.</p><br><button class="btn" id="m-entrar">Entrar</button></div>`;
       $('#m-entrar', corpo).onclick = () => abrirLogin('entrar'); return;
     }
-    const subFiltros = `<div class="sub-filtros">${[['', 'Todos'], ...TIPOS].map(([k, n], i) => `${i ? '<span class="sep"></span>' : ''}<button data-tf="${k}" class="${k === filtro ? 'ativo' : ''}">${n}</button>`).join('')}
-      ${aba === 'lendo' ? `<button class="direita" id="m-edit">${editar ? 'Pronto' : 'Editar'}</button>` : `<button class="direita" id="m-ord">${{ atualizadas: 'Atualizadas', adicionadas: 'Adicionadas', az: 'A–Z' }[ordem]} <i data-lucide="chevron-down"></i></button>`}</div>`;
-    let ids = aba === 'lendo' ? [...estado.leituras.keys()] : [...estado.favoritos.entries()].filter(([, f]) => aba === 'salvas' || f.alertas).map(([id]) => id);
-    if (!ids.length) {
-      const v = { salvas: ['circle-plus', 'Nenhuma obra salva', 'Salve uma obra tocando no + na página dela.'],
-        alertas: ['bell', 'Nenhum alerta de obra', 'Toque no sino na página da obra para receber avisos de capítulos novos.'],
-        lendo: ['book-open-check', 'Nada sendo lido', 'As obras que você começar a ler aparecem aqui.'] }[aba];
-      corpo.innerHTML = subFiltros + `<div class="vazio"><i data-lucide="${v[0]}"></i><b>${v[1]}</b><p>${v[2]}</p></div>`; ligarSub(); return;
-    }
-    corpo.innerHTML = subFiltros + '<p class="carregando-mais">Carregando…</p>'; ligarSub();
+    const ids = aba === 'lendo' ? [...estado.leituras.keys()] : [...estado.favoritos.entries()].filter(([, f]) => aba === 'salvas' || f.alertas).map(([id]) => id);
+    if (!ids.length) { corpo.innerHTML = subFiltros() + vazio(aba); ligarSub(); return; }
+    corpo.innerHTML = subFiltros() + '<p class="carregando-mais">Carregando…</p>'; ligarSub();
     let q = consultaObras().in('id', ids);
     if (filtro) q = q.eq('tipo', filtro);
-    let { data: obras } = await q;
-    obras = obras || [];
+    let { data: obras } = await q; obras = obras || [];
     if (aba === 'lendo') obras.sort((a, b) => new Date(estado.leituras.get(b.id).atualizado_em) - new Date(estado.leituras.get(a.id).atualizado_em));
     else if (ordem === 'az') obras.sort((a, b) => a.titulo.localeCompare(b.titulo));
     else if (ordem === 'adicionadas') obras.sort((a, b) => new Date(estado.favoritos.get(b.id).created_at) - new Date(estado.favoritos.get(a.id).created_at));
     else obras.sort((a, b) => new Date(b.ultimo_cap_em || 0) - new Date(a.ultimo_cap_em || 0));
+    if (!obras.length) { corpo.innerHTML = subFiltros() + vazio(aba); ligarSub(); return; }
+
+    // "Inspirado na sua lista" (Salvas e Lendo agora, sem filtro)
     let inspirado = '';
-    if (aba === 'salvas' && !filtro) {
-      const cats = [...new Set(obras.flatMap((o) => o.categoria_ids || []))].slice(0, 5);
+    if ((aba === 'salvas' || aba === 'lendo') && !filtro) {
+      const cats = [...new Set(obras.flatMap((o) => o.categoria_ids || []))].slice(0, 6);
       if (cats.length) {
-        const { data: sug } = await sb.from('obras').select('id, titulo, capa_url').overlaps('categoria_ids', cats).not('id', 'in', `(${ids.join(',')})`).order('visualizacoes', { ascending: false }).limit(6);
-        if (sug?.length) inspirado = `<div class="secao" style="display:flex;justify-content:space-between"><h3>Inspirado na sua lista</h3></div>
-          <div class="inspirado">${sug.map((s) => `<a href="#obra/${s.id}">${img(s.capa_url, s.titulo)}<div><b>${esc(s.titulo)}</b><small>Parecida com ${esc(obras[0]?.titulo || '')}</small></div></a>`).join('')}</div>`;
+        const { data: sug } = await sb.from('obras').select('id, titulo, capa_url, categoria_ids').overlaps('categoria_ids', cats).not('id', 'in', `(${ids.join(',')})`).order('visualizacoes', { ascending: false }).limit(6);
+        if (sug?.length) inspirado = `<div class="insp-cab"><h3>Inspirado na sua lista</h3><button id="m-info" aria-label="Sobre"><i data-lucide="info"></i></button></div>
+          <div class="inspirado">${sug.map((s) => { const par = obras.find((o) => (o.categoria_ids || []).some((c) => (s.categoria_ids || []).includes(c))) || obras[0];
+            return `<a href="#obra/${s.id}">${img(s.capa_url, s.titulo)}<div><b>${esc(s.titulo)}</b><small>Parecida com <span>${esc(par.titulo)}</span></small></div></a>`; }).join('')}</div>`;
       }
     }
     const linhas = obras.map((o) => {
@@ -437,27 +458,48 @@ async function telaMinhas(t, abaIni = 'salvas') {
       if (aba === 'lendo') {
         const p = o.ultimo_cap_num ? Math.min(100, Math.round((Number(l.numero) / Number(o.ultimo_cap_num)) * 100)) : 0;
         const tem = o.ultimo_cap_num && Number(o.ultimo_cap_num) > Number(l.numero);
-        return `<div class="lista-obra"><a href="#obra/${o.id}">${img(o.capa_url, o.titulo)}</a>
-          <a class="info" href="#obra/${o.id}"><b>${esc(o.titulo)}</b><small>${NOME_TIPO[o.tipo] || ''}</small><br><small class="${tem ? 'rosa' : ''}">${tem ? 'Novo disponível · ' : ''}${atras(l.atualizado_em)}</small></a>
+        return `<div class="lista-obra"><a href="#obra/${o.id}" class="lo-capa">${img(o.capa_url, o.titulo)}</a>
+          <a class="info" href="#obra/${o.id}"><b>${chama(o)}${esc(o.titulo)}</b><small>${NOME_TIPO[o.tipo] || ''}</small>
+          <small class="lo-quando">${tem ? '<span class="rosa">Novo disponível</span> · ' : ''}${atras(l.atualizado_em)}</small></a>
           ${editar ? `<button class="remover" data-rem="${o.id}" aria-label="Remover"><i data-lucide="trash-2"></i></button>`
             : `<a class="prog" href="${l.capitulo_id ? '#ler/' + l.capitulo_id : '#obra/' + o.id}" style="--p:${p}%"><span>Capítulo ${num(l.numero)} <i data-lucide="chevron-right"></i></span><i></i></a>`}</div>`;
       }
       const nl = naoLidos(o);
-      return `<a class="lista-obra" href="#obra/${o.id}">${img(o.capa_url, o.titulo)}<div class="info"><b>${esc(o.titulo)}</b><small>${NOME_TIPO[o.tipo] || ''}</small><br>
-        <small class="rosa">${nl ? `+${nl} não lidos` : aba === 'alertas' && recente(o.ultimo_cap_em, 7) ? `Cap. ${num(o.ultimo_cap_num)} saiu ${atras(o.ultimo_cap_em)}` : ''}</small></div></a>`;
+      const sub = nl ? `+${nl} não lidos` : aba === 'notificacoes' && recente(o.ultimo_cap_em, 7) ? `Cap. ${num(o.ultimo_cap_num)} saiu ${atras(o.ultimo_cap_em)}` : '';
+      return `<a class="lista-obra" href="#obra/${o.id}"><span class="lo-capa">${img(o.capa_url, o.titulo)}</span><div class="info"><b>${chama(o)}${esc(o.titulo)}</b><small>${NOME_TIPO[o.tipo] || ''}</small>
+        <small class="lo-quando rosa">${sub}</small></div></a>`;
     }).join('');
-    corpo.innerHTML = subFiltros + inspirado + (linhas || '<div class="vazio"><i data-lucide="filter-x"></i><b>Nada com esse filtro</b></div>');
+    corpo.innerHTML = subFiltros() + inspirado + linhas;
     ligarSub();
-    $$('[data-rem]', corpo).forEach((b) => (b.onclick = async () => {
-      await sb.from('leituras').delete().eq('obra_id', b.dataset.rem);
-      estado.leituras.delete(Number(b.dataset.rem)); desenhar();
+    $('#m-info', corpo)?.addEventListener('click', () => aviso('Sugestões com os mesmos gêneros das suas obras'));
+    $$('[data-rem]', corpo).forEach((b) => (b.onclick = async () => { await sb.from('leituras').delete().eq('obra_id', b.dataset.rem); estado.leituras.delete(Number(b.dataset.rem)); desenhar(); }));
+  }
+
+  function desenharDownloads(corpo) {
+    const d = lerDownloads();
+    const porObra = new Map();
+    Object.entries(d).forEach(([k, v]) => { if (filtro && v.tipo !== filtro) return; if (!porObra.has(v.obra_id)) porObra.set(v.obra_id, []); porObra.get(v.obra_id).push({ chave: k, ...v }); });
+    if (!temDownload() && !porObra.size) { corpo.innerHTML = subFiltros() + `<div class="vazio"><i data-lucide="arrow-down-to-line"></i><b>Downloads no app</b><p>Instale o app MotiScan no Android para baixar capítulos e ler sem internet.</p></div>`; ligarSub(); return; }
+    if (!porObra.size) { corpo.innerHTML = subFiltros() + vazio('downloads'); ligarSub(); return; }
+    let espaco = ''; try { const b = window.Android?.espacoUsado?.(); if (b) espaco = `<p class="dl-espaco">${(b / 1048576).toFixed(1)} MB usados no aparelho</p>`; } catch (_) {}
+    corpo.innerHTML = subFiltros() + espaco + [...porObra.values()].map((caps) => {
+      const o = caps[0]; caps.sort((a, b) => a.numero - b.numero);
+      return `<div class="lista-obra dl-obra"><span class="lo-capa">${img(o.capa, o.obra_titulo)}</span>
+        <div class="info"><b>${esc(o.obra_titulo)}</b><small>${NOME_TIPO[o.tipo] || ''}</small><small class="lo-quando">${caps.length} capítulo(s) baixado(s)</small></div>
+        ${editar ? `<button class="remover" data-apaga-obra="${o.obra_id}" aria-label="Apagar"><i data-lucide="trash-2"></i></button>` : `<button class="dl-abrir" data-abre="${o.obra_id}" aria-label="Ver"><i data-lucide="chevron-right"></i></button>`}</div>`;
+    }).join('');
+    ligarSub();
+    $$('[data-apaga-obra]', corpo).forEach((b) => (b.onclick = () => { apagarDownloads(Object.keys(d).filter((k) => d[k].obra_id == b.dataset.apagaObra)); aviso('Download apagado'); desenhar(); }));
+    $$('[data-abre]', corpo).forEach((b) => (b.onclick = () => {
+      const caps = Object.entries(lerDownloads()).filter(([, v]) => v.obra_id == b.dataset.abre).map(([k, v]) => ({ chave: k, ...v })).sort((a, c) => a.numero - c.numero);
+      const c = abrirFolha(`<h2>${esc(caps[0].obra_titulo)}</h2><p class="sub">Disponível sem internet</p>
+        <div class="dl-lista">${caps.map((x) => `<div class="dl-item"><a href="#ler/${x.cap_id}" data-fecha>Capítulo ${num(x.numero)}</a><button data-del="${x.chave}" aria-label="Apagar"><i data-lucide="trash-2"></i></button></div>`).join('')}</div>`);
+      $$('[data-fecha]', c).forEach((a) => a.addEventListener('click', fecharFolha));
+      $$('[data-del]', c).forEach((x) => (x.onclick = () => { apagarDownloads([x.dataset.del]); x.parentElement.remove(); aviso('Capítulo apagado'); if (!$('.dl-item', c)) fecharFolha(); desenhar(); }));
     }));
   }
-  function ligarSub() {
-    $$('[data-tf]', t).forEach((b) => (b.onclick = () => { filtro = b.dataset.tf; desenhar(); }));
-    $('#m-edit', t)?.addEventListener('click', () => { editar = !editar; desenhar(); });
-    $('#m-ord', t)?.addEventListener('click', () => { ordem = { atualizadas: 'adicionadas', adicionadas: 'az', az: 'atualizadas' }[ordem]; desenhar(); });
-  }
+
+  $('.abas button.ativo', t)?.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (estado.usuario) { await carregarBiblioteca(); guardar('moti_visto_alertas', Date.now()); atualizarSinoMinhas(); }
   desenhar();
 }
@@ -472,70 +514,171 @@ async function atualizarSinoMinhas() {
   if (count) { a.style.position = 'relative'; a.insertAdjacentHTML('beforeend', '<i class="ponto-barra" style="position:absolute;top:8px;right:30%;width:8px;height:8px;border-radius:50%;background:#ff3d6e"></i>'); }
 }
 
+// ================= DOWNLOADS (ler sem internet) =================
+const temDownload = () => { try { return !!window.Android?.disponivel?.(); } catch (_) { return false; } };
+const lerDownloads = () => ler('moti_downloads', {});
+const salvarDownloads = (d) => guardar('moti_downloads', d);
+const chaveCap = (obraId, capId) => `o${obraId}-c${capId}`;
+const baixando = new Map(); // chave -> {feitas,total,resolver}
+window.aoBaixar = (chave, feitas, total, arquivos, erro) => {
+  const b = baixando.get(chave); if (!b) return;
+  b.feitas = feitas; b.total = total || b.total;
+  $$(`[data-prog="${chave}"]`).forEach((el) => (el.textContent = erro ? 'Erro' : `${feitas}/${b.total}`));
+  if (erro) { baixando.delete(chave); b.resolver({ erro }); }
+  else if (arquivos) { baixando.delete(chave); b.resolver({ arquivos }); }
+};
+async function baixarCapitulos(obra, caps) {
+  if (!temDownload()) return aviso('Downloads funcionam no app instalado.');
+  const lista = caps.filter((c) => !lerDownloads()[chaveCap(obra.id, c.id)]);
+  if (!lista.length) return aviso('Esses capítulos já estão baixados.');
+  aviso(`Baixando ${lista.length} capítulo(s)…`);
+  let ok = 0;
+  for (const c of lista) {
+    const { data: cap } = await sb.from('capitulos').select('id, numero, titulo, paginas').eq('id', c.id).maybeSingle();
+    if (!cap?.paginas?.length) continue;
+    const chave = chaveCap(obra.id, cap.id);
+    const r = await new Promise((resolver) => { baixando.set(chave, { feitas: 0, total: cap.paginas.length, resolver }); window.Android.baixarCapitulo(JSON.stringify({ chave, paginas: cap.paginas })); });
+    if (r.erro) { aviso('Erro ao baixar o capítulo ' + num(cap.numero)); continue; }
+    const d = lerDownloads();
+    d[chave] = { obra_id: obra.id, obra_titulo: obra.titulo, capa: obra.capa_url, tipo: obra.tipo, cap_id: cap.id, numero: cap.numero, titulo: cap.titulo,
+      arquivos: r.arquivos.map((a) => '/offline/' + a), em: new Date().toISOString() };
+    salvarDownloads(d); ok++;
+    $$(`[data-dl="${cap.id}"]`).forEach((el) => (el.innerHTML = '<i data-lucide="circle-check"></i>'));
+  }
+  aviso(ok ? `${ok} capítulo(s) baixado(s) ✔` : 'Nada foi baixado.');
+}
+function apagarDownloads(chaves) {
+  const d = lerDownloads();
+  chaves.forEach((k) => { try { window.Android?.apagarDownload?.(k); } catch (_) {} delete d[k]; });
+  salvarDownloads(d);
+}
+function folhaDownload(obra, caps) {
+  const d = lerDownloads();
+  const c = abrirFolha(`<h2>Baixar capítulos</h2><p class="sub">Leia sem internet. ${caps.length} capítulos disponíveis.</p>
+    <div style="display:flex;gap:10px;margin-bottom:12px"><button class="btn cinza" id="dl-todos" style="height:44px">Marcar todos</button><button class="btn cinza" id="dl-nao" style="height:44px">Só não lidos</button></div>
+    <div class="dl-lista">${caps.map((c2) => { const k = chaveCap(obra.id, c2.id); return `<label class="dl-item"><input type="checkbox" value="${c2.id}" ${d[k] ? 'disabled checked' : ''}/>
+      <span>Capítulo ${num(c2.numero)}</span><small data-prog="${k}">${d[k] ? 'Baixado' : ''}</small></label>`; }).join('')}</div>
+    <button class="btn" id="dl-ok" style="margin-top:14px"><i data-lucide="download"></i> Baixar selecionados</button>`);
+  const caixas = () => $$('input[type=checkbox]:not(:disabled)', c);
+  $('#dl-todos', c).onclick = () => caixas().forEach((x) => (x.checked = true));
+  $('#dl-nao', c).onclick = () => { const lidos = new Set((estado.leituras.get(obra.id)?.lidos || []).map(Number)); caixas().forEach((x) => (x.checked = !lidos.has(Number(caps.find((k) => k.id == x.value).numero)))); };
+  $('#dl-ok', c).onclick = () => {
+    const ids = new Set(caixas().filter((x) => x.checked).map((x) => Number(x.value)));
+    if (!ids.size) return aviso('Marque pelo menos um capítulo.');
+    fecharFolha(); baixarCapitulos(obra, [...caps].reverse().filter((k) => ids.has(k.id)));
+  };
+}
+
 // ================= OBRA =================
-async function telaObra(t, id) {
+const dataCurta = (d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ de /g, ' ').replace('.', '');
+async function telaObra(t, id, abaIni) {
   id = Number(id);
-  const [{ data: o, error }, { data: caps }] = await Promise.all([
+  const [{ data: o, error }, { data: caps }, aval] = await Promise.all([
     sb.from('obras').select(CAMPOS).eq('id', id).maybeSingle(),
-    sb.from('capitulos').select('id, numero, titulo, created_at').eq('obra_id', id).order('numero', { ascending: false }),
+    sb.from('capitulos').select('id, numero, titulo, created_at, miniatura').eq('obra_id', id).order('numero', { ascending: true }),
+    estado.usuario ? sb.from('avaliacoes').select('valor').eq('obra_id', id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   if (error || !o) { t.innerHTML = '<div class="vazio"><i data-lucide="book-x"></i><b>Obra não encontrada</b><br><a class="btn" href="#inicio">Voltar ao início</a></div>'; return; }
   const vistas = ler('moti_vistas_sessao', {}); if (!vistas[id]) { vistas[id] = 1; guardar('moti_vistas_sessao', vistas); sb.rpc('contar_visualizacao', { obra: id }); }
-  let ordemDesc = true;
-  const l = estado.leituras.get(id);
-  const lidos = new Set((l?.lidos || []).map(Number));
-  const primeiro = caps?.length ? caps[caps.length - 1] : null;
-  const continuar = l?.capitulo_id && caps?.some((c) => c.id === l.capitulo_id) ? caps.find((c) => c.id === l.capitulo_id) : null;
+  let aba = abaIni === 'previa' && caps?.length ? 'previa' : 'capitulos', ordemAsc = true, meuVoto = aval?.data?.valor || 0;
+  const l = () => estado.leituras.get(id);
   const fav = () => estado.favoritos.get(id);
-  t.innerHTML = `<button class="voltar-flut" onclick="history.length>1?history.back():location.hash='inicio'" aria-label="Voltar"><i data-lucide="arrow-left"></i></button>
-    <div class="acoes-flut"><button id="o-denuncia" aria-label="Denunciar"><i data-lucide="flag"></i></button></div>
-    <div class="obra-topo">${img(o.banner_url || o.capa_url, o.titulo)}</div>
-    <div class="obra-cab">
-      <div class="tipo">${NOME_TIPO[o.tipo] || ''}${o.classificacao && o.classificacao !== 'livre' ? ' · +' + esc(o.classificacao) : ''}</div>
-      <h1>${esc(o.titulo)}</h1>
-      <div class="meta"><span><i data-lucide="eye"></i>${Intl.NumberFormat('pt-BR', { notation: 'compact' }).format(o.visualizacoes || 0)}</span>
-        <span><i data-lucide="layers"></i>${caps?.length || 0} capítulos</span>
-        <span>${{ completo: 'Completo', hiato: 'Em hiato', em_andamento: 'Em andamento' }[o.status] || ''}</span>
-        ${o.nota ? `<span><i data-lucide="star"></i>${(o.nota / 10).toFixed(1)}</span>` : ''}</div>
-      ${o.autor ? `<div class="meta" style="margin-top:4px">${esc(o.autor)}${o.artista && o.artista !== o.autor ? ' · ' + esc(o.artista) : ''}</div>` : ''}
-      <div class="botoes-obra">
-        <a class="btn" href="${continuar ? '#ler/' + continuar.id : primeiro ? '#ler/' + primeiro.id : '#'}">${continuar ? `Continuar · Cap. ${num(continuar.numero)}` : primeiro ? 'Ler do começo' : 'Sem capítulos ainda'}</a>
-        <button class="quad ${fav() ? 'on' : ''}" id="o-fav" aria-label="Salvar"><i data-lucide="${fav() ? 'check' : 'plus'}"></i></button>
-        <button class="quad ${fav()?.alertas ? 'on' : ''}" id="o-sino" aria-label="Alertas"><i data-lucide="${fav()?.alertas ? 'bell-ring' : 'bell'}"></i></button>
-      </div>
-      <div class="chips" style="margin-top:6px">${(o.categoria_ids || []).map((c) => nomeCat(c) && `<a class="chip" href="#genero/${c}">${esc(nomeCat(c))}</a>`).join('')}</div>
-      <p class="sinopse curta" id="o-sin">${esc(o.descricao || 'Sem sinopse.')}</p>
-      ${(o.descricao || '').length > 160 ? '<button class="ler-mais" id="o-mais">Ler mais</button>' : ''}
+  const generos = (o.categoria_ids || []).map(nomeCat).filter(Boolean);
+  const classif = o.classificacao && o.classificacao !== 'livre' ? `<span class="caixa-idade">${esc(o.classificacao)}+</span>` : '';
+  const autores = [o.autor, o.artista].filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+  const ritmo = o.status === 'completo' ? 'Completo' : o.status === 'hiato' ? 'Em hiato' : o.ultimo_cap_em ? `Novo capítulo ${atras(o.ultimo_cap_em)}` : 'Em andamento';
+
+  t.innerHTML = `
+    <div class="obra-barra" id="o-barra"><button class="ob-voltar" aria-label="Voltar"><i data-lucide="chevron-left"></i></button>
+      <span class="ob-titulo">${esc(o.titulo)}</span><button class="ob-share" aria-label="Compartilhar"><i data-lucide="square-arrow-out-up-right"></i></button></div>
+    <div class="obra-hero">${img(o.capa_url || o.banner_url, o.titulo)}</div>
+    <div class="obra-info">
+      <div class="ob-meta">${classif}<span>${esc([generos[0], NOME_TIPO[o.tipo]].filter(Boolean).join(' · '))}</span></div>
+      <div class="ob-linha"><h1>${esc(o.titulo)}</h1>
+        <div class="votos"><button data-voto="1" class="${meuVoto === 1 ? 'on' : ''}" aria-label="Gostei"><i data-lucide="thumbs-up"></i></button>
+        <button data-voto="-1" class="${meuVoto === -1 ? 'on' : ''}" aria-label="Não gostei"><i data-lucide="thumbs-down"></i></button></div></div>
+      ${autores ? `<p class="ob-autores">Por ${esc(autores)}</p>` : ''}
+      <button class="ob-sinopse" id="o-sin"><span>${esc(o.descricao || 'Sem sinopse.')}</span><i data-lucide="chevron-right"></i></button>
     </div>
-    <div class="caps-cab"><b>Capítulos</b><button id="o-ordem"><i data-lucide="arrow-down-up"></i> <span>Mais recentes</span></button></div>
-    <div id="o-caps"></div>`;
-  const desenharCaps = () => {
-    const lista = ordemDesc ? caps || [] : [...(caps || [])].reverse();
-    $('#o-caps', t).innerHTML = lista.length ? lista.map((c) => `<a class="cap-linha ${lidos.has(Number(c.numero)) ? 'lido' : ''} ${continuar?.id === c.id ? 'atual' : ''}" href="#ler/${c.id}">
-      ${img(o.capa_url)}<div class="t"><b>Capítulo ${num(c.numero)}${c.titulo ? ' — ' + esc(c.titulo) : ''}</b><small>${atras(c.created_at)}${continuar?.id === c.id ? ' · lendo' : ''}</small></div>
-      ${recente(c.created_at) ? '<span class="novo">NOVO</span>' : ''}</a>`).join('')
-      : '<div class="vazio" style="padding:50px"><i data-lucide="hourglass"></i><b>Capítulos em breve</b></div>';
+    <div class="ob-abas" id="o-abas"><button data-aba="previa">Prévia</button><button data-aba="capitulos">Capítulos <em>${caps?.length || 0}</em></button></div>
+    <div id="o-corpo"></div>`;
+
+  // barra do topo: transparente sobre a capa, sólida depois de rolar
+  const barra = $('#o-barra', t);
+  const aoRolar = () => { if (!document.body.contains(t)) return removeEventListener('scroll', aoRolar); barra.classList.toggle('solida', scrollY > innerWidth * 0.9); };
+  addEventListener('scroll', aoRolar, { passive: true });
+  $('.ob-voltar', t).onclick = () => (history.length > 1 ? history.back() : (location.hash = 'inicio'));
+  $('.ob-share', t).onclick = () => {
+    const txt = `Leia ${o.titulo} na MotiScan 🌸 https://sakueaffsakura-sys.github.io/MotiScan-Painel/app-leitor/www/#obra/${id}`;
+    try { if (window.Android?.compartilhar) return window.Android.compartilhar(txt); } catch (_) {}
+    if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else navigator.clipboard?.writeText(txt).then(() => aviso('Link copiado'));
   };
-  desenharCaps();
-  $('#o-ordem', t).onclick = (e) => { ordemDesc = !ordemDesc; e.currentTarget.querySelector('span').textContent = ordemDesc ? 'Mais recentes' : 'Primeiro'; desenharCaps(); };
-  $('#o-mais', t)?.addEventListener('click', (e) => { $('#o-sin', t).classList.toggle('curta'); e.target.textContent = $('#o-sin', t).classList.contains('curta') ? 'Ler mais' : 'Mostrar menos'; });
-  const atualizarBotoes = () => {
-    $('#o-fav', t).className = 'quad ' + (fav() ? 'on' : ''); $('#o-fav', t).innerHTML = `<i data-lucide="${fav() ? 'check' : 'plus'}"></i>`;
-    $('#o-sino', t).className = 'quad ' + (fav()?.alertas ? 'on' : ''); $('#o-sino', t).innerHTML = `<i data-lucide="${fav()?.alertas ? 'bell-ring' : 'bell'}"></i>`;
-  };
-  $('#o-fav', t).onclick = async () => {
-    if (!exigirLogin('Entre para salvar obras na sua lista.')) return;
-    if (fav()) { await sb.from('favoritos').delete().eq('obra_id', id); estado.favoritos.delete(id); aviso('Removida da sua lista'); }
-    else { const { data: f, error: e } = await sb.from('favoritos').insert({ obra_id: id }).select().single(); if (e) return aviso('Erro: ' + e.message); estado.favoritos.set(id, f); aviso('Salva na sua lista 💗'); }
-    atualizarBotoes();
-  };
-  $('#o-sino', t).onclick = async () => {
-    if (!exigirLogin('Entre para receber alertas de capítulos novos.')) return;
-    if (!fav()) { const { data: f } = await sb.from('favoritos').insert({ obra_id: id, alertas: true }).select().single(); estado.favoritos.set(id, f); }
-    else { const novo = !fav().alertas; await sb.from('favoritos').update({ alertas: novo }).eq('obra_id', id); fav().alertas = novo; }
-    aviso(fav()?.alertas ? 'Alertas ativados 🔔' : 'Alertas desativados'); atualizarBotoes();
-  };
-  $('#o-denuncia', t).onclick = () => denunciar(id, null, o.titulo);
+  $('#o-sin', t).onclick = () => abrirFolha(`<h2>${esc(o.titulo)}</h2><p class="sub">${esc(generos.join(' · '))}</p><p style="white-space:pre-line;color:#ddd0d8">${esc(o.descricao || 'Sem sinopse.')}</p>`);
+  $$('[data-voto]', t).forEach((b) => (b.onclick = async () => {
+    if (!exigirLogin('Entre para avaliar a obra.')) return;
+    const v = Number(b.dataset.voto);
+    if (meuVoto === v) { await sb.from('avaliacoes').delete().eq('obra_id', id); meuVoto = 0; }
+    else { await sb.from('avaliacoes').upsert({ obra_id: id, valor: v }, { onConflict: 'user_id,obra_id' }); meuVoto = v; }
+    $$('[data-voto]', t).forEach((x) => x.classList.toggle('on', Number(x.dataset.voto) === meuVoto));
+  }));
+
+  async function desenhar() {
+    $$('#o-abas [data-aba]', t).forEach((b) => b.classList.toggle('ativo', b.dataset.aba === aba));
+    const corpo = $('#o-corpo', t);
+    if (aba === 'previa') {
+      corpo.innerHTML = `<div class="previa-card"><b>${esc(generos.join(' • ') || NOME_TIPO[o.tipo] || '')}</b>
+        <p class="curta" id="pv-txt">${esc(o.descricao || 'Sem sinopse.')}</p><button id="pv-mais" aria-label="Ler tudo"><i data-lucide="chevron-down"></i></button></div>
+        <div id="pv-pags" class="previa-pags"></div>`;
+      $('#pv-mais', corpo).onclick = (e) => { $('#pv-txt', corpo).classList.toggle('curta'); e.currentTarget.classList.toggle('virado'); };
+      if (caps?.length) {
+        const { data: c1 } = await sb.from('capitulos').select('id, paginas').eq('id', caps[0].id).maybeSingle();
+        const pags = (c1?.paginas || []).slice(0, 8);
+        $('#pv-pags', corpo).innerHTML = pags.map((p) => `<img src="${esc(p)}" loading="lazy" referrerpolicy="no-referrer" alt=""/>`).join('')
+          + `<div class="previa-fim"><a class="btn" href="#ler/${caps[0].id}">Continuar lendo o Capítulo ${num(caps[0].numero)}</a></div>`;
+      }
+      return;
+    }
+    const lei = l(); const lidos = new Set((lei?.lidos || []).map(Number));
+    const continuar = lei?.capitulo_id && caps.find((c) => c.id === lei.capitulo_id);
+    const baixados = lerDownloads();
+    const lista = ordemAsc ? caps : [...caps].reverse();
+    corpo.innerHTML = `
+      <div class="ob-acoes">
+        <button id="o-fav" class="${fav() ? 'on' : ''}" aria-label="Salvar"><i data-lucide="${fav() ? 'check' : 'plus'}"></i></button>
+        <button id="o-sino" class="${fav()?.alertas ? 'on' : ''}" aria-label="Notificações"><i data-lucide="${fav()?.alertas ? 'bell-ring' : 'bell'}"></i></button>
+        ${temDownload() ? '<button id="o-dl" aria-label="Baixar"><i data-lucide="arrow-down-to-line"></i></button>' : ''}
+        <button id="o-den" aria-label="Denunciar"><i data-lucide="flag"></i></button>
+      </div>
+      <p class="ob-ritmo">${esc(ritmo)}</p>
+      ${o.classificacao === '18' ? '<p class="ob-incluso"><b>Conteúdo</b> <span class="selo-adulto">+18</span></p>' : ''}
+      <div class="ob-ctrl"><a class="btn-cinza" href="${continuar ? '#ler/' + continuar.id : caps[0] ? '#ler/' + caps[0].id : '#'}">${continuar ? `Continuar · Cap. ${num(continuar.numero)}` : caps.length ? 'Ler do começo' : 'Em breve'}</a>
+        <button class="ob-ordem" id="o-ordem"><i data-lucide="arrow-up-down"></i>Ordenar</button></div>
+      <div class="ep-lista">${lista.map((c, i) => {
+        const k = chaveCap(id, c.id);
+        const estadoCap = lidos.has(Number(c.numero)) ? '<span class="ep-st lido">Lido</span>' : recente(c.created_at) ? '<span class="ep-st novo">NOVO</span>' : '<span class="ep-st">GRÁTIS</span>';
+        const faixa = i === 2 && estado.config.discord ? `<a class="ep-faixa" href="${esc(estado.config.discord)}" target="_blank" rel="noopener">Leia e converse com a gente no <b>Discord</b> <i data-lucide="chevron-right"></i><img src="img/moti-piscando.webp" alt=""/></a>` : '';
+        return `${faixa}<a class="ep ${continuar?.id === c.id ? 'atual' : ''} ${lidos.has(Number(c.numero)) ? 'lido' : ''}" href="#ler/${c.id}">
+          ${img(c.miniatura || o.capa_url)}<div class="ep-t"><b>Capítulo ${num(c.numero)}${c.titulo ? ' — ' + esc(c.titulo) : ''}</b><small>${dataCurta(c.created_at)}</small>${estadoCap}</div>
+          ${baixados[k] ? `<span class="ep-dl" data-dl="${c.id}"><i data-lucide="circle-check"></i></span>` : `<span class="ep-dl" data-dl="${c.id}"></span>`}</a>`;
+      }).join('') || '<div class="vazio" style="padding:50px"><i data-lucide="hourglass"></i><b>Capítulos em breve</b></div>'}</div>`;
+    $('#o-ordem', corpo).onclick = () => { ordemAsc = !ordemAsc; desenhar(); };
+    $('#o-fav', corpo).onclick = async () => {
+      if (!exigirLogin('Entre para salvar obras na sua lista.')) return;
+      if (fav()) { await sb.from('favoritos').delete().eq('obra_id', id); estado.favoritos.delete(id); aviso('Removida da sua lista'); }
+      else { const { data: f, error: e } = await sb.from('favoritos').insert({ obra_id: id }).select().single(); if (e) return aviso('Erro: ' + e.message); estado.favoritos.set(id, f); aviso('Salva na sua lista 💗'); }
+      desenhar();
+    };
+    $('#o-sino', corpo).onclick = async () => {
+      if (!exigirLogin('Entre para receber notificações de capítulos novos.')) return;
+      if (!fav()) { const { data: f } = await sb.from('favoritos').insert({ obra_id: id, alertas: true }).select().single(); estado.favoritos.set(id, f); }
+      else { const novo = !fav().alertas; await sb.from('favoritos').update({ alertas: novo }).eq('obra_id', id); fav().alertas = novo; }
+      aviso(fav()?.alertas ? 'Notificações ativadas 🔔' : 'Notificações desativadas'); desenhar();
+    };
+    $('#o-dl', corpo)?.addEventListener('click', () => folhaDownload(o, caps));
+    $('#o-den', corpo).onclick = () => denunciar(id, null, o.titulo);
+  }
+  $$('#o-abas [data-aba]', t).forEach((b) => (b.onclick = () => { aba = b.dataset.aba; desenhar(); }));
+  desenhar();
 }
 function denunciar(obraId, capId, titulo) {
   if (!exigirLogin('Entre para enviar uma denúncia.')) return;
@@ -555,28 +698,40 @@ function denunciar(obraId, capId, titulo) {
 // ================= LEITOR =================
 async function telaLeitor(t, capId) {
   capId = Number(capId);
-  const { data: cap } = await sb.from('capitulos').select('id, numero, titulo, paginas, obra_id').eq('id', capId).maybeSingle();
-  if (!cap) { t.innerHTML = '<div class="vazio"><i data-lucide="file-x"></i><b>Capítulo indisponível</b><br><a class="btn" href="#inicio">Início</a></div>'; return; }
-  const [{ data: obra }, { data: todos }] = await Promise.all([
-    sb.from('obras').select('id, titulo').eq('id', cap.obra_id).maybeSingle(),
-    sb.from('capitulos').select('id, numero').eq('obra_id', cap.obra_id).order('numero'),
-  ]);
-  const i = (todos || []).findIndex((c) => c.id === capId);
+  // capítulo baixado: lê do aparelho, funciona sem internet
+  const baixados = lerDownloads();
+  const local = Object.values(baixados).find((d) => d.cap_id === capId);
+  let cap, obra, todos;
+  if (local) {
+    cap = { id: capId, numero: local.numero, titulo: local.titulo, paginas: local.arquivos, obra_id: local.obra_id };
+    obra = { id: local.obra_id, titulo: local.obra_titulo };
+    const r = await Promise.resolve(sb.from('capitulos').select('id, numero').eq('obra_id', local.obra_id).order('numero')).catch(() => ({}));
+    todos = r?.data?.length ? r.data : Object.values(baixados).filter((d) => d.obra_id === local.obra_id).map((d) => ({ id: d.cap_id, numero: d.numero })).sort((a, b) => a.numero - b.numero);
+  } else {
+    const { data: c, error } = await sb.from('capitulos').select('id, numero, titulo, paginas, obra_id').eq('id', capId).maybeSingle();
+    if (!c) { t.innerHTML = `<div class="vazio"><i data-lucide="${error ? 'wifi-off' : 'file-x'}"></i><b>${error ? 'Sem internet' : 'Capítulo indisponível'}</b><p>${error ? 'Baixe capítulos para ler sem conexão.' : ''}</p><br><a class="btn" href="#minhas/downloads">Meus downloads</a></div>`; return; }
+    cap = c;
+    const [{ data: ob }, { data: tt }] = await Promise.all([
+      sb.from('obras').select('id, titulo').eq('id', cap.obra_id).maybeSingle(),
+      sb.from('capitulos').select('id, numero').eq('obra_id', cap.obra_id).order('numero'),
+    ]);
+    obra = ob; todos = tt || [];
+  }
+  const i = todos.findIndex((c) => c.id === capId);
   const ant = i > 0 ? todos[i - 1] : null, prox = i >= 0 && i < todos.length - 1 ? todos[i + 1] : null;
   t.className = 'leitor';
   t.innerHTML = `<div class="leitor-prog" id="r-prog"></div>
-    <div class="leitor-barra-t"><button onclick="location.hash='obra/${cap.obra_id}'" aria-label="Voltar"><i data-lucide="arrow-left"></i></button>
-      <div class="tt"><b>${esc(obra?.titulo || '')}</b><small>Capítulo ${num(cap.numero)}${cap.titulo ? ' — ' + esc(cap.titulo) : ''}</small></div>
+    <div class="leitor-barra-t"><button onclick="location.hash='obra/${cap.obra_id}/capitulos'" aria-label="Voltar"><i data-lucide="chevron-left"></i></button>
+      <div class="tt"><b>${esc(obra?.titulo || '')}</b><small>Capítulo ${num(cap.numero)}${cap.titulo ? ' — ' + esc(cap.titulo) : ''}${local ? ' · baixado' : ''}</small></div>
       <button id="r-den" aria-label="Denunciar"><i data-lucide="flag"></i></button></div>
     <div class="leitor-paginas" id="r-pags">${cap.paginas.map((p, n) => `<img src="${esc(p)}" alt="Página ${n + 1}" ${n > 2 ? 'loading="lazy"' : ''} decoding="async" referrerpolicy="no-referrer" onload="this.dataset.ok=1"/>`).join('')}</div>
     <div class="fim-cap"><img src="img/moti.webp" alt=""/><b>Fim do capítulo ${num(cap.numero)}</b>
-      ${prox ? `<a class="btn" href="#ler/${prox.id}">Próximo: Capítulo ${num(prox.numero)}</a>` : '<p style="color:#9d8e99;margin-bottom:14px">Você está em dia! Ative os alertas para saber do próximo.</p><a class="btn cinza" href="#obra/' + cap.obra_id + '">Voltar à obra</a>'}</div>
+      ${prox ? `<a class="btn" href="#ler/${prox.id}">Próximo: Capítulo ${num(prox.numero)}</a>` : `<p style="color:#9d8e99;margin-bottom:14px">Você está em dia! Ative as notificações para saber do próximo.</p><a class="btn cinza" href="#obra/${cap.obra_id}/capitulos">Voltar à obra</a>`}</div>
     <div class="leitor-barra-b">
       <button ${ant ? `onclick="location.hash='ler/${ant.id}'"` : 'disabled'}><i data-lucide="chevron-left"></i> Anterior</button>
-      <button onclick="location.hash='obra/${cap.obra_id}'" aria-label="Lista de capítulos"><i data-lucide="list"></i></button>
+      <button onclick="location.hash='obra/${cap.obra_id}/capitulos'" aria-label="Lista de capítulos"><i data-lucide="list"></i></button>
       <button ${prox ? `onclick="location.hash='ler/${prox.id}'"` : 'disabled'}>Próximo <i data-lucide="chevron-right"></i></button></div>`;
   $('#r-den', t).onclick = () => denunciar(cap.obra_id, cap.id, obra?.titulo || '');
-  // toque no meio esconde/mostra as barras; rolando para baixo esconde
   $('#r-pags', t).onclick = () => t.classList.toggle('limpo');
   let ultY = 0, marcado = false;
   const aoRolar = () => {
@@ -606,12 +761,13 @@ async function telaPerfil(t) {
   const u = estado.usuario, nome = estado.perfil?.nome || u?.email?.split('@')[0];
   const alertas = ler('moti_alertas', true);
   const redes = [['discord', 'Discord', 'message-circle'], ['instagram', 'Instagram', 'instagram'], ['apoio', 'Apoie a MotiScan', 'heart-handshake']].filter(([k]) => estado.config[k]);
-  t.innerHTML = `<div class="titulo-tela">Perfil</div>
+  t.innerHTML = `<div class="titulo-tela">Mais</div>
     <div class="perfil-cab"><div class="av">${u ? esc(nome[0].toUpperCase()) : '<i data-lucide="user"></i>'}</div>
       <div>${u ? `<b>${esc(nome)}</b><small>${esc(u.email)}</small>` : '<b>Visitante</b><small>Entre para salvar suas leituras</small>'}</div></div>
     ${u ? '' : '<div style="padding:0 16px 16px;display:grid;gap:10px"><button class="btn" id="p-entrar">Entrar</button><button class="btn contorno" id="p-criar">Criar conta</button></div>'}
     <div class="menu-lista">
       <a href="#minhas/lendo"><i data-lucide="book-open"></i> Continuar lendo <span class="dir">${estado.leituras.size} <i data-lucide="chevron-right"></i></span></a>
+      <a href="#minhas/downloads"><i data-lucide="arrow-down-to-line"></i> Downloads <span class="dir">${Object.keys(lerDownloads()).length} <i data-lucide="chevron-right"></i></span></a>
       <a href="#minhas"><i data-lucide="heart"></i> Minha lista <span class="dir">${estado.favoritos.size} <i data-lucide="chevron-right"></i></span></a>
       <button id="p-alertas"><i data-lucide="bell"></i> Alertas de capítulos <span class="dir"><span class="chave ${alertas ? 'on' : ''}"></span></span></button>
       ${redes.map(([k, n, ic]) => `<a href="${esc(estado.config[k])}" target="_blank" rel="noopener"><i data-lucide="${ic}"></i> ${n} <span class="dir"><i data-lucide="external-link"></i></span></a>`).join('')}
