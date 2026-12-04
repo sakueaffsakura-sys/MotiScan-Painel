@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Assinatura: usa os segredos do GitHub se existirem; senão, a chave guardada no repositório
+def ks = System.getenv("MOTI_KEYSTORE") ?: "${rootDir}/moti-assinatura.jks"
+def ksSenha = System.getenv("MOTI_KEYSTORE_SENHA") ?: "OTqYq6piQ3ERfGpRPmQt"
+
+android {
+    namespace 'com.motiscan.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.motiscan.app'
+        minSdk 24
+        targetSdk 34
+        versionCode (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+        versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+    signingConfigs {
+        moti {
+            storeFile file(ks)
+            storePassword ksSenha
+            keyAlias 'motiscan'
+            keyPassword ksSenha
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.moti
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core:1.13.1'
+}

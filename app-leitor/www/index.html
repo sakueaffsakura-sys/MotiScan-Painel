@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#0b0509" />
+  <title>MotiScan</title>
+  <link rel="icon" href="img/moti.webp" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <!-- abertura / login -->
+  <section id="tela-entrada" class="entrada hidden">
+    <div class="mural" id="mural"></div>
+    <div class="entrada-conteudo">
+      <img src="img/moti-piscando.webp" class="entrada-moti" alt="" />
+      <h1 class="logo">MotiScan</h1>
+      <p class="entrada-txt">Mangás, manhwas e manhuas<br />em um só lugar</p>
+      <div id="entrada-botoes">
+        <button class="btn-entrada" data-auth="entrar"><i data-lucide="mail"></i> Entrar com e-mail</button>
+        <button class="btn-entrada" data-auth="criar"><i data-lucide="user-plus"></i> Criar uma conta</button>
+        <div class="ou"><span>OU</span></div>
+        <button class="btn-explorar" id="explorar">Explorar primeiro, entrar depois <i data-lucide="chevron-right"></i></button>
+      </div>
+      <p class="termos">Ao criar uma conta, você concorda com os Termos de Uso e a Política de Privacidade da MotiScan.</p>
+    </div>
+  </section>
+
+  <!-- app -->
+  <section id="tela-app" class="hidden">
+    <main id="vista"></main>
+    <nav class="barra" id="barra">
+      <a href="#inicio" data-aba="inicio"><i data-lucide="house"></i><span>Início</span></a>
+      <a href="#busca" data-aba="busca"><i data-lucide="search"></i><span>Busca</span></a>
+      <a href="#destaques" data-aba="destaques"><i data-lucide="sparkles"></i><span>Destaques</span></a>
+      <a href="#minhas" data-aba="minhas"><i data-lucide="library"></i><span>Minhas Obras</span></a>
+      <a href="#perfil" data-aba="perfil"><i data-lucide="circle-user-round"></i><span>Perfil</span></a>
+    </nav>
+  </section>
+
+  <div id="folha" class="folha hidden"><div class="folha-caixa" id="folha-caixa"></div></div>
+  <div id="aviso" class="aviso"></div>
+
+  <script defer src="vendor/lucide.min.js" onerror="this.remove()"></script>
+  <script defer src="vendor/supabase.js" onerror="this.remove()"></script>
+  <script defer src="config.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

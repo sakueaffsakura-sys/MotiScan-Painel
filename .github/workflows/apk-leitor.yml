@@ -1,0 +1,65 @@
+name: APK do app de leitura
+
+on:
+  push:
+    branches: [main]
+    paths: ['app-leitor/**', '.github/workflows/apk-leitor.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-leitor
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Copiar a interface para dentro do app
+        run: |
+          DEST=app-leitor/android/app/src/main/assets/www
+          mkdir -p "$DEST/vendor"
+          cp -r app-leitor/www/. "$DEST/"
+          curl -fsSL https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js -o "$DEST/vendor/supabase.js"
+          curl -fsSL https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js -o "$DEST/vendor/lucide.min.js"
+          sed -i "s/VERSAO: '[^']*'/VERSAO: '1.0.${{ github.run_number }}'/" "$DEST/config.js"
+
+      - name: Montar APK
+        working-directory: app-leitor/android
+        env:
+          MOTI_KEYSTORE_SENHA: ${{ secrets.MOTI_KEYSTORE_SENHA }}
+        run: |
+          if [ -n "${{ secrets.MOTI_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.MOTI_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/moti.jks"
+            export MOTI_KEYSTORE="$RUNNER_TEMP/moti.jks"
+          else
+            unset MOTI_KEYSTORE_SENHA
+          fi
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MotiScan.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MotiScan-apk
+          path: MotiScan.apk
+
+      - name: Publicar na página de downloads (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app-leitor >/dev/null 2>&1 || gh release create app-leitor --title "App MotiScan" --notes "APK do app de leitura da MotiScan. Baixe o MotiScan.apk abaixo e instale no Android."
+          gh release upload app-leitor MotiScan.apk --clobber
+          gh release edit app-leitor --notes "APK do app de leitura da MotiScan — versão 1.0.${{ github.run_number }} ($(date -u +%d/%m/%Y)). Baixe o MotiScan.apk abaixo e instale no Android."
