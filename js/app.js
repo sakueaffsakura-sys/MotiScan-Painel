@@ -246,7 +246,10 @@ const PAGINAS = {
   categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine,
   moderado: paginaModerado, config: paginaConfig,
 };
+let navId = 0;
+const navAtual = () => { const n = navId; return () => n === navId; };
 function navegar() {
+  navId++;
   let [rota, param, extra] = (location.hash.slice(1) || (ehAdmin() ? 'painel' : 'obras')).split('/');
   if (!ehAdmin() && !ROTAS_MODERADOR.includes(rota)) {
     if (location.hash !== '#obras') { location.replace('#obras'); return; }
@@ -445,7 +448,11 @@ async function paginaVitrine() {
     const lista = [...slides]; const i = lista.findIndex((v) => v.id == id); const j = i + d;
     if (j < 0 || j >= lista.length) return;
     [lista[i], lista[j]] = [lista[j], lista[i]];
-    const res = await Promise.all(lista.map((v, k) => sb.from('vitrine').update({ ordem: k }).eq('id', v.id)));
+    // se as ordens estiverem repetidas/bagunçadas, renumera tudo; senão troca só os dois
+    const ordens = slides.map((v) => v.ordem);
+    const limpas = new Set(ordens).size === ordens.length && ordens.every((o, k) => !k || o > ordens[k - 1]);
+    const mudar = limpas ? [[lista[i], slides[i].ordem], [lista[j], slides[j].ordem]] : lista.map((v, k) => [v, k]);
+    const res = await Promise.all(mudar.map(([v, ordem]) => sb.from('vitrine').update({ ordem }).eq('id', v.id)));
     if (!erro(res.find((r) => r.error)?.error)) recarregar();
   };
   $$('[data-sub]').forEach((b) => (b.onclick = () => mover(b.dataset.sub, -1)));
@@ -599,6 +606,7 @@ const compacto = (n) => Intl.NumberFormat('pt-BR', { notation: 'compact', maximu
 const nomesCats = (ids) => (ids || []).map((id) => categorias.find((c) => c.id === id)?.nome).filter(Boolean);
 
 async function paginaObras() {
+  const vivo = navAtual();
   let pagina = 1;
   $('#pagina').innerHTML = `${cabecalho('Obras', 'Gerencie, adicione e edite as obras do site.', '', 'book-open')}
     <div class="filtros">
@@ -628,8 +636,10 @@ async function paginaObras() {
   $$('[data-lote]').forEach((b) => (b.onclick = async () => {
     const ids = selecionados(); if (!ids.length) return;
     if (b.dataset.lote === 'excluir') {
-      if (!confirm(`Excluir ${ids.length} obra(s)? Os capítulos também serão apagados.`)) return;
+      if (!confirm(`Excluir ${ids.length} obra(s)? Os capítulos e as páginas enviadas também serão apagados.`)) return;
+      const caps = await Promise.all(ids.map((id) => sb.rpc('caps_equipe', { p_obra: id }).then((r) => r.data || [])));
       if (erro((await sb.from('obras').delete().in('id', ids)).error)) return;
+      apagarArquivos(caps.flat().flatMap((c) => c.paginas || [])).catch(() => {});
     } else if (erro((await sb.from('obras').update({ publicacao: b.dataset.lote }).in('id', ids)).error)) return;
     toast('Feito! 🌸'); carregar();
   }));
@@ -643,6 +653,7 @@ async function paginaObras() {
     if (c) q = q.contains('categoria_ids', [Number(c)]);
     if (st) q = q.eq('publicacao', st);
     const { data: obras, count, error } = await q;
+    if (!vivo()) return;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
     $('#tab').innerHTML = obras.length ? `<table class="tab-obras"><thead><tr>
         <th class="col-sel"><input type="checkbox" id="sel-todos"/></th><th>Capa</th><th>Título</th><th>Categorias</th>
@@ -1511,6 +1522,7 @@ function verCapitulo(c) {
 
 // ================= 3. USUÁRIOS =================
 async function paginaUsuarios() {
+  const vivo = navAtual();
   $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas criadas no app e no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '', 'users')}
     <div class="caixa"><div class="barra-topo">
       <input id="busca" placeholder="Buscar por nome ou e-mail…"/>
@@ -1524,6 +1536,7 @@ async function paginaUsuarios() {
     if (b) q = q.or(`nome.ilike.%${b}%,email.ilike.%${b}%`);
     if (c) q = q.eq('cargo', c);
     const { data: us, count, error } = await q;
+    if (!vivo()) return;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
     const mais = count > us.length ? `<div class="rodape-tab"><span>Mostrando ${us.length} de ${count.toLocaleString('pt-BR')}</span>
       <button class="btn" id="mais-usuarios">Carregar mais</button></div>` : '';
@@ -1576,7 +1589,9 @@ async function paginaCategorias() {
     <div class="caixa"><div id="cats" class="chips"><p class="vazio">Carregando…</p></div></div>`;
   $('#nova').onclick = () => formCategoria();
   await carregarCategorias();
+  const vivo = navAtual();
   const { data: obras } = await sb.from('obras').select('categoria_ids');
+  if (!vivo()) return;
   const conta = {}; (obras || []).forEach((o) => (o.categoria_ids || []).forEach((id) => (conta[id] = (conta[id] || 0) + 1)));
   $('#cats').innerHTML = categorias.length ? categorias.map((c) => `<div class="chip"><span><i data-lucide="tag"></i> <b>${esc(c.nome)}</b> <small>${conta[c.id] || 0} obras</small></span>
       <span><button class="btn" data-ed="${c.id}"><i data-lucide="pencil"></i></button><button class="btn btn-perigo" data-del="${c.id}"><i data-lucide="trash-2"></i></button></span></div>`).join('')
@@ -1625,9 +1640,11 @@ async function paginaAnuncios() {
   $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Faixas e pop-ups exibidos no app Android.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
     <div id="ans" class="grade-anuncios"><p class="vazio">Carregando…</p></div>`;
   $('#novo').onclick = () => formAnuncio();
+  const vivo = navAtual();
   const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
   const idsObra = [...new Set((ans || []).map((x) => (x.link || '').match(/^#obra\/(\d+)/)?.[1]).filter(Boolean))];
   const { data: obrasAn } = idsObra.length ? await sb.from('obras').select('id, titulo').in('id', idsObra) : { data: [] };
+  if (!vivo()) return;
   const nomeObra = (l) => { const id = (l || '').match(/^#obra\/(\d+)/)?.[1]; return id ? (obrasAn || []).find((o) => String(o.id) === id)?.titulo || `obra ${id}` : null; };
   $('#ans').innerHTML = ans?.length ? ans.map((a) => `<div class="caixa anuncio ${a.ativo ? '' : 'off'}">
       ${a.imagem_url ? `<img src="${esc(a.imagem_url)}"/>` : '<div class="sem-img"><i data-lucide="megaphone"></i></div>'}
@@ -1660,7 +1677,9 @@ async function paginaAds() {
     },
   });
   $('#novo').onclick = () => form();
+  const vivo = navAtual();
   const { data: ads } = await sb.from('ads_unity').select('*').order('created_at', { ascending: false });
+  if (!vivo()) return;
   $('#tab').innerHTML = ads?.length ? `<table><thead><tr><th>Game ID</th><th>Placement</th><th>Tipo</th><th>Ativo</th><th>Teste</th><th></th></tr></thead><tbody>
     ${ads.map((a) => `<tr><td><code>${esc(a.game_id)}</code></td><td><code>${esc(a.placement_id)}</code></td>
       <td><span class="tag">${TIPOS_AD.find((t) => t[0] === a.tipo)?.[1]}</span></td>
@@ -1850,7 +1869,9 @@ const CONFIGS = [
 ];
 async function paginaConfig() {
   $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais e do app Android.', '', 'settings')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
+  const vivo = navAtual();
   const { data: linhas } = await sb.from('configuracoes').select('*');
+  if (!vivo()) return;
   const v = {}; (linhas || []).forEach((l) => (v[l.chave] = l.valor));
   $('#cfg').innerHTML = `<form id="form-cfg">${CONFIGS.map((c) => {
     const val = v[c.k] ?? (c.t === 'bool' ? String(c.padrao) : c.padrao ?? '');
