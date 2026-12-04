@@ -297,8 +297,9 @@ async function paginaPainel() {
     ['ir:config', 'Configurações', 'settings', 0], ['ir:ads', 'Ads Unity', 'box', 0], ['ir:moderado', 'Ver Moderado', 'shield-check', 0],
   ];
   $('#pagina').innerHTML = `
-    <div class="cab"><div><h1 class="titulo">Painel</h1>
-      <p class="desc">Gerencie as obras, usuários, categorias, anúncios, o app Android, moderado e as configurações.</p></div>
+    <div class="cab cab-painel"><div><span class="saudacao-sub">${saudacao()} ✿</span><h1 class="titulo">Olá, ${esc(primeiroNome())}!</h1>
+      <p class="desc">Que bom te ver por aqui. Tudo da MotiScan num lugar só: obras, capítulos, leitores, gemas e o app.</p></div>
+      <div class="moti-fala" id="moti-fala">Carregando as novidades…</div>
       <img src="assets/moti.webp" class="moti-cab" alt=""/></div>
     <div class="stats stats-5">${cards.map(([t, n, ic, cor, fundo, barra]) => `
       <div class="stat"><div class="bola" style="background:${fundo};color:${cor};box-shadow:0 0 18px ${fundo}"><i data-lucide="${ic}"></i></div>
@@ -331,6 +332,11 @@ async function paginaPainel() {
     sb.from('capitulos').select('id', { count: 'exact', head: true }).gte('created_at', semana).then((r) => r.count ?? 0),
   ]);
   if (!$('#ultimas')) return; // saiu da página enquanto carregava
+  // balão do mochi: o que precisa de atenção hoje
+  const nPend = pend?.length || 0;
+  $('#moti-fala').innerHTML = nPend ? `Tem <b>${nPend}${nPend >= 5 ? '+' : ''}</b> coisinha${nPend > 1 ? 's' : ''} esperando você na moderação 💌`
+    : capsSemana ? `<b>${capsSemana}</b> capítulo${capsSemana > 1 ? 's' : ''} novo${capsSemana > 1 ? 's' : ''} essa semana! Arrasou 🌸`
+    : 'Tudo em ordem por aqui. Bora postar capítulo? 🍡';
   const maior = Math.max(...contagens, 1);
   cards.forEach(([t], i) => {
     const el = $('#n-' + t); if (el) el.textContent = contagens[i].toLocaleString('pt-BR');
@@ -347,6 +353,9 @@ async function paginaPainel() {
       <span class="tag tag-${esc(m.tipo)}">${esc((TIPOS_MOD[m.tipo] || [m.tipo])[0])}</span></a>`).join('')
     : '<p class="vazio">Tudo limpo por aqui ✨</p>';
 }
+
+function saudacao() { const h = new Date().getHours(); return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
+const primeiroNome = () => (($('#user-nome')?.textContent || 'Admin').trim().split(/[\s@]/)[0] || 'Admin');
 
 // ================= APP ANDROID (no Painel) =================
 const REPO_GH = 'sakueaffsakura-sys/MotiScan-Painel';
