@@ -1,0 +1,3 @@
+<scale xmlns:android="http://schemas.android.com/apk/res/android" android:duration="@integer/anim_longa" android:fromXScale="1" android:toXScale="1.08"
+    android:fromYScale="1" android:toYScale="1.08" android:pivotX="50%" android:pivotY="50%"
+    android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@interpolator/suave" />

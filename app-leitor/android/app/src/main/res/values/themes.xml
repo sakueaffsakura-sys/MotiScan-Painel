@@ -1,0 +1,27 @@
+<resources>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/fundo</item>
+        <item name="android:colorAccent">@color/rosa</item>
+        <item name="android:windowAnimationStyle">@style/Tema.Janela</item>
+    </style>
+
+    <!-- animações ao abrir e fechar o app (notificação, voltar do navegador) -->
+    <style name="Tema.Janela" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/entrar_direita</item>
+        <item name="android:activityOpenExitAnimation">@anim/sair_esquerda</item>
+        <item name="android:activityCloseEnterAnimation">@anim/entrar_esquerda</item>
+        <item name="android:activityCloseExitAnimation">@anim/sair_direita</item>
+        <item name="android:taskOpenEnterAnimation">@anim/aparecer</item>
+        <item name="android:taskOpenExitAnimation">@anim/sumir</item>
+    </style>
+
+    <!-- abertura do sistema: degradê roxo→azul com o mochi (igual ao modelo) -->
+    <style name="Tema.Abertura" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/abertura_baixo</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/abertura_icone</item>
+        <item name="windowSplashScreenAnimationDuration">@integer/anim_longa</item>
+        <item name="postSplashScreenTheme">@style/Tema</item>
+    </style>
+</resources>

@@ -1,6 +1,7 @@
 package com.motiscan.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -233,7 +235,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
             } else {
                 item {
                     Row(Modifier.padding(start = 9.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        BotaoAcao(if (fav != null) Icons.Outlined.Check else Icons.Outlined.Add, fav != null) {
+                        BotaoAcao(if (fav != null) R.drawable.ic_check_fino else R.drawable.ic_adicionar, fav != null) {
                             if (!Estado.exigirLogin("Entre para salvar obras na sua lista.")) return@BotaoAcao
                             escopo.launch {
                                 try {
@@ -242,7 +244,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                                 } catch (e: Exception) { Estado.avisar(msgErro(e)) }
                             }
                         }
-                        BotaoAcao(if (fav?.alertas == true) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone, fav?.alertas == true) {
+                        BotaoAcao(if (fav?.alertas == true) R.drawable.ic_sino_cheio else R.drawable.ic_sino, fav?.alertas == true) {
                             if (!Estado.exigirLogin("Entre para receber notificações de capítulos novos.")) return@BotaoAcao
                             escopo.launch {
                                 try {
@@ -252,8 +254,9 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                                 } catch (e: Exception) { Estado.avisar(msgErro(e)) }
                             }
                         }
-                        BotaoAcao(Icons.Outlined.Download, false) { folha = "download" }
-                        BotaoAcao(Icons.Outlined.Flag, false) { if (Estado.exigirLogin("Entre para enviar uma denúncia.")) folha = "denuncia" }
+                        BotaoAcao(R.drawable.ic_baixar, false) { folha = "download" }
+                        // 4º ícone do modelo (galeria): abre a prévia; segurar denuncia
+                        BotaoAcao(R.drawable.ic_galeria, false, aoSegurar = { if (Estado.exigirLogin("Entre para enviar uma denúncia.")) folha = "denuncia" }) { trocarAba("previa") }
                     }
                 }
                 item {
@@ -270,19 +273,27 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                     }
                     Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val alvo = continuar ?: vm.caps.firstOrNull()
+                        // como o "Unlock all" do modelo: se houver capítulo pago, desbloqueia todos
+                        val primeiroPago = vm.caps.firstOrNull { Estado.bloqueado(it) }
                         Box(
-                            Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(CinzaBotao).toque { alvo?.let(abrirCap) }.padding(horizontal = 16.dp),
+                            Modifier.height(30.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF4A4950))
+                                .toque { if (primeiroPago != null) folhaGemas = primeiroPago else alvo?.let(abrirCap) }.padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                when { continuar != null -> "Continuar · Cap. ${num(continuar.numero)}"; vm.caps.isNotEmpty() -> "Ler do começo"; else -> "Em breve" },
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                when {
+                                    primeiroPago != null -> "Desbloquear tudo"
+                                    continuar != null -> "Continuar · Cap. ${num(continuar.numero)}"
+                                    vm.caps.isNotEmpty() -> "Ler do começo"
+                                    else -> "Em breve"
+                                },
+                                fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
                             )
                         }
                         Spacer(Modifier.weight(1f))
                         Row(Modifier.toque { crescente = !crescente }, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.SwapVert, null, Modifier.size(19.dp))
-                            Text("Ordenar", fontSize = 13.5.sp)
+                            Icon(painterResource(R.drawable.ic_ordenar), null, Modifier.size(17.dp))
+                            Text("Ordenar", fontSize = 14.sp)
                         }
                     }
                 }
@@ -302,11 +313,11 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
         Column(Modifier.fillMaxWidth().background(if (solida) Fundo else Color.Transparent)) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).toque { nav.popBackStack() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.ChevronLeft, "Voltar", Modifier.size(38.dp), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_voltar), "Voltar", Modifier.size(30.dp), tint = Color.White)
                 }
                 Text(if (solida) o.titulo else "", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.size(46.dp).toque { compartilhar(ctx, "Leia ${o.titulo} na MotiScan 🌸 $LINK_WEB${o.id}") }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.OpenInNew, "Compartilhar", Modifier.size(28.dp), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_compartilhar), "Compartilhar", Modifier.size(28.dp), tint = Color.White)
                 }
             }
             if (abasPresas) AbasObra(aba, vm.caps.size, trocarAba)
@@ -361,8 +372,8 @@ private fun Cabecalho(o: Obra, generos: List<String>, alturaCapa: Dp, voto: Int,
                 Text(o.titulo, Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
                 Spacer(Modifier.width(10.dp))
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BotaoVoto(Icons.Outlined.ThumbUp, voto == 1) { aoVotar(1) }
-                    BotaoVoto(Icons.Outlined.ThumbDown, voto == -1) { aoVotar(-1) }
+                    BotaoVoto(R.drawable.ic_curtir, voto == 1) { aoVotar(1) }
+                    BotaoVoto(R.drawable.ic_nao_curtir, voto == -1) { aoVotar(-1) }
                 }
             }
             val autores = listOfNotNull(o.autor, o.artista).distinct().joinToString(", ")
@@ -376,16 +387,23 @@ private fun Cabecalho(o: Obra, generos: List<String>, alturaCapa: Dp, voto: Int,
 }
 
 @Composable
-private fun BotaoVoto(icone: androidx.compose.ui.graphics.vector.ImageVector, ativo: Boolean, onClick: () -> Unit) {
+private fun BotaoVoto(icone: Int, ativo: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(34.dp).clip(CircleShape).background(if (ativo) Color(0xFF3A1830) else Color(0xFF2A2629)).toque(onClick), contentAlignment = Alignment.Center) {
-        Icon(icone, null, Modifier.size(17.dp), tint = if (ativo) Rosa else Color.White)
+        Icon(painterResource(icone), null, Modifier.size(17.dp), tint = if (ativo) Rosa else Color.White)
     }
 }
 
 @Composable
-private fun BotaoAcao(icone: androidx.compose.ui.graphics.vector.ImageVector, ativo: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).toque(onClick), contentAlignment = Alignment.Center) {
-        Icon(icone, null, Modifier.size(28.dp), tint = if (ativo) Rosa else Color.White)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun BotaoAcao(icone: Int, ativo: Boolean, aoSegurar: (() -> Unit)? = null, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).combinedClickable(
+            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+            onLongClick = aoSegurar, onClick = onClick,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icone), null, Modifier.size(28.dp), tint = if (ativo) Rosa else Color.White)
     }
 }
 
@@ -442,17 +460,33 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
 @Composable
 private fun FaixaDiscord(onClick: () -> Unit) {
     Box(
-        Modifier.padding(horizontal = 15.dp, vertical = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(3.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF120A2E), Color(0xFF2A1250), Color(0xFF3A1460)))).toque(onClick),
+        Modifier.padding(horizontal = 15.dp, vertical = 8.dp).fillMaxWidth().height(47.dp).clip(RoundedCornerShape(3.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF0B0E36), Color(0xFF15124A), Color(0xFF1B1259)))).toque(onClick),
     ) {
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                buildAnnotatedString { append("Leia e converse no "); withStyle(SpanStyle(color = Rosa)) { append("Discord") } },
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            )
-            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
+        // estrelinhas do fundo
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val pts = listOf(0.04f to 0.2f, 0.12f to 0.75f, 0.22f to 0.35f, 0.31f to 0.85f, 0.45f to 0.15f, 0.52f to 0.7f, 0.61f to 0.3f, 0.7f to 0.8f, 0.76f to 0.18f)
+            pts.forEachIndexed { i, (x, y) ->
+                drawCircle(Color.White.copy(alpha = if (i % 2 == 0) 0.55f else 0.3f), radius = if (i % 3 == 0) 1.3f else 0.9f, center = androidx.compose.ui.geometry.Offset(size.width * x, size.height * y))
+            }
         }
-        Imagem(R.drawable.moti_piscando, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(54.dp), escala = ContentScale.Fit)
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString { append("Leia e converse no "); withStyle(SpanStyle(color = Color(0xFF7C8BFF))) { append("Discord") } },
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            )
+            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        // planetinha com anel (o mochi no lugar do "M")
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(58.dp).offset(y = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brush.radialGradient(listOf(Color(0xFF6A5CFF), Color(0xFF2A1F8F)))), contentAlignment = Alignment.Center) {
+                Imagem(R.drawable.moti, Modifier.size(34.dp), escala = ContentScale.Fit)
+            }
+            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                drawOval(Color(0xCCB7C0FF), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height * 0.38f), size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.26f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+            }
+        }
     }
 }
 

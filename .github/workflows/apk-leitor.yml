@@ -38,6 +38,10 @@ jobs:
             curl -fsSL "$B/poppins/Poppins-$p.ttf" -o "$F/poppins_$n.ttf"
           done
           curl -fsSL "$B/dancingscript/DancingScript%5Bwght%5D.ttf" -o "$F/dancing_script.ttf"
+          # serifa dos títulos grandes (vitrine, popup), como no modelo
+          curl -fsSL "$B/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf" -o "$F/playfair.ttf"
+          curl -fsSL "$B/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf" -o "$F/playfair_italico.ttf"
+          for p in Light Black; do n=$(echo "$p" | tr 'A-Z' 'a-z'); curl -fsSL "$B/poppins/Poppins-$p.ttf" -o "$F/poppins_$n.ttf"; done
           ls -la "$F"
 
       - name: Montar APK

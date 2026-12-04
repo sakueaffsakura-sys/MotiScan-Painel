@@ -1,0 +1,27 @@
+<resources>
+    <dimen name="margem_tela">15dp</dimen>
+    <dimen name="espaco_grade">7.5dp</dimen>
+    <dimen name="espaco_linha_grade">13dp</dimen>
+    <dimen name="raio_capa">3dp</dimen>
+    <dimen name="raio_vitrine">10dp</dimen>
+    <dimen name="raio_cartao">7dp</dimen>
+    <dimen name="raio_folha">20dp</dimen>
+    <dimen name="raio_chip">4dp</dimen>
+    <dimen name="altura_aba_topo">46dp</dimen>
+    <dimen name="altura_linha_generos">30dp</dimen>
+    <dimen name="altura_barra_baixo">57dp</dimen>
+    <dimen name="icone_barra_baixo">26dp</dimen>
+    <dimen name="atalho_circulo">52dp</dimen>
+    <dimen name="atalho_largura">64dp</dimen>
+    <dimen name="miniatura_capitulo">75dp</dimen>
+    <dimen name="altura_linha_menu">59dp</dimen>
+    <dimen name="altura_faixa_promo">65dp</dimen>
+    <dimen name="altura_botao">44dp</dimen>
+    <dimen name="texto_aba_topo">17sp</dimen>
+    <dimen name="texto_generos">15sp</dimen>
+    <dimen name="texto_titulo_capa">13.5sp</dimen>
+    <dimen name="texto_sub_capa">11sp</dimen>
+    <dimen name="texto_barra_baixo">10.5sp</dimen>
+    <dimen name="texto_titulo_tela">19sp</dimen>
+    <dimen name="texto_secao">17sp</dimen>
+</resources>

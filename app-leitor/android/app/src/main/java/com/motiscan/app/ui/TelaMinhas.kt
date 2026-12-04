@@ -46,6 +46,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.motiscan.app.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -75,7 +78,10 @@ import com.motiscan.app.dados.num
 import com.motiscan.app.dados.recente
 import kotlinx.coroutines.launch
 
-private val ABAS_MINHAS = listOf("salvas" to "Salvas", "notificacoes" to "Notificações", "lendo" to "Lendo agora", "downloads" to "Downloads")
+private val ABAS_MINHAS = listOf(
+    "salvas" to "Salvas", "notificacoes" to "Notificações", "desbloqueadas" to "Desbloqueadas",
+    "lendo" to "Lendo agora", "downloads" to "Downloads",
+)
 
 @Composable
 fun TelaMinhas(nav: NavController, abaInicial: String) {
@@ -94,7 +100,15 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
             Estado.novidade = false
         }
     }
+    // obras com capítulo desbloqueado por gemas
+    var idsDesbloqueadas by remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(aba, Estado.desbloqueados.size) {
+        if (aba == "desbloqueadas" && Estado.desbloqueados.isNotEmpty()) {
+            idsDesbloqueadas = runCatching { Repo.obrasDosCapitulos(Estado.desbloqueados.keys.toList()) }.getOrDefault(emptyList())
+        }
+    }
     val ids: List<Long> = when (aba) {
+        "desbloqueadas" -> idsDesbloqueadas
         "lendo" -> Estado.leituras.keys.toList()
         "notificacoes" -> Estado.favoritos.filterValues { it.alertas }.keys.toList()
         else -> Estado.favoritos.keys.toList()
@@ -111,16 +125,16 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
     }
 
     Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
-        Text("Minhas Obras", Modifier.padding(start = 15.dp, top = 14.dp, bottom = 12.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.minhas_titulo), Modifier.padding(start = 15.dp, top = 12.dp, bottom = 14.dp), fontSize = 19.5.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 15.dp)) {
             ABAS_MINHAS.forEach { (k, n) ->
                 val sel = aba == k
                 Text(
                     n,
-                    Modifier.padding(end = 24.dp).toque { aba = k; editar = false }
-                        .drawBehind { if (sel) drawRect(Color.White, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) }
+                    Modifier.padding(end = 20.dp).toque { aba = k; editar = false }
+                        .drawBehind { if (sel) drawRect(Color.White, Offset(0f, size.height - 2.5.dp.toPx()), Size(size.width, 2.5.dp.toPx())) }
                         .padding(bottom = 10.dp),
-                    fontSize = 16.5.sp, fontWeight = FontWeight.Medium, color = if (sel) Color.White else Inativo,
+                    fontSize = 16.sp, color = if (sel) Color.White else Color(0xFF6E6B72),
                 )
             }
         }
@@ -128,8 +142,8 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
         // Todos | Manhwa | Mangá | Manhua        Atualizadas ⌄ / Editar
         Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             (listOf("" to "Todos") + TIPOS).forEachIndexed { i, (k, n) ->
-                if (i > 0) Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(12.dp).background(Color(0xFF5C4F59)))
-                Text(n, Modifier.toque { filtro = k }, fontSize = 14.sp, color = if (filtro == k) Color.White else Color(0xFF8E8089))
+                if (i > 0) Box(Modifier.padding(horizontal = 9.dp).width(1.dp).height(11.dp).background(Color(0xFF5A575E)))
+                Text(n, Modifier.toque { filtro = k }, fontSize = 14.sp, color = if (filtro == k) Color.White else Color(0xFF6E6B72))
             }
             Spacer(Modifier.weight(1f))
             if (aba == "lendo" || aba == "downloads") {
@@ -177,9 +191,10 @@ private fun ordenar(obras: List<Obra>, aba: String, ordem: String): List<Obra> =
 @Composable
 private fun VazioAba(aba: String) {
     when (aba) {
-        "notificacoes" -> Vazio(Icons.Outlined.NotificationsNone, "Nenhuma notificação de obra", "Toque no sino na página da obra para receber avisos de capítulos novos")
-        "lendo" -> Vazio(Icons.Outlined.ViewQuilt, "Nenhuma obra sendo lida", "Comece a ler um capítulo e acompanhe tudo por aqui.")
-        else -> Vazio(Icons.Outlined.AddCircleOutline, "Nenhuma obra salva", "Salve uma obra tocando no + na página dela")
+        "notificacoes" -> Vazio(R.drawable.ic_vazio_notificacoes, stringResource(R.string.vazio_notificacoes), stringResource(R.string.vazio_notificacoes_txt))
+        "desbloqueadas" -> Vazio(R.drawable.ic_vazio_desbloqueadas, stringResource(R.string.vazio_desbloqueadas), stringResource(R.string.vazio_desbloqueadas_txt))
+        "lendo" -> Vazio(R.drawable.ic_vazio_lendo, stringResource(R.string.vazio_lendo), stringResource(R.string.vazio_lendo_txt))
+        else -> Vazio(R.drawable.ic_vazio_salvas, stringResource(R.string.vazio_salvas), stringResource(R.string.vazio_salvas_txt))
     }
 }
 
@@ -261,7 +276,7 @@ private fun Inspirado(sugestoes: List<Obra>, minhas: List<Obra>, abrir: (Long) -
     Column(Modifier.padding(bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Inspirado na sua lista", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Outlined.Info, null, Modifier.size(22.dp).toque { Estado.avisar("Sugestões com os mesmos gêneros das suas obras") }, tint = MudoClaro)
+            Icon(painterResource(R.drawable.ic_info), null, Modifier.size(20.dp).toque { Estado.avisar("Sugestões com os mesmos gêneros das suas obras") }, tint = MudoClaro)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 15.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(sugestoes) { s ->
@@ -293,7 +308,7 @@ private fun AbaDownloads(nav: NavController, filtro: String, editar: Boolean) {
         .filter { filtro.isBlank() || it.tipo == filtro }
         .groupBy { it.obra_id }.values.map { g -> g.sortedBy { it.numero } }
     if (grupos.isEmpty()) {
-        Vazio(Icons.Outlined.Download, "Nenhuma obra baixada", "Baixe capítulos para ler quando e onde quiser, mesmo sem internet")
+        Vazio(R.drawable.ic_vazio_downloads, stringResource(R.string.vazio_downloads), stringResource(R.string.vazio_downloads_txt))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {

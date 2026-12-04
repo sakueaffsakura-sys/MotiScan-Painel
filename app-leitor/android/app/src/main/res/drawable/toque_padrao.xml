@@ -1,0 +1,3 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/botao_toque">
+    <item android:id="@android:id/mask"><shape android:shape="rectangle"><corners android:radius="@dimen/raio_cartao" /><solid android:color="@color/texto" /></shape></item>
+</ripple>

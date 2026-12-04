@@ -64,14 +64,15 @@ fun FaixaAvisoPainel(modifier: Modifier = Modifier) {
     var fechado by remember(aviso) { mutableStateOf(Prefs.texto("aviso_fechado") == aviso) }
     if (aviso.isEmpty() || fechado) return
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Rosa.copy(alpha = 0.12f))
-            .border(1.dp, Rosa.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+        modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E1D23)).padding(start = 9.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Campaign, null, Modifier.size(20.dp), tint = Rosa)
-        Text(aviso, Modifier.weight(1f).padding(start = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFFF3E6EF))
-        Box(Modifier.size(34.dp).toque { Prefs.texto("aviso_fechado", aviso); fechado = true }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Close, "Fechar aviso", Modifier.size(18.dp), tint = Mudo)
+        Box(Modifier.size(33.dp).clip(CircleShape).background(Color(0xFF3A2F45)), contentAlignment = Alignment.Center) {
+            MochiLogo(Modifier.size(27.dp), piscando = false)
+        }
+        Text(aviso, Modifier.weight(1f).padding(start = 10.dp), fontSize = 14.5.sp, lineHeight = 18.sp, color = Color(0xFFCFCBD3), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Box(Modifier.size(38.dp).toque { Prefs.texto("aviso_fechado", aviso); fechado = true }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Close, "Fechar aviso", Modifier.size(20.dp), tint = Color(0xFF8E8A93))
         }
     }
 }

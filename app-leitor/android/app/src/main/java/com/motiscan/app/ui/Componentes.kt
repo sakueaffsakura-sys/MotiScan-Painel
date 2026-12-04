@@ -233,15 +233,14 @@ fun Vitrine(obras: List<Obra>, modifier: Modifier = Modifier, onClick: (Long) ->
 /** Faixa colorida de anúncio no meio das listas. */
 @Composable
 fun FaixaPromo(p: Promo, indice: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val fundo = if (indice % 2 == 0) Brush.horizontalGradient(listOf(Color(0xFFFF4F9A), Color(0xFFD84BB5)))
-    else Brush.horizontalGradient(listOf(Color(0xFF6A42D8), Color(0xFF4B3BC4)))
+    val cores = listOf(Color(0xFFFF3E9A), Color(0xFF5B4FE8), Color(0xFF4CC86A), Color(0xFF3F6DF0))
     Row(
-        modifier.fillMaxWidth().height(65.dp).clip(RoundedCornerShape(8.dp)).background(fundo).toque(onClick).padding(start = 15.dp),
+        modifier.fillMaxWidth().height(65.dp).clip(RoundedCornerShape(6.dp)).background(cores[indice % cores.size]).toque(onClick).padding(start = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(p.titulo.uppercase(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (p.sub != null) Text(p.sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.titulo.uppercase(), fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 0.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.sub != null) Text(p.sub, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White.copy(alpha = 0.88f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Imagem(p.imagem ?: R.drawable.moti, Modifier.size(width = 82.dp, height = 65.dp), escala = if (p.imagem == null) ContentScale.Fit else ContentScale.Crop)
     }
@@ -250,12 +249,23 @@ fun FaixaPromo(p: Promo, indice: Int, modifier: Modifier = Modifier, onClick: ()
 /** Tela vazia com ícone, título e texto (igual às do modelo). */
 @Composable
 fun Vazio(icone: ImageVector, titulo: String, texto: String, modifier: Modifier = Modifier, botao: String? = null, aoBotao: () -> Unit = {}) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icone, null, Modifier.size(40.dp), tint = Color.White)
-        Spacer(Modifier.height(16.dp))
-        Text(titulo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(texto, fontSize = 13.sp, color = MudoClaro, textAlign = TextAlign.Center, lineHeight = 18.sp)
+    VazioBase({ Icon(icone, null, Modifier.size(40.dp), tint = Color.White) }, titulo, texto, modifier, botao, aoBotao)
+}
+
+/** Estado vazio com ícone desenhado (res/drawable), como as telas vazias do modelo. */
+@Composable
+fun Vazio(icone: Int, titulo: String, texto: String, modifier: Modifier = Modifier, botao: String? = null, aoBotao: () -> Unit = {}) {
+    VazioBase({ Icon(androidx.compose.ui.res.painterResource(icone), null, Modifier.size(46.dp), tint = Color.White) }, titulo, texto, modifier, botao, aoBotao)
+}
+
+@Composable
+private fun VazioBase(icone: @Composable () -> Unit, titulo: String, texto: String, modifier: Modifier, botao: String?, aoBotao: () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 66.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        icone()
+        Spacer(Modifier.height(18.dp))
+        Text(titulo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = Color.White)
+        Spacer(Modifier.height(10.dp))
+        Text(texto, fontSize = 13.5.sp, color = Color(0xFFE2DEE5), textAlign = TextAlign.Center, lineHeight = 18.sp)
         if (botao != null) {
             Spacer(Modifier.height(22.dp))
             BotaoGradiente(botao, Modifier.width(220.dp), onClick = aoBotao)
@@ -349,9 +359,9 @@ fun CampoTexto(
 @Composable
 fun Chip(texto: String, ativo: Boolean = false, tamanho: TextUnit = 14.sp, onClick: () -> Unit) {
     Text(
-        texto, fontSize = tamanho, fontWeight = FontWeight.Medium, color = Color.White,
-        modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(if (ativo) Gradiente else SolidColor(Color(0xFF2A2A2E)))
-            .toque(onClick).padding(horizontal = 9.dp, vertical = 4.dp),
+        texto, fontSize = tamanho, lineHeight = tamanho * 1.25f, color = Color.White,
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (ativo) Gradiente else SolidColor(Color(0xFF2A2930)))
+            .toque(onClick).padding(horizontal = 7.dp, vertical = 4.dp),
     )
 }
 
@@ -387,3 +397,20 @@ fun abrirLink(ctx: Context, nav: NavController, link: String?) {
 }
 
 val PaddingTela = PaddingValues(horizontal = 15.dp)
+
+/** Carrossel de faixas (como "MOVE YOUR BOOKSHELF" / "DIVE INTO NOVELS"): a próxima aparece na borda. */
+@Composable
+fun CarrosselPromo(promos: List<Promo>, modifier: Modifier = Modifier, aoTocar: (Promo) -> Unit) {
+    if (promos.isEmpty()) return
+    val pager = androidx.compose.foundation.pager.rememberPagerState { promos.size }
+    LaunchedEffect(pager, promos.size) {
+        while (promos.size > 1) {
+            delay(4500)
+            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % promos.size)
+        }
+    }
+    androidx.compose.foundation.pager.HorizontalPager(
+        pager, modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 15.dp, end = 23.dp), pageSpacing = 8.dp,
+    ) { i -> FaixaPromo(promos[i], i) { aoTocar(promos[i]) } }
+}

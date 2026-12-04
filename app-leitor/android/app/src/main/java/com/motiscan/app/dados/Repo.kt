@@ -61,6 +61,11 @@ object Repo {
     suspend fun fazerCheckin(): RespostaCheckin =
         Api.json.decodeFromString(Api.rpcTexto("fazer_checkin", buildJsonObject { }))
 
+    /** Obras dos capítulos informados (para a aba Desbloqueadas). */
+    suspend fun obrasDosCapitulos(caps: List<Long>): List<Long> =
+        if (caps.isEmpty()) emptyList()
+        else Api.lista<Capitulo>("capitulos", "select" to "id,obra_id", "id" to "in.(${caps.take(300).joinToString(",")})").map { it.obra_id }.distinct()
+
     suspend fun gemas(): Int = Api.lista<Carteira>("carteiras", "select" to "gemas").firstOrNull()?.gemas ?: 0
     suspend fun desbloqueados(): List<Long> = Api.lista<Desbloqueio>("desbloqueios", "select" to "capitulo_id").map { it.capitulo_id }
     suspend fun pacotes(): List<Pacote> =

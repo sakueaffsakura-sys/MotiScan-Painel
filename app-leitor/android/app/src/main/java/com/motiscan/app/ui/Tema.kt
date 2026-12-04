@@ -46,14 +46,22 @@ val GradienteHorizontal = Brush.horizontalGradient(listOf(Rosa, Roxo))
 
 // Fontes (Poppins, como no modelo; Dancing Script no logo)
 val Poppins = FontFamily(
+    Font(R.font.poppins_light, FontWeight.Light),
     Font(R.font.poppins_regular, FontWeight.Normal),
     Font(R.font.poppins_medium, FontWeight.Medium),
     Font(R.font.poppins_semibold, FontWeight.SemiBold),
     Font(R.font.poppins_bold, FontWeight.Bold),
     Font(R.font.poppins_extrabold, FontWeight.ExtraBold),
+    Font(R.font.poppins_black, FontWeight.Black),
 )
 val Dancing = FontFamily(Font(R.font.dancing_script, FontWeight.Bold))
-val Serifa = FontFamily.Serif
+// serifa dos títulos grandes (como "Cherry Trap" no modelo)
+val Serifa = FontFamily(
+    Font(R.font.playfair, FontWeight.Normal),
+    Font(R.font.playfair, FontWeight.SemiBold),
+    Font(R.font.playfair, FontWeight.Bold),
+    Font(R.font.playfair_italico, FontWeight.Bold, androidx.compose.ui.text.font.FontStyle.Italic),
+)
 
 private fun Typography.comFonte(f: FontFamily) = Typography(
     displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),

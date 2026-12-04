@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- a sessão (token de login) não vai para o backup do Google -->
+    <exclude domain="sharedpref" path="moti_sessao.xml" />
+    <exclude domain="file" path="offline" />
+</full-backup-content>

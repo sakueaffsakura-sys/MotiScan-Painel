@@ -1,0 +1,8 @@
+<resources>
+    <integer name="anim_rapida">150</integer>
+    <integer name="anim_curta">220</integer>
+    <integer name="anim_media">350</integer>
+    <integer name="anim_longa">600</integer>
+    <integer name="vitrine_troca_ms">5000</integer>
+    <integer name="capas_por_pagina">24</integer>
+</resources>

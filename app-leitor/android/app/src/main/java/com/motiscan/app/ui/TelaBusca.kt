@@ -38,6 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.motiscan.app.R
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -89,14 +92,14 @@ fun TelaBusca(nav: NavController) {
     val vm: BuscaVM = viewModel()
     Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 6.dp).height(50.dp)
-                .clip(RoundedCornerShape(25.dp)).background(Color(0xFF1C181D)).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 10.dp, bottom = 6.dp).height(48.dp)
+                .clip(RoundedCornerShape(24.dp)).background(Color(0xFF1C1B20)).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Search, null, Modifier.size(25.dp), tint = Color(0xFFCFC3CB))
+            Icon(painterResource(R.drawable.ic_nav_busca), null, Modifier.size(23.dp), tint = Color(0xFFCFCBD3))
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f)) {
-                if (vm.termo.isEmpty()) Text("Buscar por título ou palavra-chave", color = Mudo, fontSize = 15.5.sp, maxLines = 1)
+                if (vm.termo.isEmpty()) Text(stringResource(R.string.buscar_dica), color = Color(0xFF8E8A93), fontSize = 15.5.sp, maxLines = 1)
                 BasicTextField(
                     vm.termo, vm::mudar, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = Texto, fontSize = 15.5.sp, fontFamily = Poppins),
@@ -109,12 +112,12 @@ fun TelaBusca(nav: NavController) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (vm.termo.isBlank()) {
                 item {
-                    Text("Categorias", Modifier.padding(start = 15.dp, top = 12.dp, bottom = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.categorias), Modifier.padding(start = 15.dp, top = 10.dp, bottom = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     FlowRow(
                         Modifier.padding(horizontal = 15.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) { Estado.categorias.forEach { c -> Chip(c.nome) { nav.navigate("genero/${c.id}") } } }
-                    Text("Em alta nas buscas", Modifier.padding(start = 15.dp, top = 30.dp, bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.em_alta_buscas), Modifier.padding(start = 15.dp, top = 30.dp, bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 itemsIndexed(vm.top) { i, o -> LinhaRanking(i + 1, o) { nav.navigate("obra/${o.id}") } }
             } else if (res == null) {
@@ -181,23 +184,18 @@ fun TelaDestaques(nav: NavController) {
     val vm: DestaquesVM = viewModel()
     val ctx = LocalContext.current
     LazyColumn(Modifier.fillMaxSize().background(Fundo).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { Text("Destaques", Modifier.padding(start = 15.dp, top = 14.dp, bottom = 16.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold) }
-        if (vm.promos.isNotEmpty()) item {
-            val pager = rememberPagerState { vm.promos.size }
-            HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 15.dp), pageSpacing = 8.dp) { p ->
-                FaixaPromo(vm.promos[p], p) { abrirLink(ctx, nav, vm.promos[p].link) }
-            }
-        }
+        item { Text(stringResource(R.string.destaques_titulo), Modifier.padding(start = 15.dp, top = 12.dp, bottom = 18.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
+        if (vm.promos.isNotEmpty()) item { CarrosselPromo(vm.promos) { p -> abrirLink(ctx, nav, p.link) } }
         item { Vitrine(vm.vitrine, Modifier.padding(start = 15.dp, end = 15.dp, top = 16.dp)) { nav.navigate("obra/$it") } }
         item {
-            Text("Explore agora!", Modifier.padding(start = 15.dp, top = 26.dp, bottom = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Destaques da semana! Explore agora", Modifier.padding(start = 15.dp, top = 26.dp, bottom = 14.dp), fontSize = 17.5.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.padding(horizontal = 15.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 listOf("novos" to "Novos capítulos", "alta" to "Mais lidas", "completos" to "Completas").forEach { (k, n) ->
                     val sel = vm.filtro == k
                     Text(
-                        n, Modifier.clip(RoundedCornerShape(30.dp)).border(1.dp, if (sel) Rosa else Color(0xFF3E333C), RoundedCornerShape(30.dp))
-                            .toque { vm.trocar(k) }.padding(horizontal = 14.dp, vertical = 6.dp),
-                        fontSize = 13.sp, color = if (sel) Color.White else Color(0xFF8E8089),
+                        n, Modifier.clip(RoundedCornerShape(30.dp)).border(1.dp, if (sel) Color(0xFF8E8A93) else Color(0xFF2E2D33), RoundedCornerShape(30.dp))
+                            .toque { vm.trocar(k) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        fontSize = 13.5.sp, color = if (sel) Color.White else Color(0xFF8E8A93),
                     )
                 }
             }
@@ -210,10 +208,10 @@ fun TelaDestaques(nav: NavController) {
 
 @Composable
 private fun CartaoGrande(o: Obra, onClick: () -> Unit) {
-    Column(Modifier.padding(horizontal = 15.dp).padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C161B))) {
-        Box(Modifier.fillMaxWidth().height(320.dp)) {
+    Column(Modifier.padding(horizontal = 15.dp).padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(0xFF1E1D23))) {
+        Box(Modifier.fillMaxWidth().height(300.dp)) {
             Imagem(o.banner_url ?: o.capa_url, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xFF1C161B))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xFF1E1D23))))
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 15.dp, vertical = 6.dp)) {
                 Text((NOME_TIPO[o.tipo] ?: "").uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Text(o.titulo.uppercase(), fontSize = 26.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -226,7 +224,7 @@ private fun CartaoGrande(o: Obra, onClick: () -> Unit) {
             }
         }
         Row(
-            Modifier.padding(15.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF5A545A)).toque(onClick),
+            Modifier.padding(15.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF5A5A60)).toque(onClick),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("VER MAIS", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)

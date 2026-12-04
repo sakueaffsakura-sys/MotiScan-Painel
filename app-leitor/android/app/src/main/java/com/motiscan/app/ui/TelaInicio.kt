@@ -39,6 +39,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import com.motiscan.app.R
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -145,7 +147,6 @@ private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean): L
         lista += ItemGrade.O(o)
         if (i == 5 && comLendo) lista += ItemGrade.Lendo
         if (i == 2 && promos.isNotEmpty()) lista += ItemGrade.P(promos[0], 0)
-        if (i == 14 && promos.size > 1) lista += ItemGrade.P(promos[1], 1)
     }
     return lista
 }
@@ -211,7 +212,14 @@ fun TelaInicio(nav: NavController) {
                 items(itens.size, span = { i -> if (itens[i] is ItemGrade.O) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
                     when (val item = itens[i]) {
                         is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
-                        is ItemGrade.P -> FaixaPromo(item.promo, item.n) { abrirLink(ctx, nav, item.promo.link) }
+                        is ItemGrade.P -> CarrosselPromo(
+                            vm.promos,
+                            Modifier.padding(vertical = 14.dp).layout { medida, c ->
+                                val extra = 30.dp.roundToPx()
+                                val pl = medida.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                                layout(c.maxWidth, pl.height) { pl.place(-extra / 2, 0) }
+                            },
+                        ) { p -> abrirLink(ctx, nav, p.link) }
                         ItemGrade.Lendo -> TodoMundoLendo(vm.maisLidas, nav)
                     }
                 }
@@ -225,7 +233,7 @@ fun TelaInicio(nav: NavController) {
             ) {
                 val sombra = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 6f))
                 Row(Modifier.toque { generos = true }, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Explore, null, Modifier.size(18.dp), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_bussola), null, Modifier.size(19.dp), tint = Color.White)
                     Text(" Gêneros", fontSize = 15.sp, color = Color.White, style = sombra)
                 }
                 Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(12.dp).background(Color(0xFF8A858C)))
