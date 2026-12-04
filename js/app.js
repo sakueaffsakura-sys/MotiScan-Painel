@@ -27,7 +27,7 @@ const ehAdmin = () => cargoAtual === 'admin';
 
 const MENU = [
   ['painel', 'Painel', 'house'], ['obras', 'Obras', 'book-open'], ['usuarios', 'Usuários', 'users'],
-  ['categorias', 'Categorias', 'tag'], ['gemas', 'Gemas', 'gem'], ['anuncios', 'Anúncios', 'megaphone'], ['ads', 'Ads Unity', 'box'],
+  ['categorias', 'Categorias', 'tag'], ['vitrine', 'Vitrine', 'gallery-horizontal'], ['gemas', 'Gemas', 'gem'], ['anuncios', 'Anúncios', 'megaphone'], ['ads', 'Ads Unity', 'box'],
   ['moderado', 'Moderado', 'shield-check'], ['config', 'Configuração', 'settings'],
 ];
 const STATUS_OBRA = { em_andamento: 'Em andamento', completo: 'Completo', hiato: 'Hiato' };
@@ -211,7 +211,7 @@ async function carregarCategorias() {
 // ================= Navegação =================
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
-  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas,
+  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine,
   moderado: paginaModerado, config: paginaConfig,
 };
 function navegar() {
@@ -364,6 +364,75 @@ async function carregarCaixaApp() {
     : '<p class="vazio">Ainda ninguém por aqui 🌸</p>');
   $('#top-salvas').innerHTML = top(e.top_salvas, (o) => `${o.n} leitor(es) salvaram`);
   $('#top-curtidas').innerHTML = top(e.top_curtidas, (o) => `👍 ${o.n} · 👎 ${o.neg}`);
+}
+
+// ================= VITRINE (slide do app) =================
+async function paginaVitrine() {
+  $('#pagina').innerHTML = `${cabecalho('Vitrine', 'O slide grande do Início e de Destaques no app. Escolha as obras, a ordem e envie o título em PNG (fundo transparente) para ficar igual aos títulos desenhados do modelo.', '<button class="btn btn-primario" id="novo-slide">+ Adicionar obra</button>', 'gallery-horizontal')}
+    <p class="nota">No Início, cada aba (MANHWA, MANGÁ, MANHUA) mostra só os slides de obras daquele tipo. Sem nenhum slide, o app usa as obras marcadas como Destaque. Dica para o PNG: largura ~900px, fundo transparente, título alinhado à esquerda.</p>
+    <div id="slides" class="grade-slides"><p class="vazio">Carregando…</p></div>`;
+  const [{ data: slides, error }, { data: obras }] = await Promise.all([
+    sb.from('vitrine').select('*, obras(id, titulo, capa_url, banner_url, tipo, descricao)').order('ordem').order('id'),
+    sb.from('obras').select('id, titulo, tipo').order('titulo').limit(2000),
+  ]);
+  if (erro(error)) return;
+  $('#novo-slide').onclick = () => formSlide(null, obras || [], slides || []);
+  if (!slides?.length) { $('#slides').innerHTML = '<p class="vazio">Nenhum slide ainda. Toque em “+ Adicionar obra”.</p>'; return; }
+  $('#slides').innerHTML = slides.map((v, i) => {
+    const o = v.obras || {};
+    const fundo = v.imagem_url || o.banner_url || o.capa_url || 'assets/moti.webp';
+    const desc = v.subtitulo || (o.descricao || '').split('\n').find((l) => l.trim()) || '';
+    return `<div class="slide ${v.ativo ? '' : 'off'}">
+      <div class="slide-prev" style="background-image:url('${esc(fundo)}')">
+        <span class="slide-cont">${i + 1} / ${slides.length}</span>
+        <div class="slide-txt">
+          ${v.titulo_png ? `<img src="${esc(v.titulo_png)}" alt=""/>` : `<b>${esc(o.titulo || '')}</b>`}
+          <small>${esc(desc)}</small>
+          <div>${(v.selos?.length ? v.selos : ['DESTAQUE']).map((t) => `<em>${esc(t.toUpperCase())}</em>`).join('')}</div>
+        </div>
+      </div>
+      <div class="slide-rodape"><div><b>${esc(o.titulo || 'Obra removida')}</b><small>${esc((o.tipo || '').toUpperCase())}${v.titulo_png ? ' · título em PNG' : ' · sem PNG'}${v.ativo ? '' : ' · desligado'}</small></div>
+        <div class="mini">
+          <button class="btn" data-sub="${v.id}" ${i === 0 ? 'disabled' : ''} title="Subir"><i data-lucide="arrow-up"></i></button>
+          <button class="btn" data-desce="${v.id}" ${i === slides.length - 1 ? 'disabled' : ''} title="Descer"><i data-lucide="arrow-down"></i></button>
+          <button class="btn" data-ed="${v.id}">Editar</button>
+          <button class="btn btn-perigo" data-del="${v.id}"><i data-lucide="trash-2"></i></button>
+        </div></div></div>`;
+  }).join('');
+  const mover = async (id, d) => {
+    const lista = [...slides]; const i = lista.findIndex((v) => v.id == id); const j = i + d;
+    if (j < 0 || j >= lista.length) return;
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+    const res = await Promise.all(lista.map((v, k) => sb.from('vitrine').update({ ordem: k }).eq('id', v.id)));
+    if (!erro(res.find((r) => r.error)?.error)) recarregar();
+  };
+  $$('[data-sub]').forEach((b) => (b.onclick = () => mover(b.dataset.sub, -1)));
+  $$('[data-desce]').forEach((b) => (b.onclick = () => mover(b.dataset.desce, 1)));
+  $$('[data-ed]').forEach((b) => (b.onclick = () => formSlide(slides.find((v) => v.id == b.dataset.ed), obras || [], slides)));
+  $$('[data-del]').forEach((b) => (b.onclick = () => excluir('vitrine', 'id', b.dataset.del, recarregar)));
+}
+function formSlide(v, obras, slides) {
+  formulario({
+    titulo: v ? 'Editar slide' : 'Adicionar obra na vitrine',
+    valores: v ? { ...v, obra_id: String(v.obra_id), selos: (v.selos || []).join(', ') } : { ativo: true },
+    campos: [
+      { k: 'obra_id', l: 'Obra', t: 'select', op: obras.map((o) => [String(o.id), `${o.titulo} (${(o.tipo || '').toUpperCase()})`]), req: true },
+      { k: 'titulo_png', l: 'Título em PNG (fundo transparente)', t: 'imagem' },
+      { k: 'imagem_url', l: 'Imagem de fundo do slide (opcional — vazio usa o banner ou a capa)', t: 'imagem' },
+      { k: 'subtitulo', l: 'Frase embaixo do título (opcional — vazio usa a 1ª linha da sinopse)' },
+      { k: 'selos', l: 'Selos verdes, separados por vírgula (ex.: EVENTO, NOVO CAP)' },
+      { k: 'ativo', l: 'Aparecer no app', t: 'bool' },
+    ],
+    aoSalvar: async (d) => {
+      d.obra_id = Number(d.obra_id);
+      d.selos = (d.selos || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 3);
+      for (const k of ['titulo_png', 'imagem_url', 'subtitulo']) if (!d[k]) d[k] = null;
+      if (!v) d.ordem = slides.length ? Math.max(...slides.map((x) => x.ordem)) + 1 : 0;
+      const { error } = v ? await sb.from('vitrine').update(d).eq('id', v.id) : await sb.from('vitrine').insert(d);
+      if (erro(error)) return false;
+      toast('Vitrine atualizada! O app mostra na próxima abertura 🌸'); recarregar();
+    },
+  });
 }
 
 // ================= GEMAS =================

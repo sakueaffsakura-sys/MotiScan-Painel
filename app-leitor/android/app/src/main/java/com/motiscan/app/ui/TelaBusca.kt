@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
+import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
 import com.motiscan.app.dados.Promo
 import com.motiscan.app.dados.Repo
@@ -149,7 +150,7 @@ private fun LinhaRanking(pos: Int?, o: Obra, onClick: () -> Unit) {
 // ================= DESTAQUES (como "Today's Offer") =================
 class DestaquesVM : ViewModel() {
     var promos by mutableStateOf<List<Promo>>(emptyList()); private set
-    var vitrine by mutableStateOf<List<Obra>>(emptyList()); private set
+    var vitrine by mutableStateOf<List<ItemVitrine>>(emptyList()); private set
     var filtro by mutableStateOf("novos"); private set
     var cartoes by mutableStateOf<List<Obra>?>(null); private set
 
@@ -157,8 +158,7 @@ class DestaquesVM : ViewModel() {
         viewModelScope.launch { promos = Repo.promos("lateral") }
         viewModelScope.launch {
             vitrine = runCatching {
-                Repo.obras("destaque" to "eq.true", ordem = "visualizacoes.desc", qtd = 10)
-                    .ifEmpty { Repo.obras(ordem = "ultimo_cap_em.desc.nullslast", qtd = 10) }
+                Repo.vitrine(null).ifEmpty { Repo.obras(ordem = "ultimo_cap_em.desc.nullslast", qtd = 10).map { ItemVitrine(it) } }
             }.getOrDefault(emptyList())
         }
         trocar("novos")

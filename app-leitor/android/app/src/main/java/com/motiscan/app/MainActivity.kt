@@ -12,6 +12,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.ui.AppMoti
 import com.motiscan.app.ui.MotiTema
@@ -20,25 +23,49 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(salvo: Bundle?) {
         val abertura = installSplashScreen()
         super.onCreate(salvo)
-        // saída da abertura: o mochi cresce e some (res/animator)
+        // saída da abertura: o mochi cresce e some (res/animator).
+        // Em alguns aparelhos o Android abre sem o ícone (ex.: pelo "Abrir" das configurações);
+        // nesse caso, ou em qualquer falha, a abertura só é removida — nunca derruba o app.
         abertura.setOnExitAnimationListener { vista ->
-            val icone = vista.iconView
-            val animIcone = AnimatorInflater.loadAnimator(this, R.animator.abertura_icone_saida).apply { setTarget(icone) }
-            val animFundo = AnimatorInflater.loadAnimator(this, R.animator.abertura_fundo_saida).apply { setTarget(vista.view) }
-            AnimatorSet().apply {
-                playTogether(animIcone, animFundo)
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) { vista.remove() }
-                })
-                start()
+            try {
+                val icone = runCatching { vista.iconView }.getOrNull()
+                val anims = mutableListOf<Animator>()
+                if (icone != null) anims += AnimatorInflater.loadAnimator(this, R.animator.abertura_icone_saida).apply { setTarget(icone) }
+                anims += AnimatorInflater.loadAnimator(this, R.animator.abertura_fundo_saida).apply { setTarget(vista.view) }
+                AnimatorSet().apply {
+                    playTogether(anims)
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) { runCatching { vista.remove() } }
+                    })
+                    start()
+                }
+            } catch (e: Throwable) {
+                runCatching { vista.remove() }
             }
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#000000")),
         )
+        telaCheia()
         lerIntent(intent)
         setContent { MotiTema { AppMoti() } }
+    }
+
+    // app inteiro em tela cheia: some a barra de status e a de navegação;
+    // deslizar da borda mostra por alguns segundos
+    private fun telaCheia() {
+        runCatching {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(temFoco: Boolean) {
+        super.onWindowFocusChanged(temFoco)
+        if (temFoco) telaCheia()
     }
 
     override fun onNewIntent(intent: Intent) {

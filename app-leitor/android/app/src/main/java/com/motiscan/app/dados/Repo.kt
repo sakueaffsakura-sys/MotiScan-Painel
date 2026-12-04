@@ -40,6 +40,19 @@ object Repo {
         return obras(*f, ordem = "destaque.desc,visualizacoes.desc", qtd = 10)
     }
 
+    /**
+     * Vitrine (slide): as obras que a equipe escolheu no painel, na ordem definida lá.
+     * Sem slides para o tipo, usa as obras em destaque.
+     */
+    suspend fun vitrine(tipo: String?): List<ItemVitrine> {
+        val slides = runCatching {
+            Api.lista<Slide>("vitrine", "select" to "id,obra_id,titulo_png,imagem_url,subtitulo,selos,obras($CAMPOS)", "ativo" to "eq.true", "order" to "ordem.asc,id.asc")
+        }.getOrDefault(emptyList())
+            .filter { it.obras != null && (tipo == null || it.obras.tipo == tipo) }
+            .map { ItemVitrine(it.obras!!, it.titulo_png?.takeIf { t -> t.isNotBlank() }, it.imagem_url?.takeIf { t -> t.isNotBlank() }, it.subtitulo?.takeIf { t -> t.isNotBlank() }, it.selos.filter { s -> s.isNotBlank() }) }
+        return slides.ifEmpty { destaques(tipo).map { ItemVitrine(it) } }
+    }
+
     suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
 
     suspend fun capitulos(obraId: Long): List<Capitulo> =

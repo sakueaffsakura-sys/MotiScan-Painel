@@ -12,11 +12,13 @@ import com.motiscan.app.dados.Prefs
 class MotiApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        Relatorio.iniciar(this)
         Api.iniciar(this)
         Prefs.iniciar(this)
         Downloads.iniciar(this)
         Estado.iniciar()
         Alertas.agendar(this)
+        Relatorio.enviarPendente(this)
     }
 
     // carregador de imagens: guarda capas e páginas em cache no aparelho

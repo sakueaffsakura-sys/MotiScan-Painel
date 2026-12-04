@@ -73,6 +73,7 @@ import coil.compose.AsyncImage
 import com.motiscan.app.R
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
+import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
 import com.motiscan.app.dados.Promo
 import com.motiscan.app.dados.recente
@@ -180,7 +181,7 @@ fun CartaoCapa(o: Obra, mostrarRodape: Boolean = true, onClick: () -> Unit) {
 
 /** Carrossel grande de destaques com contador "1 / 10". */
 @Composable
-fun Vitrine(obras: List<Obra>, modifier: Modifier = Modifier, onClick: (Long) -> Unit) {
+fun Vitrine(obras: List<ItemVitrine>, modifier: Modifier = Modifier, onClick: (Long) -> Unit) {
     if (obras.isEmpty()) {
         Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF151215)))
         return
@@ -194,19 +195,27 @@ fun Vitrine(obras: List<Obra>, modifier: Modifier = Modifier, onClick: (Long) ->
     }
     Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF151215))) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { p ->
-            val o = obras[p]
+            val item = obras[p]
+            val o = item.obra
             Box(Modifier.fillMaxSize().toque { onClick(o.id) }) {
-                Imagem(o.banner_url ?: o.capa_url, Modifier.fillMaxSize())
+                Imagem(item.imagem ?: o.banner_url ?: o.capa_url, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 0.78f to Color(0x66000000), 1f to Color(0xD9000000))))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 15.dp, end = 15.dp, bottom = 16.dp)) {
-                    Text(
+                    // título em PNG enviado no painel (como os títulos desenhados do modelo); sem PNG, texto com serifa
+                    if (item.tituloPng != null) {
+                        Imagem(
+                            item.tituloPng, Modifier.fillMaxWidth(0.82f).height(104.dp),
+                            escala = androidx.compose.ui.layout.ContentScale.Fit, alinhamento = Alignment.BottomStart,
+                        )
+                    } else Text(
                         o.titulo, fontFamily = Serifa, fontSize = 31.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold,
                         color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         style = TextStyle(shadow = sombraTexto),
                     )
-                    val desc = o.descricao?.lineSequence()?.firstOrNull { it.isNotBlank() }
+                    val desc = item.subtitulo ?: o.descricao?.lineSequence()?.firstOrNull { it.isNotBlank() }
                     if (desc != null) Text(desc, Modifier.padding(top = 6.dp), fontSize = 12.5.sp, lineHeight = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(Modifier.padding(top = 8.dp)) {
+                    if (item.selos.isNotEmpty()) Row(Modifier.padding(top = 8.dp)) { item.selos.take(3).forEach { SeloVitrine(it.uppercase()) } }
+                    else Row(Modifier.padding(top = 8.dp)) {
                         if (o.destaque) SeloVitrine("DESTAQUE")
                         if (recente(o.ultimo_cap_em)) SeloVitrine("NOVO CAP")
                         if (o.status == "completo") SeloVitrine("COMPLETO")

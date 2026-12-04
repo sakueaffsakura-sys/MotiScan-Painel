@@ -734,3 +734,21 @@ td.neg { color: #ff8fa8; font-weight: 800; } td.pos { color: #7ef0ae; font-weigh
 .ck-rodape { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ck-rodape small { color: var(--mudo); }
 @media (max-width: 820px) { .ck-dias { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ===== VITRINE ===== */
+.grade-slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.slide { border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.04); border: 1px solid rgba(255,160,215,.18); }
+.slide.off { opacity: .5; }
+.slide-prev { position: relative; aspect-ratio: 1; background: #151215 center/cover no-repeat; }
+.slide-prev::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 50%, rgba(0,0,0,.4) 78%, rgba(0,0,0,.85)); }
+.slide-cont { position: absolute; top: 10px; right: 10px; z-index: 1; font-size: .75rem; padding: 1px 8px; border-radius: 20px; background: rgba(0,0,0,.55); color: #fff; }
+.slide-txt { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
+.slide-txt img { max-width: 82%; max-height: 110px; object-fit: contain; object-position: left bottom; }
+.slide-txt b { font-family: Georgia, 'Times New Roman', serif; font-size: 1.7rem; line-height: 1.05; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.slide-txt small { color: #fff; font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slide-txt em { display: inline-block; margin-right: 4px; font-style: normal; font-size: .65rem; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: #0c2a1d; color: #3ed69b; }
+.slide-rodape { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; }
+.slide-rodape small { display: block; color: var(--mudo); font-size: .75rem; }
+.slide-rodape .mini { display: flex; gap: 4px; }
+.slide-rodape .mini .btn { padding: 6px 8px; }
+.slide-rodape .mini .btn:disabled { opacity: .35; }

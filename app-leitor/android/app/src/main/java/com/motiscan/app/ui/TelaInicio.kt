@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
+import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
 import com.motiscan.app.dados.POR_PAG
 import com.motiscan.app.dados.Prefs
@@ -110,7 +111,7 @@ open class GradeVM(private val consulta: suspend (de: Int) -> List<Obra>) : View
 
 class InicioVM : ViewModel() {
     var tipo by mutableStateOf(Estado.tipo); private set
-    var destaques by mutableStateOf<List<Obra>>(emptyList()); private set
+    var destaques by mutableStateOf<List<ItemVitrine>>(emptyList()); private set
     var promos by mutableStateOf<List<Promo>>(emptyList()); private set
     var maisLidas by mutableStateOf<List<Obra>>(emptyList()); private set
     val grade = GradeVM { de -> Repo.obras("tipo" to "eq.$tipo", ordem = "ultimo_cap_em.desc.nullslast,id.desc", de = de) }
@@ -118,7 +119,7 @@ class InicioVM : ViewModel() {
     init { carregarTopo() }
 
     private fun carregarTopo() {
-        viewModelScope.launch { destaques = runCatching { Repo.destaques(tipo) }.getOrDefault(emptyList()) }
+        viewModelScope.launch { destaques = runCatching { Repo.vitrine(tipo) }.getOrDefault(emptyList()) }
         viewModelScope.launch { promos = Repo.promos("topo") }
         viewModelScope.launch {
             maisLidas = runCatching { Repo.obras("tipo" to "eq.$tipo", ordem = "visualizacoes.desc,ultimo_cap_em.desc.nullslast", qtd = 12) }.getOrDefault(emptyList())

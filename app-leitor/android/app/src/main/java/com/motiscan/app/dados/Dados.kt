@@ -56,6 +56,27 @@ data class Capitulo(
 @Serializable
 data class Carteira(val gemas: Int = 0)
 
+/** Slide da vitrine escolhido no painel. */
+@Serializable
+data class Slide(
+    val id: Long = 0,
+    val obra_id: Long = 0,
+    val titulo_png: String? = null,
+    val imagem_url: String? = null,
+    val subtitulo: String? = null,
+    val selos: List<String> = emptyList(),
+    val obras: Obra? = null,
+)
+
+/** O que a vitrine mostra: a obra e, se houver, o título em PNG, a imagem, a frase e os selos do painel. */
+data class ItemVitrine(
+    val obra: Obra,
+    val tituloPng: String? = null,
+    val imagem: String? = null,
+    val subtitulo: String? = null,
+    val selos: List<String> = emptyList(),
+)
+
 @Serializable
 data class EstadoCheckin(
     val ativo: Boolean = true,
