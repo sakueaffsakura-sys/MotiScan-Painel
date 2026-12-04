@@ -1,5 +1,5 @@
 <resources>
-    <color name="fundo">#0B0509</color>
+    <color name="fundo">#000000</color>
     <color name="abertura">#B04EE0</color>
 
     <style name="Tema" parent="android:Theme.Material.NoActionBar">

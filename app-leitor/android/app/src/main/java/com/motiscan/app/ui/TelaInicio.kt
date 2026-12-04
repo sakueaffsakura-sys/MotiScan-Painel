@@ -25,12 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +39,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.AllInclusive
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -143,55 +148,72 @@ fun TelaInicio(nav: NavController) {
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
-        // COMIC MANGA NOVEL -> MANHWA MANGÁ MANHUA
-        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // COMIC MANGA NOVEL  ->  MANHWA MANGÁ MANHUA, logo à direita
+        Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             TIPOS.forEach { (k, n) ->
                 Text(
-                    n.uppercase(), Modifier.padding(end = 15.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
-                    fontSize = 21.sp, fontWeight = FontWeight.Bold, color = if (k == vm.tipo) Color.White else Inativo,
+                    n.uppercase(), Modifier.padding(end = 13.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
+                    fontSize = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp, color = if (k == vm.tipo) Color.White else Inativo,
                 )
             }
             Spacer(Modifier.weight(1f))
-            MochiLogo(Modifier.size(40.dp))
-        }
-        // Gêneros | Novos N  Completos  Em alta
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 15.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(Modifier.toque { nav.aba("busca") }, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Explore, null, Modifier.size(20.dp))
-                Text(" Gêneros", fontSize = 15.5.sp)
+            Column(Modifier.toque { nav.aba("destaques") }, horizontalAlignment = Alignment.End) {
+                Text("MotiScan", fontSize = 15.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, color = Color.White)
+                Text("Shoujo", fontSize = 7.5.sp, lineHeight = 8.sp, color = Color.White)
             }
-            Box(Modifier.padding(horizontal = 11.dp).width(1.dp).height(14.dp).background(Color(0xFF5C4F59)))
-            Row(Modifier.toque { nav.navigate("lista/novos") }) {
-                Text("Novos", fontSize = 15.5.sp)
-                Text("N", Modifier.padding(start = 2.dp), color = Color(0xFFFF4F7D), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Spacer(Modifier.width(20.dp))
-            Text("Completos", Modifier.toque { nav.navigate("lista/completos") }, fontSize = 15.5.sp)
-            Spacer(Modifier.width(20.dp))
-            Text("Em alta", Modifier.toque { nav.navigate("lista/alta") }, fontSize = 15.5.sp)
+            Spacer(Modifier.width(9.dp))
+            Box(
+                Modifier.size(28.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF6A5868), Color(0xFF1A1419))))
+                    .border(1.dp, Color(0x66FFFFFF), CircleShape).toque { nav.aba("mais") },
+                contentAlignment = Alignment.Center,
+            ) { MochiLogo(Modifier.size(22.dp), piscando = false) }
         }
-        FaixaAvisoPainel(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 10.dp))
-        val itens = montar(vm.grade.obras, vm.promos)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            state = estadoGrade,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 15.dp, end = 15.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Vitrine(vm.destaques) { nav.navigate("obra/$it") } }
-            item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav) }
-            items(itens.size, span = { i -> if (itens[i] is ItemGrade.P) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { i ->
-                when (val item = itens[i]) {
-                    is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
-                    is ItemGrade.P -> FaixaPromo(item.promo, item.n) { abrirLink(ctx, nav, item.promo.link) }
+        Box(Modifier.fillMaxSize()) {
+            val itens = montar(vm.grade.obras, vm.promos)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                state = estadoGrade,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 48.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.5.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        FaixaAvisoPainel(Modifier.padding(bottom = 10.dp))
+                        Vitrine(vm.destaques) { nav.navigate("obra/$it") }
+                    }
                 }
+                item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav) }
+                items(itens.size, span = { i -> if (itens[i] is ItemGrade.P) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { i ->
+                    when (val item = itens[i]) {
+                        is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
+                        is ItemGrade.P -> FaixaPromo(item.promo, item.n) { abrirLink(ctx, nav, item.promo.link) }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
+            // Gêneros | Novos N  Completos  Em alta — fica parada no topo, por cima das capas
+            Row(
+                Modifier.fillMaxWidth().height(30.dp).background(Brush.verticalGradient(0f to Fundo, 0.35f to Fundo.copy(alpha = 0.6f), 1f to Color.Transparent))
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val sombra = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 6f))
+                Row(Modifier.toque { nav.aba("busca") }, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Explore, null, Modifier.size(18.dp), tint = Color.White)
+                    Text(" Gêneros", fontSize = 15.sp, color = Color.White, style = sombra)
+                }
+                Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(12.dp).background(Color(0xFF8A858C)))
+                Row(Modifier.padding(start = 8.dp).toque { nav.navigate("lista/novos") }) {
+                    Text("Novos", fontSize = 15.sp, color = Color.White, style = sombra)
+                    Text("N", Modifier.padding(start = 3.dp, top = 1.dp), color = VermelhoSelo, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.width(17.dp))
+                Text("Completos", Modifier.toque { nav.navigate("lista/completos") }, fontSize = 15.sp, color = Color.White, style = sombra)
+                Spacer(Modifier.width(16.dp))
+                Text("Em alta", Modifier.toque { nav.navigate("lista/alta") }, fontSize = 15.sp, color = Color.White, style = sombra)
+            }
         }
     }
     CarregarAoRolar(estadoGrade) { vm.grade.mais() }
@@ -219,33 +241,59 @@ fun RodapeGrade(vm: GradeVM, vazio: String) {
     }
 }
 
-private data class Atalho(val nome: String, val icone: ImageVector?, val letra: String?, val fundo: Color, val cor: Color, val acao: () -> Unit)
+private data class Atalho(
+    val nome: String, val fundo: Brush, val ponto: Boolean = false,
+    val desenho: @Composable () -> Unit, val acao: () -> Unit,
+)
 
-/** Círculos de atalho (como "Move your bookshelf", "Unlimited", "Current reads"...). */
+/** Círculos de atalho (como "MoveYour Bookshelf", "Unlimited Library", "Current Reads"...). */
 @Composable
 private fun Atalhos(nav: NavController) {
     val escopo = rememberCoroutineScope()
+    fun cor(vararg c: Long) = if (c.size == 1) Brush.linearGradient(listOf(Color(c[0]), Color(c[0]))) else Brush.linearGradient(c.map { Color(it) })
     val lista = listOf(
-        Atalho("Continuar lendo", Icons.Outlined.MenuBook, null, Color(0xFFFF4FAE), Color.White) { nav.navigate("minhas?aba=lendo") { launchSingleTop = true } },
-        Atalho("Minha lista", Icons.Outlined.Bookmarks, null, Color(0xFF241B3A), Color(0xFFB48CFF)) { nav.aba("minhas") },
-        Atalho("Novos capítulos", null, "N", Color(0xFF0F2A1E), Verde) { nav.navigate("lista/novos") },
-        Atalho("Em alta", Icons.Outlined.EmojiEvents, null, Color(0xFF2E1F0C), Color(0xFFFFB547)) { nav.navigate("lista/alta") },
-        Atalho("Completos", Icons.Outlined.TaskAlt, null, Color(0xFF0E2230), Color(0xFF7FD4FF)) { nav.navigate("lista/completos") },
-        Atalho("Obra surpresa", Icons.Outlined.Shuffle, null, Color(0xFF2E0F1C), Color(0xFFFF7FA8)) {
+        Atalho("Continuar lendo", cor(0xFFFF5BC0, 0xFFF0379A), ponto = Estado.leituras.isNotEmpty(), desenho = {
+            Icon(Icons.Outlined.MenuBook, null, Modifier.size(30.dp), tint = Color.White)
+        }) { nav.navigate("minhas?aba=lendo") { launchSingleTop = true } },
+        Atalho("Minha lista", cor(0xFF7FD0FF, 0xFF3FA3F2), ponto = Estado.novidade, desenho = {
+            Text("MINHA\nLISTA", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFFF27A), textAlign = TextAlign.Center,
+                style = TextStyle(shadow = Shadow(Color(0xFF1F4F9E), Offset(1.5f, 1.5f), 0f)))
+        }) { nav.aba("minhas") },
+        Atalho("Obras completas", cor(0xFF14123A), desenho = {
+            Icon(Icons.Outlined.AllInclusive, null, Modifier.size(32.dp), tint = Color(0xFF8E7BFF))
+        }) { nav.navigate("lista/completos") },
+        Atalho("Capítulos novos", cor(0xFF1C0F1E), desenho = {
+            Text("UP", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold,
+                style = TextStyle(brush = Brush.verticalGradient(listOf(Color(0xFFD78BFF), Color(0xFF8A3FE0)))))
+        }) { nav.navigate("lista/novos") },
+        Atalho("Em alta", cor(0xFF0D1A36), desenho = {
+            Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.size(32.dp), tint = Color(0xFF3D8BFF))
+        }) { nav.navigate("lista/alta") },
+        Atalho("Obra surpresa", cor(0xFF0C2418), desenho = {
+            Text("N", fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF3EE08B))
+        }) {
             escopo.launch { runCatching { Repo.aleatoria(Estado.tipo) }.getOrNull()?.let { nav.navigate("obra/$it") } ?: Estado.avisar("Nenhuma obra ainda.") }
         },
     )
-    LazyRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // a fileira vai até a borda da tela (sai da margem da grade), como no modelo
+    LazyRow(
+        Modifier.padding(top = 6.dp, bottom = 26.dp).layout { medida, c ->
+            val extra = 30.dp.roundToPx()
+            val p = medida.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+            layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+        },
+        contentPadding = PaddingValues(horizontal = 9.dp),
+    ) {
         items(lista) { a ->
-            Column(Modifier.width(66.dp).toque(a.acao), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(54.dp).background(a.fundo, CircleShape), contentAlignment = Alignment.Center) {
-                    if (a.icone != null) Icon(a.icone, null, Modifier.size(28.dp), tint = a.cor)
-                    else Text(a.letra ?: "", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = a.cor)
-                    if (a.nome == "Continuar lendo" && Estado.leituras.isNotEmpty()) {
-                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Vermelho, CircleShape))
-                    }
+            Column(Modifier.width(64.dp).toque(a.acao), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(52.dp)) {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(a.fundo), contentAlignment = Alignment.Center) { a.desenho() }
+                    if (a.ponto) Box(Modifier.align(Alignment.TopEnd).padding(top = 1.dp).size(5.dp).background(VermelhoSelo, CircleShape))
                 }
-                Text(a.nome, Modifier.padding(top = 5.dp), fontSize = 11.sp, lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
+                Text(
+                    a.nome, Modifier.padding(top = 4.dp), fontSize = 10.5.sp, lineHeight = 12.5.sp, textAlign = TextAlign.Center,
+                    maxLines = 2, color = Color(0xFFD2CCD4),
+                )
             }
         }
     }

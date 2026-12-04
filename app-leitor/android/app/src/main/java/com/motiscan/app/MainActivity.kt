@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(salvo)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#0B0509")),
+            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#000000")),
         )
         lerIntent(intent)
         setContent { MotiTema { AppMoti() } }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,53 +111,69 @@ fun Selo(texto: String, cor: Color) {
     ) { Text(texto, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
 }
 
-/** Selo de texto da vitrine ("DESTAQUE", "NOVO CAP"). */
+/** Selo de texto da vitrine (como "EVENT" / "20% OFF" do modelo). */
 @Composable
-fun SeloVitrine(texto: String, fundo: Color, cor: Color) {
-    Text(
-        texto, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = cor,
-        modifier = Modifier.padding(end = 4.dp).background(fundo, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-    )
+fun SeloVitrine(texto: String, fundo: Color = VerdeSeloFundo, cor: Color = VerdeSelo) {
+    Box(Modifier.padding(end = 4.dp).height(15.dp).background(fundo, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+        Text(texto, fontSize = 9.5.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, color = cor, letterSpacing = 0.3.sp)
+    }
 }
 
-/** Capa da grade de 3 colunas. */
+/** Selo quadradinho no canto da capa (N vermelho, relógio índigo). */
+@Composable
+private fun SeloQuadrado(fundo: Color, conteudo: @Composable () -> Unit) {
+    Box(Modifier.size(15.dp).background(fundo, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) { conteudo() }
+}
+
+/** Capa da grade de 3 colunas (igual ao modelo). */
 @Composable
 fun CartaoCapa(o: Obra, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().toque(onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(5.dp)).background(Color(0xFF1E171D))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1A1619))) {
             Imagem(o.capa_url, Modifier.fillMaxSize())
             Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (recente(o.ultimo_cap_em)) Selo("N", Vermelho)
-                if (o.classificacao == "18") Selo("18", Roxo)
+                if (recente(o.ultimo_cap_em)) SeloQuadrado(VermelhoSelo) {
+                    Text("N", fontSize = 9.5.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                }
+                if (o.status == "em_andamento" && recente(o.ultimo_cap_em, 14)) SeloQuadrado(Indigo) {
+                    Icon(Icons.Outlined.Schedule, null, Modifier.size(11.dp), tint = Color.White)
+                }
+                if (o.classificacao == "18") SeloQuadrado(Color(0xCC000000)) {
+                    Text("18", fontSize = 7.5.sp, lineHeight = 8.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                }
             }
             if (o.status == "completo") {
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Brush.horizontalGradient(listOf(Color(0xFFD14BA3), Color(0xFF8F3FD0))))
-                        .padding(vertical = 2.dp),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(16.dp)
+                        .background(Indigo, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
                     contentAlignment = Alignment.Center,
-                ) { Text("Completo", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                ) { Text("Completo", fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = Color.White) }
             }
-            if (o.visualizacoes > 1000) {
+            if (o.visualizacoes >= 100) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp).background(Color(0x99000000), RoundedCornerShape(5.dp)),
+                    Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = if (o.status == "completo") 21.dp else 5.dp)
+                        .size(15.dp).background(Color(0x73000000), RoundedCornerShape(3.dp)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.size(13.dp), tint = Color.White) }
+                ) { Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.size(11.dp), tint = Color.White) }
             }
         }
-        Text(
-            o.titulo, Modifier.padding(top = 6.dp), fontSize = 13.5.sp, lineHeight = 17.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        val nl = Estado.naoLidos(o)
-        when {
-            nl > 0 -> Text("+$nl não lidos", fontSize = 12.sp, color = Lilas)
-            Estado.favoritos.containsKey(o.id) -> Text("Na sua lista", fontSize = 12.sp, color = Lilas)
-            else -> Text(
-                o.categoria_ids.firstOrNull()?.let { Estado.nomeCat(it) } ?: NOME_TIPO[o.tipo] ?: "",
-                fontSize = 12.sp, color = Mudo, maxLines = 1,
-            )
+        Row(Modifier.padding(top = 5.dp)) {
+            if (recente(o.ultimo_cap_em, 1)) {
+                Box(Modifier.padding(top = 1.dp, end = 5.dp).height(15.dp).background(VerdeSeloFundo, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                    Text("UP", fontSize = 9.5.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, color = VerdeSelo)
+                }
+            }
+            Text(o.titulo, fontSize = 13.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
         }
+        val nl = Estado.naoLidos(o)
+        if (nl > 0) Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = Color(0xFFCFC9D1))) { append("+$nl") }
+                withStyle(SpanStyle(color = Color(0xFF8A858C))) { append(" Não lidos") }
+            },
+            Modifier.padding(top = 1.dp), fontSize = 11.sp, lineHeight = 14.sp,
+        )
+        else Text("Pra você", Modifier.padding(top = 1.dp), fontSize = 11.sp, lineHeight = 14.sp, color = IndigoTexto)
     }
 }
 
@@ -164,7 +181,7 @@ fun CartaoCapa(o: Obra, onClick: () -> Unit) {
 @Composable
 fun Vitrine(obras: List<Obra>, modifier: Modifier = Modifier, onClick: (Long) -> Unit) {
     if (obras.isEmpty()) {
-        Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Cartao))
+        Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF151215)))
         return
     }
     val pager = rememberPagerState { obras.size }
@@ -174,35 +191,41 @@ fun Vitrine(obras: List<Obra>, modifier: Modifier = Modifier, onClick: (Long) ->
             if (!pager.isScrollInProgress && obras.size > 1) pager.animateScrollToPage((pager.currentPage + 1) % obras.size)
         }
     }
-    Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Cartao)) {
+    Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF151215))) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { p ->
             val o = obras[p]
             Box(Modifier.fillMaxSize().toque { onClick(o.id) }) {
                 Imagem(o.banner_url ?: o.capa_url, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to Color(0xE0000000))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 0.78f to Color(0x66000000), 1f to Color(0xD9000000))))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 15.dp, end = 15.dp, bottom = 16.dp)) {
                     Text(
-                        o.titulo, fontFamily = Serifa, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold,
+                        o.titulo, fontFamily = Serifa, fontSize = 31.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold,
                         color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         style = TextStyle(shadow = sombraTexto),
                     )
                     val desc = o.descricao?.lineSequence()?.firstOrNull { it.isNotBlank() }
-                    if (desc != null) Text(desc, Modifier.padding(top = 5.dp, bottom = 8.dp), fontSize = 13.sp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row {
-                        if (o.destaque) SeloVitrine("DESTAQUE", Color(0xFF2B0F22), Rosa2)
-                        if (recente(o.ultimo_cap_em)) SeloVitrine("NOVO CAP", Color(0xFF0E1F17), Verde)
+                    if (desc != null) Text(desc, Modifier.padding(top = 6.dp), fontSize = 12.5.sp, lineHeight = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.padding(top = 8.dp)) {
+                        if (o.destaque) SeloVitrine("DESTAQUE")
+                        if (recente(o.ultimo_cap_em)) SeloVitrine("NOVO CAP")
+                        if (o.status == "completo") SeloVitrine("COMPLETO")
+                        if (!o.destaque && !recente(o.ultimo_cap_em) && o.status != "completo") SeloVitrine((NOME_TIPO[o.tipo] ?: o.tipo).uppercase())
                     }
                 }
             }
         }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("${pager.currentPage + 1}") }
-                withStyle(SpanStyle(color = Color(0xFFCFC3CB))) { append(" / ${obras.size}") }
-            },
-            Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0x99000000), RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 1.dp),
-            fontSize = 12.sp, color = Color.White,
-        )
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 7.dp).height(15.dp).background(Color(0x8C000000), RoundedCornerShape(20.dp)).padding(horizontal = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("${pager.currentPage + 1}") }
+                    withStyle(SpanStyle(color = Color(0xFFB9B4BC))) { append(" / ${obras.size}") }
+                },
+                fontSize = 10.5.sp, lineHeight = 11.sp, color = Color.White,
+            )
+        }
     }
 }
 

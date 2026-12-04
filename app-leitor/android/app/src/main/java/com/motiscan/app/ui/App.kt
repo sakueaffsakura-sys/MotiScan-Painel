@@ -37,12 +37,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
@@ -110,7 +110,7 @@ private data class Aba(val rota: String, val nome: String, val vazio: ImageVecto
 private val ABAS = listOf(
     Aba("inicio", "Início", Icons.Outlined.Home, Icons.Filled.Home),
     Aba("busca", "Busca", Icons.Outlined.Search, Icons.Filled.Search),
-    Aba("destaques", "Destaques", Icons.Outlined.AutoAwesome, Icons.Filled.AutoAwesome),
+    Aba("destaques", "Destaques", Icons.Outlined.NewReleases, Icons.Filled.NewReleases),
     Aba("minhas", "Minhas Obras", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
     Aba("mais", "Mais", Icons.Outlined.AccountCircle, Icons.Filled.AccountCircle),
 )
@@ -177,22 +177,21 @@ fun AppMoti() {
 @Composable
 private fun BarraBaixo(rota: String?, nav: NavController) {
     Column(Modifier.fillMaxWidth().background(Fundo)) {
-        HorizontalDivider(color = Linha, thickness = 1.dp)
-        Row(Modifier.fillMaxWidth().height(62.dp)) {
+        Row(Modifier.fillMaxWidth().height(57.dp)) {
             ABAS.forEach { a ->
                 val sel = rota == a.rota
-                val cor = if (sel) Color.White else Mudo
+                val cor = if (sel) Color.White else CinzaAba
                 Column(
                     Modifier.weight(1f).fillMaxHeight().toque { nav.aba(a.rota) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Box {
-                        Icon(if (sel) a.cheio else a.vazio, a.nome, Modifier.size(27.dp), tint = cor)
+                        Icon(if (sel) a.cheio else a.vazio, a.nome, Modifier.size(26.dp), tint = cor)
                         if (a.rota == "minhas" && Estado.novidade) {
                             Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Vermelho, CircleShape))
                         }
                     }
-                    Text(a.nome, Modifier.padding(top = 2.dp), fontSize = 10.5.sp, color = cor, maxLines = 1)
+                    Text(a.nome, Modifier.padding(top = 3.dp), fontSize = 10.5.sp, lineHeight = 12.sp, color = cor, maxLines = 1)
                 }
             }
         }
