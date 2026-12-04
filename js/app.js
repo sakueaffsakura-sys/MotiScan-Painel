@@ -1503,18 +1503,31 @@ const POSICOES = [
   ['topo', 'App · faixas no Início'], ['lateral', 'App · carrossel em Destaques'],
   ['leitor', 'App · fim do capítulo (leitor)'], ['popup', 'App · pop-up ao abrir (1x por dia)'],
 ];
-function formAnuncio(a = null) {
+async function formAnuncio(a = null) {
+  // obra que o anúncio abre no app (vira o link #obra/ID)
+  const { data: obras } = await sb.from('obras').select('id, titulo, capa_url, tipo').order('titulo').limit(2000);
+  const obraAtual = (a?.link || '').match(/^#obra\/(\d+)/)?.[1] || '';
   formulario({
-    titulo: a ? 'Editar anúncio' : 'Novo anúncio', valores: a || {}, pasta: 'anuncios',
+    titulo: a ? 'Editar anúncio' : 'Novo anúncio', valores: { ...(a || {}), obra: obraAtual, link: obraAtual ? '' : a?.link }, pasta: 'anuncios',
     campos: [
-      { k: 'titulo', l: 'Título', req: true }, { k: 'link', l: 'Link de destino' },
-      { k: 'imagem_url', l: 'Imagem / banner', t: 'imagem' },
+      { k: 'obra', l: 'Obra que o anúncio abre no app', t: 'select', op: [['', '— Nenhuma (usar o link abaixo) —'], ...(obras || []).map((o) => [String(o.id), `${o.titulo} (${(o.tipo || '').toUpperCase()})`])] },
+      { k: 'titulo', l: 'Título (vazio usa o nome da obra)' },
+      { k: 'link', l: 'Ou link de site (só quando não escolher obra)' },
+      { k: 'imagem_url', l: 'Imagem / banner (vazio usa a capa da obra)', t: 'imagem' },
       { k: 'posicao', l: 'Onde aparece', t: 'select', op: POSICOES }, { k: 'ativo', l: 'Ativo', t: 'bool' },
-      { t: 'nota', l: `<b>Como fica no app:</b><br>• <b>Faixas</b> (Início, Destaques e fim do capítulo): faixa colorida com o título em letras grandes e a imagem pequena à direita (imagem quadrada ou capa).<br>
-        • <b>Pop-up</b>: imagem em pé (proporção 4:5) com o título por cima e o botão <i>LER AGORA</i> levando ao link.<br>
-        • <b>Link</b>: endereço de site, ou <code>#obra/ID</code> para abrir uma obra dentro do app.` },
+      { t: 'nota', l: `<b>Como fica no app:</b><br>• <b>Faixas</b> (Início, Destaques e fim do capítulo): faixa colorida com o título em letras grandes e a imagem pequena à direita.<br>
+        • <b>Pop-up</b>: imagem em pé (proporção 4:5) com o título por cima e o botão <i>LER AGORA</i>, que abre a obra escolhida.<br>
+        • Escolhendo uma obra, tocar no anúncio abre a página dela dentro do app.` },
     ],
     aoSalvar: async (d) => {
+      const o = (obras || []).find((x) => String(x.id) === d.obra);
+      if (o) {
+        d.link = `#obra/${o.id}`;
+        if (!d.titulo) d.titulo = o.titulo;
+        if (!d.imagem_url) d.imagem_url = o.capa_url;
+      }
+      delete d.obra;
+      if (!d.titulo) { toast('Escolha uma obra ou escreva um título.'); return false; }
       const { error } = a ? await sb.from('anuncios').update(d).eq('id', a.id) : await sb.from('anuncios').insert(d);
       if (erro(error)) return false;
       location.hash === '#anuncios' ? recarregar() : (location.hash = 'anuncios');
@@ -1526,9 +1539,12 @@ async function paginaAnuncios() {
     <div id="ans" class="grade-anuncios"><p class="vazio">Carregando…</p></div>`;
   $('#novo').onclick = () => formAnuncio();
   const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
+  const idsObra = [...new Set((ans || []).map((x) => (x.link || '').match(/^#obra\/(\d+)/)?.[1]).filter(Boolean))];
+  const { data: obrasAn } = idsObra.length ? await sb.from('obras').select('id, titulo').in('id', idsObra) : { data: [] };
+  const nomeObra = (l) => { const id = (l || '').match(/^#obra\/(\d+)/)?.[1]; return id ? (obrasAn || []).find((o) => String(o.id) === id)?.titulo || `obra ${id}` : null; };
   $('#ans').innerHTML = ans?.length ? ans.map((a) => `<div class="caixa anuncio ${a.ativo ? '' : 'off'}">
       ${a.imagem_url ? `<img src="${esc(a.imagem_url)}"/>` : '<div class="sem-img"><i data-lucide="megaphone"></i></div>'}
-      <b>${esc(a.titulo)}</b><small>${esc(POSICOES.find((p) => p[0] === a.posicao)?.[1] || a.posicao)} · ${a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>` : 'sem link'}</small>
+      <b>${esc(a.titulo)}</b><small>${esc(POSICOES.find((p) => p[0] === a.posicao)?.[1] || a.posicao)} · ${nomeObra(a.link) ? `abre <a href="${esc(a.link)}">📖 ${esc(nomeObra(a.link))}</a>` : a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>` : 'sem link'}</small>
       <div class="mini"><label class="check"><input type="checkbox" data-on="${a.id}" ${a.ativo ? 'checked' : ''}/> Ativo</label>
       <span><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}"><i data-lucide="trash-2"></i></button></span></div></div>`).join('')
     : '<div class="caixa"><p class="vazio">Nenhum anúncio ainda 🌸</p></div>';
