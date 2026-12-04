@@ -168,3 +168,6 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- capitulos.preco; tabelas carteiras, desbloqueios, transacoes_gemas, pacotes_gemas;
 -- páginas só via capitulo_paginas(); caps_equipe(), desbloquear(), dar_gemas(), definir_precos().
 -- (ver o histórico de migrations do Supabase para o SQL completo)
+-- Correção (04/12): a leitura pública de capitulos voltou (o bloqueio por coluna escondia as obras).
+-- As páginas de capítulos pagos agora ficam em capitulos_pagos (sem acesso público), movidas pelo
+-- gatilho zz_caps_paginas; miniatura virou coluna comum; caps_equipe() devolve JSON com as páginas.
