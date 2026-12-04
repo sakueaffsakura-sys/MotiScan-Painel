@@ -131,7 +131,7 @@ fun AppMoti() {
     LaunchedEffect(Estado.sessao) { if (Estado.sessao != null) mostrarEntrada = false }
     LaunchedEffect(Estado.abrirTela, pronto) {
         val t = Estado.abrirTela
-        if (pronto && t != null) { Estado.abrirTela = null; mostrarEntrada = false; nav.navigate(t) }
+        if (pronto && t != null) { Estado.abrirTela = null; mostrarEntrada = false; nav.navigate(t) { launchSingleTop = true } }
     }
     LaunchedEffect(Estado.abrirObra, pronto) {
         val id = Estado.abrirObra
@@ -246,7 +246,12 @@ private fun Popups(nav: NavController) {
                 atualizar = nova
                 return@LaunchedEffect
             }
-            // check-in diário: aparece sozinho quando as 24h passam
+            // check-in diário: aparece sozinho quando as 24h passam (visitante vê 1x por dia, com "Entrar para coletar")
+            if (!Estado.logado && Prefs.texto("checkin_visita") != hoje) {
+                Prefs.texto("checkin_visita", hoje)
+                Estado.atualizarCheckin()
+                if (Estado.checkin?.ativo != false) { nav.navigate("checkin"); return@LaunchedEffect }
+            }
             if (Estado.logado) {
                 Estado.atualizarCheckin()
                 val ck = Estado.checkin
@@ -354,12 +359,14 @@ private fun FolhaLoginHost() {
                         when {
                             esqueci -> { Api.recuperarSenha(email); ok = true; msg = "Link enviado! Confira seu e-mail." }
                             criar -> {
-                                if (Api.criarConta(email, senha, nome.trim())) { Estado.carregarConta(); Estado.pedidoLogin = null; Estado.avisar("Conta criada! 🌸") }
-                                else { ok = true; msg = "Conta criada! Confirme pelo link enviado ao seu e-mail e depois entre." }
+                                Api.criarConta(email, senha, nome.trim()); Estado.carregarConta(); Estado.pedidoLogin = null
+                                Estado.avisar("Conta criada! 🌸")
+                                abrirCheckinSePuder()
                             }
                             else -> {
                                 Api.entrar(email, senha); Estado.carregarConta(); Estado.pedidoLogin = null
                                 Estado.avisar("Olá, ${Estado.perfil?.nome ?: "leitor(a)"}! 🌸")
+                                abrirCheckinSePuder()
                             }
                         }
                     } catch (e: Exception) { ok = false; msg = msgErro(e) }
@@ -394,5 +401,15 @@ private fun AvisoHost() {
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** Depois de entrar ou criar conta, abre o check-in se ele estiver liberado. */
+private suspend fun abrirCheckinSePuder() {
+    Estado.atualizarCheckin()
+    val ck = Estado.checkin
+    if (ck != null && ck.ativo && ck.pode) {
+        Prefs.texto("checkin_mostrado", ck.ultimo_em ?: "primeiro")
+        Estado.abrirTela = "checkin"
     }
 }

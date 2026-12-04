@@ -227,7 +227,11 @@ object Estado {
 
     /** Lê o check-in e guarda quando o próximo libera (para a notificação). */
     suspend fun atualizarCheckin() {
-        if (Api.sessao == null) { checkin = null; return }
+        if (Api.sessao == null) {
+            // visitante: só para mostrar as recompensas (coletar pede login)
+            checkin = runCatching { Repo.estadoCheckin() }.getOrNull()
+            return
+        }
         runCatching {
             val e = Repo.estadoCheckin()
             checkin = e

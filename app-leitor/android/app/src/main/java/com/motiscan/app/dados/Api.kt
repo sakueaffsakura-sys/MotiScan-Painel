@@ -204,11 +204,11 @@ object Api {
 
     /** Devolve true se a conta já ficou logada (sem precisar confirmar e-mail). */
     suspend fun criarConta(email: String, senha: String, nome: String): Boolean {
-        val corpo = buildJsonObject {
-            put("email", email); put("password", senha)
-            putJsonObject("data") { put("nome", nome) }
-        }.toString()
-        return guardarResposta(pedir("POST", "/auth/v1/signup", corpo = corpo, comLogin = false).first)
+        // a conta é criada já confirmada pelo banco (sem link de e-mail) e o app entra em seguida
+        val corpo = buildJsonObject { put("p_email", email); put("p_senha", senha); put("p_nome", nome) }.toString()
+        pedir("POST", "/rest/v1/rpc/criar_conta", corpo = corpo, comLogin = false)
+        entrar(email, senha)
+        return true
     }
 
     suspend fun recuperarSenha(email: String) {
