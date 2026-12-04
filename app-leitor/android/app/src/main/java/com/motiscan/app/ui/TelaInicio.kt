@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.AllInclusive
@@ -108,6 +109,7 @@ class InicioVM : ViewModel() {
     var tipo by mutableStateOf(Estado.tipo); private set
     var destaques by mutableStateOf<List<Obra>>(emptyList()); private set
     var promos by mutableStateOf<List<Promo>>(emptyList()); private set
+    var maisLidas by mutableStateOf<List<Obra>>(emptyList()); private set
     val grade = GradeVM { de -> Repo.obras("tipo" to "eq.$tipo", ordem = "ultimo_cap_em.desc.nullslast,id.desc", de = de) }
 
     init { carregarTopo() }
@@ -115,6 +117,9 @@ class InicioVM : ViewModel() {
     private fun carregarTopo() {
         viewModelScope.launch { destaques = runCatching { Repo.destaques(tipo) }.getOrDefault(emptyList()) }
         viewModelScope.launch { promos = Repo.promos("topo") }
+        viewModelScope.launch {
+            maisLidas = runCatching { Repo.obras("tipo" to "eq.$tipo", ordem = "visualizacoes.desc,ultimo_cap_em.desc.nullslast", qtd = 12) }.getOrDefault(emptyList())
+        }
     }
 
     fun trocarTipo(t: String) {
@@ -130,12 +135,14 @@ class InicioVM : ViewModel() {
 private sealed interface ItemGrade {
     data class O(val obra: Obra) : ItemGrade
     data class P(val promo: Promo, val n: Int) : ItemGrade
+    data object Lendo : ItemGrade
 }
 
-private fun montar(obras: List<Obra>, promos: List<Promo>): List<ItemGrade> {
+private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean): List<ItemGrade> {
     val lista = mutableListOf<ItemGrade>()
     obras.forEachIndexed { i, o ->
         lista += ItemGrade.O(o)
+        if (i == 5 && comLendo) lista += ItemGrade.Lendo
         if (i == 2 && promos.isNotEmpty()) lista += ItemGrade.P(promos[0], 0)
         if (i == 14 && promos.size > 1) lista += ItemGrade.P(promos[1], 1)
     }
@@ -184,7 +191,7 @@ fun TelaInicio(nav: NavController) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-            val itens = montar(vm.grade.obras, vm.promos)
+            val itens = montar(vm.grade.obras, vm.promos, vm.maisLidas.isNotEmpty())
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 state = estadoGrade,
@@ -200,10 +207,11 @@ fun TelaInicio(nav: NavController) {
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav) }
-                items(itens.size, span = { i -> if (itens[i] is ItemGrade.P) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { i ->
+                items(itens.size, span = { i -> if (itens[i] is ItemGrade.O) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
                     when (val item = itens[i]) {
                         is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
                         is ItemGrade.P -> FaixaPromo(item.promo, item.n) { abrirLink(ctx, nav, item.promo.link) }
+                        ItemGrade.Lendo -> TodoMundoLendo(vm.maisLidas, nav)
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
@@ -353,4 +361,54 @@ private fun TelaGradeSimples(nav: NavController, titulo: String, direita: String
         }
     }
     CarregarAoRolar(estado) { vm.mais() }
+}
+
+/** "What Everyone's Reading" do modelo: faixa roxa pontilhada com capas que rolam para o lado. */
+@Composable
+private fun TodoMundoLendo(obras: List<Obra>, nav: NavController) {
+    Box(
+        Modifier.padding(top = 22.dp, bottom = 20.dp).layout { medida, c ->
+            val extra = 30.dp.roundToPx()
+            val p = medida.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+            layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+        }.clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF16103E), Color(0xFF221A62), Color(0xFF1B1452)))),
+    ) {
+        // pontinhos (meio-tom) mais fortes à esquerda, como no modelo
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val passo = 6.dp.toPx()
+            var y = passo / 2
+            while (y < size.height) {
+                var x = passo / 2
+                while (x < size.width) {
+                    val forca = (1f - x / size.width).coerceIn(0f, 1f) * (0.35f + 0.65f * (y / size.height))
+                    if (forca > 0.12f) drawCircle(Color(0xFF7D6BFF).copy(alpha = 0.10f + 0.22f * forca), radius = 0.6.dp.toPx() + 1.3.dp.toPx() * forca, center = Offset(x, y))
+                    x += passo
+                }
+                y += passo
+            }
+        }
+        Column(Modifier.padding(top = 16.dp, bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(2.5.dp).height(40.dp).background(Color(0xFF8E8899)))
+                Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                    Text("O que todo mundo está lendo", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                    Text("As mais lidas da MotiScan", fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFFA9A3C0), maxLines = 1)
+                }
+                Row(Modifier.toque { nav.navigate("lista/alta") }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mais", fontSize = 13.sp, color = Color(0xFFE6E3EE))
+                    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp), tint = Color.White)
+                }
+            }
+            LazyRow(
+                Modifier.padding(top = 16.dp),
+                contentPadding = PaddingValues(horizontal = 23.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                items(obras, key = { it.id }) { o ->
+                    Box(Modifier.width(90.dp)) { CartaoCapa(o, mostrarRodape = false) { nav.navigate("obra/${o.id}") } }
+                }
+            }
+        }
+    }
 }

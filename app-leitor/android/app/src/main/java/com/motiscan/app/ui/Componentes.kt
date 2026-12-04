@@ -127,7 +127,7 @@ private fun SeloQuadrado(fundo: Color, conteudo: @Composable () -> Unit) {
 
 /** Capa da grade de 3 colunas (igual ao modelo). */
 @Composable
-fun CartaoCapa(o: Obra, onClick: () -> Unit) {
+fun CartaoCapa(o: Obra, mostrarRodape: Boolean = true, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().toque(onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1A1619))) {
             Imagem(o.capa_url, Modifier.fillMaxSize())
@@ -165,8 +165,9 @@ fun CartaoCapa(o: Obra, onClick: () -> Unit) {
             }
             Text(o.titulo, fontSize = 13.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
         }
-        val nl = Estado.naoLidos(o)
-        if (nl > 0) Text(
+        val nl = if (mostrarRodape) Estado.naoLidos(o) else 0
+        if (!mostrarRodape) Unit
+        else if (nl > 0) Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = Color(0xFFCFC9D1))) { append("+$nl") }
                 withStyle(SpanStyle(color = Color(0xFF8A858C))) { append(" Não lidos") }
