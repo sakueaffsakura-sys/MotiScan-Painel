@@ -910,6 +910,11 @@ function abrirBetterManga() {
   $('#modal-box').classList.add('largo');
   $('#modal-box').innerHTML = `<h3><i data-lucide="flower"></i> Shoujos do Better Mangá</h3>
     <p class="desc" style="margin:-8px 0 14px">Obras do formato <b>Shoujo</b> do Better Mangá, separadas entre as que ainda não estão na MotiScan e as que já foram publicadas. A importação copia a obra e todos os capítulos.</p>
+    <div class="sync-bm" id="bm-auto">
+      <label class="check"><input type="checkbox" id="bm-auto-ligado"/> <b>Puxar capítulos novos automaticamente</b></label>
+      <small id="bm-auto-info">Carregando…</small>
+      <button class="btn btn-mini" id="bm-auto-agora"><i data-lucide="zap"></i> Sincronizar agora</button>
+    </div>
     <div class="abas-bm" id="bm-abas">
       <button class="ativa" data-bmaba="novas">Ainda não publicadas <em>…</em></button>
       <button data-bmaba="publicadas">Já publicadas na MotiScan <em>…</em></button>
@@ -960,6 +965,26 @@ function abrirBetterManga() {
     catch (e) { avisar('Erro: ' + e.message); }
     ocupado(false); await carregarMinhasBM(); buscarBM();
   };
+  // sincronização automática (a cada 15 min, feita pelo próprio servidor — não precisa deixar o painel aberto)
+  const infoAuto = async () => {
+    const { data } = await sb.from('configuracoes').select('chave, valor').in('chave', ['bm_sync_ativo', 'bm_sync_ultimo']);
+    const c = {}; (data || []).forEach((l) => (c[l.chave] = l.valor));
+    $('#bm-auto-ligado').checked = (c.bm_sync_ativo ?? 'true') === 'true';
+    let u = null; try { u = JSON.parse(c.bm_sync_ultimo || 'null'); } catch {}
+    $('#bm-auto-info').innerHTML = !u ? 'Confere o Better Mangá a cada 15 minutos.'
+      : u.erro ? `A cada 15 min · última tentativa ${atras(u.em)}: <b class="neg">erro</b> — ${esc(u.erro)}`
+      : `A cada 15 min · última ${atras(u.em)}: ${u.novos ? `<b>${u.novos} capítulo(s) novo(s)</b> — ${esc((u.obras || []).join(', '))}` : 'nenhum capítulo novo'}`;
+  };
+  $('#bm-auto-ligado').onchange = async (e) => {
+    const { error } = await sb.from('configuracoes').upsert([{ chave: 'bm_sync_ativo', valor: e.target.checked ? 'true' : 'false' }]);
+    if (!erro(error)) toast(e.target.checked ? 'Sincronização automática ligada 🔄' : 'Sincronização automática desligada');
+  };
+  $('#bm-auto-agora').onclick = async () => {
+    if (erro((await sb.rpc('sincronizar_bm_agora')).error)) return;
+    $('#bm-auto-info').textContent = 'Sincronizando no servidor… (pode levar até 1 minuto)';
+    setTimeout(async () => { await infoAuto(); await carregarMinhasBM(); buscarBM(); }, 45000);
+  };
+  infoAuto();
   bmAba = 'novas';
   carregarMinhasBM().then(buscarBM);
 }

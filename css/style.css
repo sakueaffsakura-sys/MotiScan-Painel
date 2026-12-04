@@ -763,3 +763,7 @@ td.neg { color: #ff8fa8; font-weight: 800; } td.pos { color: #7ef0ae; font-weigh
 .btn.btn-mini { padding: 4px 10px; font-size: .78rem; border-radius: 10px; }
 .tag.verde { background: rgba(78,224,139,.22); color: #9ff0c1; }
 #bm-ordem { width: auto; }
+.sync-bm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin-bottom: 12px; border-radius: 14px; background: rgba(78,224,139,.08); border: 1px solid rgba(78,224,139,.25); }
+.sync-bm .check { margin: 0; }
+.sync-bm small { flex: 1 1 260px; color: var(--mudo); }
+.sync-bm .neg { color: #ff8fa8; }
