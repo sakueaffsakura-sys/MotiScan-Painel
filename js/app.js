@@ -826,10 +826,11 @@ async function paginaObra(id, abaInicial = 'info') {
       if (nova) {
         const { data: criada, error } = await sb.from('obras').insert(d).select('id').single();
         if (erro(error)) return;
-        toast('Obra criada! 🌸'); location.hash = `obra/${criada.id}/capitulos`;
+        toast(ehAdmin() ? 'Obra criada! 🌸' : 'Obra enviada para aprovação 🌸'); location.hash = `obra/${criada.id}/capitulos`;
       } else {
         if (erro((await sb.from('obras').update(d).eq('id', o.id)).error)) return;
-        Object.assign(o, d); arq.capa = arq.banner = null; toast('Alterações salvas! 🌸');
+        arq.capa = arq.banner = null;
+        if (ehAdmin()) { Object.assign(o, d); toast('Alterações salvas! 🌸'); } else toast('Enviado para aprovação de um admin 🌸');
       }
     } catch (e2) { toast('Erro: ' + e2.message); } finally { btn.disabled = false; }
   };
@@ -936,7 +937,7 @@ function prepararFormCapitulo(o) {
       const d = { obra_id: o.id, numero, titulo: $('#cap-tit').value.trim() || null, paginas };
       const { error } = capEditando ? await sb.from('capitulos').update(d).eq('id', capEditando.id) : await sb.from('capitulos').insert(d);
       if (error) throw error;
-      toast(capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
+      toast(!ehAdmin() ? `Capítulo ${numero} enviado para aprovação 🌸` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
       await carregarCapitulos(o); limpar();
     } catch (e) { avisar('Erro: ' + e.message); }
     btn.disabled = false;
@@ -1022,7 +1023,7 @@ function abrirEditarCapitulo(o, c) {
       }
       const { error } = await sb.from('capitulos').update({ numero, titulo: $('#ec-tit').value.trim() || null, paginas: lista }).eq('id', c.id);
       if (error) throw error;
-      fecharModal(); toast('Capítulo salvo! 🌸'); carregarCapitulos(o);
+      fecharModal(); toast(ehAdmin() ? 'Capítulo salvo! 🌸' : 'Alteração enviada para aprovação 🌸'); carregarCapitulos(o);
     } catch (e) { avisar('Erro: ' + e.message); }
     btn.disabled = false;
   };
@@ -1048,6 +1049,7 @@ async function carregarCapitulos(o) {
   $$('#caps [data-pub]').forEach((c) => (c.onchange = async () => {
     const { error } = await sb.from('capitulos').update({ publicado: c.checked }).eq('id', c.dataset.pub);
     if (erro(error)) { c.checked = !c.checked; return; }
+    if (!ehAdmin()) { toast('Pedido enviado para aprovação 🌸'); return carregarCapitulos(o); }
     c.closest('.cap-item').classList.toggle('off', !c.checked); toast(c.checked ? 'Capítulo publicado' : 'Capítulo ocultado');
   }));
   $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b.dataset.ver))));
@@ -1201,29 +1203,159 @@ async function paginaAds() {
 }
 
 // ================= 7. MODERADO =================
-async function paginaModerado(aba = 'pendente') {
-  const abas = [['pendente', 'Pendentes', 'clock'], ['aprovado', 'Aprovados', 'circle-check'], ['removido', 'Removidos', 'ban']];
-  $('#pagina').innerHTML = `${cabecalho('Moderado', 'Comentários e denúncias enviados pelos leitores.', '', 'shield-check')}
-    <div class="abas">${abas.map(([k, n, ic]) => `<button class="aba ${k === aba ? 'ativa' : ''}" data-aba="${k}"><i data-lucide="${ic}"></i>${n} <span id="c-${k}"></span></button>`).join('')}</div>
-    <div id="itens" class="lista"><p class="vazio">Carregando…</p></div>`;
-  $$('[data-aba]').forEach((b) => (b.onclick = () => paginaModerado(b.dataset.aba)));
-  abas.forEach(async ([k]) => {
-    const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', k);
-    const el = $('#c-' + k); if (el) el.textContent = `(${count ?? 0})`;
-  });
-  const { data: itens } = await sb.from('moderacao').select('*, obras(titulo)').eq('status', aba).order('created_at', { ascending: false }).limit(100);
-  $('#itens').innerHTML = itens?.length ? itens.map((m) => `<div class="caixa mod">
-      <div class="mod-topo"><span class="tag">${esc(m.tipo)}</span><small>${esc(m.autor || 'anônimo')} · ${data(m.created_at)}${m.obras ? ' · ' + esc(m.obras.titulo) : ''}</small></div>
-      <p>${esc(m.conteudo || '')}</p>
-      <div class="mini">${aba !== 'aprovado' ? `<button class="btn" data-st="aprovado" data-id="${m.id}"><i data-lucide="circle-check"></i> Aprovar</button>` : ''}
-        ${aba !== 'removido' ? `<button class="btn btn-perigo" data-st="removido" data-id="${m.id}"><i data-lucide="ban"></i> Remover</button>` : ''}
-        ${aba !== 'pendente' ? `<button class="btn" data-st="pendente" data-id="${m.id}"><i data-lucide="undo-2"></i> Voltar p/ pendente</button>` : ''}
-        <button class="btn btn-ghost" data-del="${m.id}"><i data-lucide="trash-2"></i> Apagar</button></div></div>`).join('')
-    : '<div class="caixa"><p class="vazio">Nada aqui ✨</p></div>';
-  $$('[data-st]').forEach((b) => (b.onclick = async () => {
-    if (!erro((await sb.from('moderacao').update({ status: b.dataset.st }).eq('id', b.dataset.id)).error)) { toast('Feito!'); paginaModerado(aba); }
+const TIPOS_MOD = {
+  obra: ['Obra', 'book-open'], capitulo: ['Capítulo', 'layers'], capa: ['Capa', 'image'],
+  edicao: ['Edição', 'pencil'], denuncia: ['Denúncia', 'flag'], comentario: ['Comentário', 'message-circle'],
+};
+const STATUS_MOD = { pendente: ['Pendente', 'clock', 'laranja'], aprovado: ['Aprovado', 'circle-check', 'verde'], rejeitado: ['Rejeitado', 'circle-x', 'vermelho'] };
+const dataHora = (d) => (d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '—');
+
+async function paginaModerado() {
+  let aba = 'fila', pagina = 1;
+  $('#pagina').innerHTML = `${cabecalho('Moderado', 'Revise e gerencie conteúdos que aguardam moderação.', '', 'shield-check')}
+    <div class="stats stats-mod">
+      <div class="stat"><div class="bola" style="background:rgba(178,108,240,.3);color:#d3a6ff"><i data-lucide="layers"></i></div><div><div class="rot">Pendentes</div><div class="num" id="m-pend">…</div></div></div>
+      <div class="stat stat-verde"><div class="bola" style="background:rgba(40,190,110,.25);color:#4ee08b"><i data-lucide="circle-check"></i></div><div><div class="rot">Aprovados</div><div class="num" id="m-apr">…</div></div></div>
+      <div class="stat stat-verm"><div class="bola" style="background:rgba(255,70,100,.25);color:#ff6f8f"><i data-lucide="circle-x"></i></div><div><div class="rot">Rejeitados</div><div class="num" id="m-rej">…</div></div></div>
+      <div class="stat stat-lar"><div class="bola" style="background:rgba(255,150,40,.25);color:#ffb14d"><i data-lucide="flag"></i></div><div><div class="rot">Denúncias</div><div class="num" id="m-den">…</div></div></div>
+    </div>
+    <div class="abas-mod">
+      <button class="aba-mod ativa" data-aba="fila"><i data-lucide="layers"></i> Fila de Moderação</button>
+      <button class="aba-mod" data-aba="denuncias"><i data-lucide="flag"></i> Denúncias</button>
+      <button class="aba-mod" data-aba="historico"><i data-lucide="history"></i> Histórico</button>
+    </div>
+    <div class="filtros filtros-mod">
+      <div class="campo-ic"><i data-lucide="search"></i><input id="m-busca" placeholder="Buscar por título, usuário ou ID…"/></div>
+      <button class="btn btn-rosa" id="m-atualizar"><i data-lucide="refresh-cw"></i> Atualizar</button>
+      <div class="campo-ic"><i data-lucide="layers"></i><select id="m-tipo"><option value="">Todos os tipos</option>${Object.entries(TIPOS_MOD).filter(([k]) => k !== 'denuncia').map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>
+      <div class="campo-ic"><i data-lucide="clock"></i><select id="m-ordem"><option value="desc">Mais recentes</option><option value="asc">Mais antigos</option></select></div>
+    </div>
+    <div class="caixa tabela-obras">
+      <div class="lote hidden" id="m-lote"><span id="m-lote-n"></span>
+        <button class="btn btn-aprovar" data-lote="aprovar"><i data-lucide="check"></i> Aprovar</button>
+        <button class="btn btn-perigo" data-lote="rejeitar"><i data-lucide="x"></i> Rejeitar</button></div>
+      <div class="tabela-wrap" id="m-tab"><p class="vazio">Carregando…</p></div>
+      <div class="rodape-tab"><span id="m-mostrando"></span><div class="paginacao" id="m-pag"></div></div>
+    </div>`;
+
+  const contar = async () => {
+    const c = (st, den) => { let q = sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', st); return (den ? q.eq('tipo', 'denuncia') : q.neq('tipo', 'denuncia')).then((r) => r.count ?? 0); };
+    const [p, a, r, d] = await Promise.all([c('pendente'), c('aprovado'), c('rejeitado'), c('pendente', true)]);
+    if (!$('#m-pend')) return;
+    $('#m-pend').textContent = p.toLocaleString('pt-BR'); $('#m-apr').textContent = a.toLocaleString('pt-BR');
+    $('#m-rej').textContent = r.toLocaleString('pt-BR'); $('#m-den').textContent = d.toLocaleString('pt-BR');
+  };
+
+  const selecionados = () => [...$$('[data-msel]:checked')].map((c) => Number(c.dataset.msel));
+  const atualizarLote = () => { const n = selecionados().length; $('#m-lote').classList.toggle('hidden', !n); $('#m-lote-n').textContent = `${n} selecionado(s)`; };
+
+  async function decidir(ids, acao) {
+    if (!ids.length) return;
+    if (acao === 'rejeitar' && !confirm(`Rejeitar ${ids.length} item(ns)?`)) return;
+    const { data: n, error } = await sb.rpc('moderar', { ids, acao });
+    if (erro(error)) return;
+    toast(`${n} item(ns) ${acao === 'aprovar' ? 'aprovado(s)' : 'rejeitado(s)'} 🌸`);
+    carregar(); contar(); atualizarSino();
+  }
+  $$('[data-lote]').forEach((b) => (b.onclick = () => decidir(selecionados(), b.dataset.lote)));
+
+  async function carregar() {
+    const de = (pagina - 1) * POR_PAGINA;
+    let q = sb.from('moderacao')
+      .select('id, tipo, titulo, subtitulo, conteudo, autor, status, created_at, decidido_em, obra_id, capitulo_id, dados, antes, obras(titulo, capa_url), enviado:perfis!moderacao_enviado_por_fkey(nome, email)', { count: 'exact' })
+      .order('created_at', { ascending: $('#m-ordem').value === 'asc' }).range(de, de + POR_PAGINA - 1);
+    if (aba === 'fila') q = q.eq('status', 'pendente').neq('tipo', 'denuncia');
+    if (aba === 'denuncias') q = q.eq('tipo', 'denuncia');
+    if (aba === 'historico') q = q.neq('status', 'pendente');
+    const tipo = $('#m-tipo').value; if (tipo && aba !== 'denuncias') q = q.eq('tipo', tipo);
+    const b = $('#m-busca').value.trim().replace(/[,()]/g, ' ');
+    if (b) q = /^\d+$/.test(b) ? q.eq('id', Number(b)) : q.or(`titulo.ilike.%${b}%,subtitulo.ilike.%${b}%,autor.ilike.%${b}%,conteudo.ilike.%${b}%`);
+    const { data: itens, count, error } = await q;
+    if (error) return ($('#m-tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    const pend = aba !== 'historico';
+    $('#m-tab').innerHTML = itens.length ? `<table class="tab-obras tab-mod"><thead><tr>
+        ${pend ? '<th class="col-sel"><input type="checkbox" id="m-todos"/></th>' : ''}<th>Conteúdo</th><th>Tipo</th><th>Enviado por</th><th>Data</th><th>Status</th><th class="col-acoes">Ações</th></tr></thead><tbody>
+      ${itens.map((m) => {
+        const [tn, tic] = TIPOS_MOD[m.tipo] || [m.tipo, 'circle'];
+        const [sn, sic, scor] = STATUS_MOD[m.status] || STATUS_MOD.pendente;
+        const quem = m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo';
+        const capa = m.tipo === 'capa' && m.dados?.capa_url ? m.dados.capa_url : m.obras?.capa_url;
+        return `<tr>${pend ? `<td class="col-sel">${m.status === 'pendente' ? `<input type="checkbox" data-msel="${m.id}"/>` : ''}</td>` : ''}
+          <td><div class="conteudo-mod"><img class="capa-mini" src="${esc(capa || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
+            <div><b>${esc(m.titulo || m.obras?.titulo || curto(m.conteudo, 40) || 'Sem título')}</b><small>${esc(m.subtitulo || curto(m.conteudo, 60))}</small></div></div></td>
+          <td><span class="pilula-tipo"><i data-lucide="${tic}"></i> ${tn}</span></td>
+          <td><div class="pessoa"><div class="avatar pq">${esc(quem[0].toUpperCase())}</div><span>${esc(quem)}</span></div></td>
+          <td class="nowrap">${dataHora(m.created_at)}</td>
+          <td><span class="status-mod ${scor}"><i data-lucide="${sic}"></i> ${sn}</span></td>
+          <td class="col-acoes nowrap">
+            ${m.status === 'pendente' ? `<button class="btn-ic ok" data-apr="${m.id}" title="Aprovar"><i data-lucide="check"></i></button>
+            <button class="btn-ic perigo" data-rej="${m.id}" title="Rejeitar"><i data-lucide="x"></i></button>` : ''}
+            <button class="btn-ic ver" data-mver="${m.id}" title="Ver"><i data-lucide="eye"></i></button></td></tr>`;
+      }).join('')}</tbody></table>`
+      : `<p class="vazio">${aba === 'fila' ? 'Nada aguardando moderação ✨' : aba === 'denuncias' ? 'Nenhuma denúncia 🌸' : 'Nada no histórico ainda.'}</p>`;
+    $('#m-mostrando').textContent = count ? `Mostrando ${de + 1} – ${de + itens.length} de ${count.toLocaleString('pt-BR')} itens` : '';
+    paginacaoMod(Math.ceil((count || 0) / POR_PAGINA));
+    $('#m-todos')?.addEventListener('change', (e) => { $$('[data-msel]').forEach((c) => (c.checked = e.target.checked)); atualizarLote(); });
+    $$('[data-msel]').forEach((c) => (c.onchange = atualizarLote));
+    $$('[data-apr]').forEach((b2) => (b2.onclick = () => decidir([Number(b2.dataset.apr)], 'aprovar')));
+    $$('[data-rej]').forEach((b2) => (b2.onclick = () => decidir([Number(b2.dataset.rej)], 'rejeitar')));
+    $$('[data-mver]').forEach((b2) => (b2.onclick = () => verModeracao(itens.find((m) => m.id == b2.dataset.mver), decidir)));
+    atualizarLote();
+  }
+  function paginacaoMod(total) {
+    if (total <= 1) return ($('#m-pag').innerHTML = '');
+    const nums = [...new Set([1, 2, 3, pagina - 1, pagina, pagina + 1, total])].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+    let html = `<button class="pg" data-mpg="${pagina - 1}" ${pagina === 1 ? 'disabled' : ''}><i data-lucide="chevron-left"></i></button>`;
+    nums.forEach((n, i) => { if (i && n - nums[i - 1] > 1) html += '<span class="pg-reti">…</span>'; html += `<button class="pg ${n === pagina ? 'atual' : ''}" data-mpg="${n}">${n}</button>`; });
+    html += `<button class="pg" data-mpg="${pagina + 1}" ${pagina === total ? 'disabled' : ''}><i data-lucide="chevron-right"></i></button>`;
+    $('#m-pag').innerHTML = html;
+    $$('[data-mpg]').forEach((b) => (b.onclick = () => { pagina = Number(b.dataset.mpg); carregar(); }));
+  }
+
+  $$('.aba-mod').forEach((b) => (b.onclick = () => {
+    aba = b.dataset.aba; pagina = 1;
+    $$('.aba-mod').forEach((x) => x.classList.toggle('ativa', x === b));
+    $('#m-tipo').closest('.campo-ic').classList.toggle('hidden', aba === 'denuncias');
+    carregar();
   }));
-  $$('[data-del]').forEach((b) => (b.onclick = () => excluir('moderacao', 'id', b.dataset.del, () => paginaModerado(aba))));
+  let tm;
+  $('#m-busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { pagina = 1; carregar(); }, 400); };
+  $('#m-tipo').onchange = $('#m-ordem').onchange = () => { pagina = 1; carregar(); };
+  $('#m-atualizar').onclick = () => { carregar(); contar(); };
+  contar(); carregar();
+}
+
+// ---------- Ver um item da fila ----------
+async function verModeracao(m, decidir) {
+  const [tn] = TIPOS_MOD[m.tipo] || [m.tipo];
+  const quem = m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo';
+  let corpo = '';
+  if (m.tipo === 'capitulo' && m.capitulo_id) {
+    const { data: c } = await sb.from('capitulos').select('numero, titulo, paginas').eq('id', m.capitulo_id).maybeSingle();
+    corpo = c ? `<p class="desc">${c.paginas.length} páginas</p><div class="leitor">${c.paginas.map((p) => `<img src="${esc(p)}" loading="lazy"/>`).join('')}</div>` : '<p class="vazio">Capítulo não encontrado.</p>';
+  } else if (m.tipo === 'obra' && m.obra_id) {
+    const { data: o } = await sb.from('obras').select('titulo, titulo_original, descricao, capa_url, autor, tipo').eq('id', m.obra_id).maybeSingle();
+    corpo = o ? `<div class="mod-obra"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/><div><b>${esc(o.titulo)}</b><small>${esc(o.titulo_original || '')}</small>
+      <small>${esc(TIPOS_OBRA[o.tipo] || '')} · ${esc(o.autor || 'autor desconhecido')}</small><p>${curto(o.descricao, 400)}</p>
+      <a class="btn" href="#obra/${m.obra_id}"><i data-lucide="square-pen"></i> Abrir obra</a></div></div>` : '<p class="vazio">Obra não encontrada.</p>';
+  } else if (m.dados) {
+    const img = (v) => (typeof v === 'string' && /^https?:\/\/.*\.(jpe?g|png|webp|gif|avif)/i.test(v) ? `<img src="${esc(v)}"/>` : '');
+    const txt = (v) => (Array.isArray(v) ? `${v.length} itens` : v === null || v === undefined ? '—' : esc(typeof v === 'object' ? JSON.stringify(v) : String(v)));
+    corpo = `<table class="dif"><thead><tr><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>
+      ${Object.keys(m.dados).map((k) => `<tr><td><b>${esc(k)}</b></td><td>${img(m.antes?.[k]) || txt(m.antes?.[k])}</td><td>${img(m.dados[k]) || txt(m.dados[k])}</td></tr>`).join('')}</tbody></table>`;
+  } else corpo = `<p>${esc(m.conteudo || 'Sem conteúdo.')}</p>`;
+
+  $('#modal-box').classList.add('largo', 'modal-cap');
+  $('#modal-box').innerHTML = `<button type="button" class="fechar-x" id="cancelar" aria-label="Fechar"><i data-lucide="x"></i></button>
+    <h3>${tn}: ${esc(m.titulo || m.obras?.titulo || '')}</h3>
+    <p class="desc" style="margin:-8px 0 14px">${esc(m.subtitulo || '')} · enviado por <b>${esc(quem)}</b> em ${dataHora(m.created_at)}</p>
+    ${corpo}
+    ${m.status === 'pendente' ? `<div class="modal-acoes"><button class="btn btn-perigo" id="v-rej"><i data-lucide="x"></i> Rejeitar</button>
+      <button class="btn btn-aprovar" id="v-apr"><i data-lucide="check"></i> Aprovar</button></div>` : `<p class="desc">Decidido em ${dataHora(m.decidido_em)}.</p>`}`;
+  $('#modal').classList.remove('hidden');
+  $('#cancelar').onclick = fecharModal;
+  $('#v-apr')?.addEventListener('click', () => { fecharModal(); decidir([m.id], 'aprovar'); });
+  $('#v-rej')?.addEventListener('click', () => { fecharModal(); decidir([m.id], 'rejeitar'); });
 }
 
 // ================= 8. CONFIGURAÇÃO =================
