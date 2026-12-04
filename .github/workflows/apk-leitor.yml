@@ -3,7 +3,7 @@ name: APK do app de leitura
 on:
   push:
     branches: [main]
-    paths: ['app-leitor/**', '.github/workflows/apk-leitor.yml']
+    paths: ['app-leitor/android/**', '.github/workflows/apk-leitor.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,14 +28,17 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Copiar a interface para dentro do app
+      - name: Baixar as fontes (Poppins e Dancing Script)
         run: |
-          DEST=app-leitor/android/app/src/main/assets/www
-          mkdir -p "$DEST/vendor"
-          cp -r app-leitor/www/. "$DEST/"
-          curl -fsSL https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js -o "$DEST/vendor/supabase.js"
-          curl -fsSL https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js -o "$DEST/vendor/lucide.min.js"
-          sed -i "s/VERSAO: '[^']*'/VERSAO: '1.0.${{ github.run_number }}'/" "$DEST/config.js"
+          F=app-leitor/android/app/src/main/res/font
+          mkdir -p "$F"
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          for p in Regular Medium SemiBold Bold ExtraBold; do
+            n=$(echo "$p" | tr 'A-Z' 'a-z')
+            curl -fsSL "$B/poppins/Poppins-$p.ttf" -o "$F/poppins_$n.ttf"
+          done
+          curl -fsSL "$B/dancingscript/DancingScript%5Bwght%5D.ttf" -o "$F/dancing_script.ttf"
+          ls -la "$F"
 
       - name: Montar APK
         working-directory: app-leitor/android
@@ -48,7 +51,7 @@ jobs:
           else
             unset MOTI_KEYSTORE_SENHA
           fi
-          gradle assembleRelease --no-daemon
+          gradle assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/MotiScan.apk"
 
       - uses: actions/upload-artifact@v4
@@ -60,6 +63,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view app-leitor >/dev/null 2>&1 || gh release create app-leitor --title "App MotiScan" --notes "APK do app de leitura da MotiScan. Baixe o MotiScan.apk abaixo e instale no Android."
+          gh release view app-leitor >/dev/null 2>&1 || gh release create app-leitor --title "App MotiScan" --notes "App nativo de leitura da MotiScan. Baixe o MotiScan.apk abaixo e instale no Android."
           gh release upload app-leitor MotiScan.apk --clobber
-          gh release edit app-leitor --notes "APK do app de leitura da MotiScan — versão 1.0.${{ github.run_number }} ($(date -u +%d/%m/%Y)). Baixe o MotiScan.apk abaixo e instale no Android."
+          gh release edit app-leitor --notes "App nativo (Kotlin) da MotiScan — versão 2.0.${{ github.run_number }} ($(date -u +%d/%m/%Y)). Baixe o MotiScan.apk abaixo e instale no Android."

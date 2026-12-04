@@ -1,0 +1,12 @@
+# kotlinx.serialization: mantém os serializadores dos modelos
+-keepattributes *Annotation*, InnerClasses, Signature, Exceptions
+-dontnote kotlinx.serialization.**
+-keep,includedescriptorclasses class com.motiscan.app.**$$serializer { *; }
+-keepclassmembers class com.motiscan.app.** { *** Companion; }
+-keepclasseswithmembers class com.motiscan.app.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep class com.motiscan.app.dados.** { *; }
+-dontwarn org.slf4j.**
+-dontwarn okhttp3.internal.platform.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

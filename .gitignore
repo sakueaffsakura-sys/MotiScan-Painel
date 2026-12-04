@@ -2,3 +2,5 @@ app-leitor/android/.gradle/
 app-leitor/android/app/build/
 app-leitor/android/build/
 app-leitor/android/app/src/main/assets/
+
+app-leitor/android/app/src/main/res/font/

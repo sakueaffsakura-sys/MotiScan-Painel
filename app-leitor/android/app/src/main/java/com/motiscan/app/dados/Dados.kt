@@ -1,0 +1,181 @@
+package com.motiscan.app.dados
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.serialization.Serializable
+import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// ===================== Modelos (iguais às tabelas do Supabase) =====================
+
+@Serializable
+data class Contagem(val count: Long = 0)
+
+@Serializable
+data class Obra(
+    val id: Long,
+    val titulo: String = "",
+    val titulo_original: String? = null,
+    val capa_url: String? = null,
+    val banner_url: String? = null,
+    val tipo: String = "manhwa",
+    val status: String = "em_andamento",
+    val classificacao: String = "livre",
+    val categoria_ids: List<Long> = emptyList(),
+    val descricao: String? = null,
+    val autor: String? = null,
+    val artista: String? = null,
+    val visualizacoes: Long = 0,
+    val ultimo_cap_em: String? = null,
+    val ultimo_cap_num: Double? = null,
+    val destaque: Boolean = false,
+    val nota: Int? = null,
+    val capitulos: List<Contagem> = emptyList(),
+) {
+    val totalCaps: Long get() = capitulos.firstOrNull()?.count ?: 0L
+}
+
+@Serializable
+data class Capitulo(
+    val id: Long,
+    val numero: Double = 0.0,
+    val titulo: String? = null,
+    val created_at: String? = null,
+    val miniatura: String? = null,
+    val paginas: List<String> = emptyList(),
+    val obra_id: Long = 0,
+)
+
+@Serializable
+data class Categoria(val id: Long, val nome: String = "")
+
+@Serializable
+data class Anuncio(
+    val id: Long,
+    val titulo: String = "",
+    val link: String? = null,
+    val imagem_url: String? = null,
+    val posicao: String = "topo",
+)
+
+@Serializable
+data class Config(val chave: String, val valor: String? = null)
+
+@Serializable
+data class Perfil(val nome: String? = null, val cargo: String? = null)
+
+@Serializable
+data class Leitura(
+    val obra_id: Long,
+    val capitulo_id: Long? = null,
+    val numero: Double? = null,
+    val progresso: Float = 0f,
+    val lidos: List<Double> = emptyList(),
+    val atualizado_em: String? = null,
+)
+
+@Serializable
+data class Favorito(val obra_id: Long, val alertas: Boolean = true, val created_at: String? = null)
+
+@Serializable
+data class Avaliacao(val valor: Int = 0)
+
+/** Faixa colorida de anúncio/aviso que aparece no meio das listas. */
+data class Promo(val titulo: String, val sub: String? = null, val imagem: String? = null, val link: String? = null)
+
+// ===================== Preferências do aparelho =====================
+
+object Prefs {
+    private lateinit var p: SharedPreferences
+
+    fun iniciar(ctx: Context) {
+        if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("moti_app", Context.MODE_PRIVATE)
+    }
+
+    var explorou: Boolean
+        get() = p.getBoolean("explorou", false)
+        set(v) { p.edit().putBoolean("explorou", v).apply() }
+    var sinoPerguntado: Boolean
+        get() = p.getBoolean("sino_perguntado", false)
+        set(v) { p.edit().putBoolean("sino_perguntado", v).apply() }
+    var alertas: Boolean
+        get() = p.getBoolean("alertas", true)
+        set(v) { p.edit().putBoolean("alertas", v).apply() }
+    var tipo: String
+        get() = p.getString("tipo", "manhwa") ?: "manhwa"
+        set(v) { p.edit().putString("tipo", v).apply() }
+    var vistoAlertas: Long
+        get() = p.getLong("visto_alertas", 0L)
+        set(v) { p.edit().putLong("visto_alertas", v).apply() }
+    var ultimaChecagem: Long
+        get() = p.getLong("ultima_checagem", 0L)
+        set(v) { p.edit().putLong("ultima_checagem", v).apply() }
+
+    fun texto(k: String): String? = p.getString(k, null)
+    fun texto(k: String, v: String?) {
+        val ed = p.edit()
+        if (v == null) ed.remove(k) else ed.putString(k, v)
+        ed.apply()
+    }
+}
+
+// ===================== Utilidades =====================
+
+val TIPOS = listOf("manhwa" to "Manhwa", "manga" to "Mangá", "manhua" to "Manhua")
+val NOME_TIPO = mapOf("manhwa" to "Manhwa", "manga" to "Mangá", "manhua" to "Manhua", "webtoon" to "Webtoon", "novel" to "Novel")
+const val POR_PAG = 24
+const val LINK_WEB = "https://sakueaffsakura-sys.github.io/MotiScan-Painel/app-leitor/www/#obra/"
+
+private val ptBR: Locale = Locale.forLanguageTag("pt-BR")
+
+fun instante(iso: String?): Instant? =
+    iso?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() ?: runCatching { Instant.parse(it) }.getOrNull() }
+
+fun recente(iso: String?, dias: Long = 3): Boolean {
+    val t = instante(iso) ?: return false
+    return Duration.between(t, Instant.now()).toDays() < dias
+}
+
+fun atras(iso: String?): String {
+    val t = instante(iso) ?: return ""
+    val min = Duration.between(t, Instant.now()).toMinutes()
+    return when {
+        min < 60 -> "há ${maxOf(1, min)} min"
+        min < 1440 -> "há ${min / 60} h"
+        min < 43200 -> { val d = min / 1440; "há $d dia${if (d > 1) "s" else ""}" }
+        else -> dataCurta(iso)
+    }
+}
+
+private val formatoData = DateTimeFormatter.ofPattern("dd MMM yyyy", ptBR)
+fun dataCurta(iso: String?): String {
+    val t = instante(iso) ?: return ""
+    return formatoData.format(t.atZone(ZoneId.systemDefault())).replace(".", "")
+}
+
+fun num(n: Double?): String {
+    if (n == null) return ""
+    return if (n % 1.0 == 0.0) n.toLong().toString() else String.format(ptBR, "%.1f", n)
+}
+
+fun compacto(n: Long): String = when {
+    n >= 1_000_000 -> String.format(ptBR, "%.1f mi", n / 1_000_000.0).replace(",0 ", " ")
+    n >= 1_000 -> String.format(ptBR, "%.1f mil", n / 1_000.0).replace(",0 ", " ")
+    else -> n.toString()
+}
+
+fun msgErro(e: Throwable): String = when (e) {
+    is ErroApi -> when {
+        e.message?.contains("invalid", true) == true && e.message?.contains("credential", true) == true -> "E-mail ou senha incorretos."
+        e.message?.contains("already", true) == true -> "Este e-mail já tem conta."
+        e.message?.contains("confirm", true) == true -> "Confirme seu e-mail antes de entrar."
+        else -> e.message ?: "Erro"
+    }
+    is IOException -> "Sem conexão com a internet."
+    else -> e.message ?: "Algo deu errado."
+}

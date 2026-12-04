@@ -1,0 +1,365 @@
+package com.motiscan.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
+import coil.compose.AsyncImage
+import com.motiscan.app.R
+import com.motiscan.app.dados.Estado
+import com.motiscan.app.dados.NOME_TIPO
+import com.motiscan.app.dados.Obra
+import com.motiscan.app.dados.Promo
+import com.motiscan.app.dados.recente
+import kotlinx.coroutines.delay
+
+/** Clique sem o efeito de onda (como no app de referência). */
+fun Modifier.toque(onClick: () -> Unit): Modifier = composed {
+    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+}
+
+@Composable
+fun Imagem(
+    modelo: Any?,
+    modifier: Modifier = Modifier,
+    escala: ContentScale = ContentScale.Crop,
+    alinhamento: Alignment = Alignment.Center,
+) {
+    AsyncImage(
+        model = modelo ?: R.drawable.moti,
+        contentDescription = null,
+        modifier = modifier,
+        contentScale = escala,
+        alignment = alinhamento,
+        error = painterResource(R.drawable.moti),
+    )
+}
+
+val sombraTexto = Shadow(Color(0x99000000), blurRadius = 12f)
+
+/** Selo pequeno sobre as capas ("N", "18"). */
+@Composable
+fun Selo(texto: String, cor: Color) {
+    Box(
+        Modifier.height(19.dp).background(cor, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(texto, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+}
+
+/** Selo de texto da vitrine ("DESTAQUE", "NOVO CAP"). */
+@Composable
+fun SeloVitrine(texto: String, fundo: Color, cor: Color) {
+    Text(
+        texto, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = cor,
+        modifier = Modifier.padding(end = 4.dp).background(fundo, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+/** Capa da grade de 3 colunas. */
+@Composable
+fun CartaoCapa(o: Obra, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().toque(onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(5.dp)).background(Color(0xFF1E171D))) {
+            Imagem(o.capa_url, Modifier.fillMaxSize())
+            Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (recente(o.ultimo_cap_em)) Selo("N", Vermelho)
+                if (o.classificacao == "18") Selo("18", Roxo)
+            }
+            if (o.status == "completo") {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFD14BA3), Color(0xFF8F3FD0))))
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Completo", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+            }
+            if (o.visualizacoes > 1000) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp).background(Color(0x99000000), RoundedCornerShape(5.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.size(13.dp), tint = Color.White) }
+            }
+        }
+        Text(
+            o.titulo, Modifier.padding(top = 6.dp), fontSize = 13.5.sp, lineHeight = 17.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        val nl = Estado.naoLidos(o)
+        when {
+            nl > 0 -> Text("+$nl não lidos", fontSize = 12.sp, color = Lilas)
+            Estado.favoritos.containsKey(o.id) -> Text("Na sua lista", fontSize = 12.sp, color = Lilas)
+            else -> Text(
+                o.categoria_ids.firstOrNull()?.let { Estado.nomeCat(it) } ?: NOME_TIPO[o.tipo] ?: "",
+                fontSize = 12.sp, color = Mudo, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Carrossel grande de destaques com contador "1 / 10". */
+@Composable
+fun Vitrine(obras: List<Obra>, modifier: Modifier = Modifier, onClick: (Long) -> Unit) {
+    if (obras.isEmpty()) {
+        Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Cartao))
+        return
+    }
+    val pager = rememberPagerState { obras.size }
+    LaunchedEffect(pager, obras.size) {
+        while (true) {
+            delay(5000)
+            if (!pager.isScrollInProgress && obras.size > 1) pager.animateScrollToPage((pager.currentPage + 1) % obras.size)
+        }
+    }
+    Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(Cartao)) {
+        HorizontalPager(pager, Modifier.fillMaxSize()) { p ->
+            val o = obras[p]
+            Box(Modifier.fillMaxSize().toque { onClick(o.id) }) {
+                Imagem(o.banner_url ?: o.capa_url, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to Color(0xE0000000))))
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 15.dp, end = 15.dp, bottom = 16.dp)) {
+                    Text(
+                        o.titulo, fontFamily = Serifa, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(shadow = sombraTexto),
+                    )
+                    val desc = o.descricao?.lineSequence()?.firstOrNull { it.isNotBlank() }
+                    if (desc != null) Text(desc, Modifier.padding(top = 5.dp, bottom = 8.dp), fontSize = 13.sp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row {
+                        if (o.destaque) SeloVitrine("DESTAQUE", Color(0xFF2B0F22), Rosa2)
+                        if (recente(o.ultimo_cap_em)) SeloVitrine("NOVO CAP", Color(0xFF0E1F17), Verde)
+                    }
+                }
+            }
+        }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("${pager.currentPage + 1}") }
+                withStyle(SpanStyle(color = Color(0xFFCFC3CB))) { append(" / ${obras.size}") }
+            },
+            Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color(0x99000000), RoundedCornerShape(20.dp)).padding(horizontal = 9.dp, vertical = 1.dp),
+            fontSize = 12.sp, color = Color.White,
+        )
+    }
+}
+
+/** Faixa colorida de anúncio no meio das listas. */
+@Composable
+fun FaixaPromo(p: Promo, indice: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val fundo = if (indice % 2 == 0) Brush.horizontalGradient(listOf(Color(0xFFFF4F9A), Color(0xFFD84BB5)))
+    else Brush.horizontalGradient(listOf(Color(0xFF6A42D8), Color(0xFF4B3BC4)))
+    Row(
+        modifier.fillMaxWidth().height(65.dp).clip(RoundedCornerShape(8.dp)).background(fundo).toque(onClick).padding(start = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(p.titulo.uppercase(), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.sub != null) Text(p.sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Imagem(p.imagem ?: R.drawable.moti, Modifier.size(width = 82.dp, height = 65.dp), escala = if (p.imagem == null) ContentScale.Fit else ContentScale.Crop)
+    }
+}
+
+/** Tela vazia com ícone, título e texto (igual às do modelo). */
+@Composable
+fun Vazio(icone: ImageVector, titulo: String, texto: String, modifier: Modifier = Modifier, botao: String? = null, aoBotao: () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icone, null, Modifier.size(40.dp), tint = Color.White)
+        Spacer(Modifier.height(16.dp))
+        Text(titulo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(texto, fontSize = 13.sp, color = MudoClaro, textAlign = TextAlign.Center, lineHeight = 18.sp)
+        if (botao != null) {
+            Spacer(Modifier.height(22.dp))
+            BotaoGradiente(botao, Modifier.width(220.dp), onClick = aoBotao)
+        }
+    }
+}
+
+@Composable
+fun Carregando(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = Rosa, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+    }
+}
+
+@Composable
+fun BotaoGradiente(texto: String, modifier: Modifier = Modifier, altura: Dp = 48.dp, ativo: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier.fillMaxWidth().height(altura).clip(RoundedCornerShape(8.dp)).background(if (ativo) Gradiente else SolidColor(CinzaBotao))
+            .toque { if (ativo) onClick() },
+        contentAlignment = Alignment.Center,
+    ) { Text(texto, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+}
+
+@Composable
+fun BotaoCinza(texto: String, modifier: Modifier = Modifier, altura: Dp = 48.dp, icone: ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        modifier.height(altura).clip(RoundedCornerShape(8.dp)).background(CinzaBotao).toque(onClick).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icone != null) { Icon(icone, null, Modifier.size(20.dp).padding(end = 2.dp), tint = Rosa2); Spacer(Modifier.width(8.dp)) }
+        Text(texto, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+    }
+}
+
+/** "———— OU ————" */
+@Composable
+fun Ou(texto: String = "OU") {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(Color(0xFF3A3440)))
+        Text(texto, Modifier.padding(horizontal = 14.dp), fontSize = 12.sp, color = MudoClaro, fontWeight = FontWeight.Medium)
+        Box(Modifier.weight(1f).height(1.dp).background(Color(0xFF3A3440)))
+    }
+}
+
+/** Título de tela com botão voltar. */
+@Composable
+fun TopoVoltar(titulo: String, aoVoltar: () -> Unit, direita: String? = null) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 15.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).toque(aoVoltar), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(32.dp)) }
+        Text(titulo, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (direita != null) Text(direita, fontSize = 13.sp, color = Mudo)
+    }
+}
+
+/** Campo de texto escuro com ícone. */
+@Composable
+fun CampoTexto(
+    valor: String,
+    aoMudar: (String) -> Unit,
+    dica: String,
+    icone: ImageVector,
+    senha: Boolean = false,
+    teclado: KeyboardType = KeyboardType.Text,
+) {
+    var ver by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF261D25))
+            .border(1.dp, Color(0xFF3A2D38), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icone, null, Modifier.size(20.dp), tint = Mudo)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (valor.isEmpty()) Text(dica, color = Mudo, fontSize = 15.sp)
+            BasicTextField(
+                value = valor, onValueChange = aoMudar, singleLine = true,
+                textStyle = TextStyle(color = Texto, fontSize = 15.sp, fontFamily = Poppins),
+                cursorBrush = SolidColor(Rosa),
+                visualTransformation = if (senha && !ver) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = if (senha) KeyboardType.Password else teclado),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (senha) {
+            Icon(if (ver) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null, Modifier.size(20.dp).toque { ver = !ver }, tint = MudoClaro)
+        }
+    }
+}
+
+/** Chip de categoria (Busca, Obra). */
+@Composable
+fun Chip(texto: String, ativo: Boolean = false, tamanho: TextUnit = 14.sp, onClick: () -> Unit) {
+    Text(
+        texto, fontSize = tamanho, fontWeight = FontWeight.Medium, color = Color.White,
+        modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(if (ativo) Gradiente else SolidColor(Color(0xFF2A2A2E)))
+            .toque(onClick).padding(horizontal = 9.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+fun BolinhaAvatar(letra: String, tamanho: Dp) {
+    Box(Modifier.size(tamanho).clip(CircleShape).background(Gradiente), contentAlignment = Alignment.Center) {
+        Text(letra.uppercase(), fontSize = (tamanho.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = Color.White)
+    }
+}
+
+@Composable
+fun MochiLogo(modifier: Modifier = Modifier, piscando: Boolean = true) {
+    Image(painterResource(if (piscando) R.drawable.moti_piscando else R.drawable.moti), null, modifier)
+}
+
+// ---------- ações do sistema ----------
+fun abrirExterno(ctx: Context, url: String) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+fun compartilhar(ctx: Context, texto: String) {
+    val envio = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto)
+    runCatching { ctx.startActivity(Intent.createChooser(envio, "Compartilhar").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+/** Links internos do painel ("#obra/12", "#lista/novos") abrem telas do app; o resto abre fora. */
+fun abrirLink(ctx: Context, nav: NavController, link: String?) {
+    if (link.isNullOrBlank()) return
+    if (link.startsWith("#")) {
+        val rota = link.removePrefix("#")
+        runCatching { nav.navigate(rota) }
+    } else abrirExterno(ctx, link)
+}
+
+val PaddingTela = PaddingValues(horizontal = 15.dp)

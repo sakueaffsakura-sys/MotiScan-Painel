@@ -1,0 +1,301 @@
+package com.motiscan.app.dados
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.time.Instant
+import kotlin.random.Random
+
+const val CAMPOS = "id,titulo,titulo_original,capa_url,banner_url,tipo,status,classificacao,categoria_ids,descricao,autor,artista,visualizacoes,ultimo_cap_em,ultimo_cap_num,destaque,nota,capitulos(count)"
+
+/** Consultas ao banco. */
+object Repo {
+    private val vistasSessao = mutableSetOf<Long>()
+
+    suspend fun obras(vararg f: Pair<String, String>, ordem: String, de: Int = 0, qtd: Int = POR_PAG): List<Obra> =
+        Api.lista<Obra>("obras", "select" to CAMPOS, *f, "order" to ordem, "offset" to de.toString(), "limit" to qtd.toString())
+
+    suspend fun destaques(tipo: String?): List<Obra> {
+        val f: Array<Pair<String, String>> = if (tipo != null) arrayOf("tipo" to "eq.$tipo") else emptyArray()
+        return obras(*f, ordem = "destaque.desc,visualizacoes.desc", qtd = 10)
+    }
+
+    suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
+
+    suspend fun capitulos(obraId: Long): List<Capitulo> =
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id", "obra_id" to "eq.$obraId", "order" to "numero.asc")
+
+    suspend fun capitulo(id: Long): Capitulo? =
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,paginas,obra_id,created_at", "id" to "eq.$id").firstOrNull()
+
+    suspend fun obrasPorIds(ids: Collection<Long>, tipo: String? = null): List<Obra> {
+        if (ids.isEmpty()) return emptyList()
+        val f = mutableListOf("id" to "in.(${ids.joinToString(",")})")
+        if (tipo != null) f += "tipo" to "eq.$tipo"
+        return obras(*f.toTypedArray(), ordem = "id.asc", qtd = 500)
+    }
+
+    suspend fun busca(termo: String): List<Obra> {
+        val t = termo.replace(Regex("[,()*%.:]"), " ").trim()
+        if (t.isEmpty()) return emptyList()
+        return obras("or" to "(titulo.ilike.*$t*,titulo_original.ilike.*$t*,autor.ilike.*$t*)", ordem = "visualizacoes.desc", qtd = 30)
+    }
+
+    suspend fun topVistas(): List<Obra> = obras(ordem = "visualizacoes.desc", qtd = 10)
+
+    suspend fun capasMural(): List<String> =
+        Api.lista<Obra>("obras", "select" to "id,capa_url", "capa_url" to "not.is.null", "order" to "visualizacoes.desc", "limit" to "18").mapNotNull { it.capa_url }
+
+    suspend fun anuncios(posicoes: List<String>): List<Anuncio> =
+        Api.lista<Anuncio>("anuncios", "select" to "id,titulo,link,imagem_url,posicao", "posicao" to "in.(${posicoes.joinToString(",")})", "order" to "created_at.desc", "limit" to "6")
+
+    suspend fun promos(): List<Promo> {
+        val lista = runCatching { anuncios(listOf("topo", "lateral", "leitor")) }.getOrDefault(emptyList())
+            .map { Promo(it.titulo, null, it.imagem_url, it.link) }.toMutableList()
+        Estado.config["discord"]?.takeIf { it.isNotBlank() }?.let { lista += Promo("Entre no Discord", "Converse com a equipe e outros leitores", null, it) }
+        if (lista.isEmpty()) lista += Promo("Novos capítulos", "Veja o que saiu hoje na MotiScan", null, "#lista/novos")
+        return lista
+    }
+
+    suspend fun categorias(): List<Categoria> = Api.lista<Categoria>("categorias", "select" to "id,nome", "order" to "nome.asc")
+    suspend fun config(): Map<String, String> = Api.lista<Config>("configuracoes", "select" to "chave,valor").associate { it.chave to (it.valor ?: "") }
+    suspend fun perfil(uid: String): Perfil? = Api.lista<Perfil>("perfis", "select" to "nome,cargo", "id" to "eq.$uid").firstOrNull()
+    suspend fun leituras(): List<Leitura> = Api.lista<Leitura>("leituras", "select" to "obra_id,capitulo_id,numero,progresso,lidos,atualizado_em")
+    suspend fun favoritos(): List<Favorito> = Api.lista<Favorito>("favoritos", "select" to "obra_id,alertas,created_at")
+
+    suspend fun meuVoto(obraId: Long): Int = Api.lista<Avaliacao>("avaliacoes", "select" to "valor", "obra_id" to "eq.$obraId").firstOrNull()?.valor ?: 0
+    suspend fun votar(obraId: Long, valor: Int) {
+        if (valor == 0) Api.apagar("avaliacoes", "obra_id" to "eq.$obraId")
+        else Api.inserir("avaliacoes", buildJsonObject { put("obra_id", obraId); put("valor", valor) }, conflito = "user_id,obra_id")
+    }
+
+    suspend fun favoritar(obraId: Long, alertas: Boolean): Favorito {
+        val txt = Api.inserir("favoritos", buildJsonObject { put("obra_id", obraId); put("alertas", alertas) }, conflito = "user_id,obra_id", retornar = true)
+        return Api.json.decodeFromString<List<Favorito>>(txt).first()
+    }
+    suspend fun desfavoritar(obraId: Long) = Api.apagar("favoritos", "obra_id" to "eq.$obraId")
+    suspend fun mudarAlertas(obraId: Long, alertas: Boolean) = Api.atualizar("favoritos", buildJsonObject { put("alertas", alertas) }, "obra_id" to "eq.$obraId")
+    suspend fun removerLeitura(obraId: Long) = Api.apagar("leituras", "obra_id" to "eq.$obraId")
+
+    suspend fun salvarLeitura(l: Leitura) {
+        val corpo = buildJsonObject {
+            put("obra_id", l.obra_id)
+            put("capitulo_id", l.capitulo_id)
+            put("numero", l.numero)
+            put("progresso", l.progresso)
+            putJsonArray("lidos") { l.lidos.forEach { add(it) } }
+            put("atualizado_em", l.atualizado_em)
+        }
+        Api.inserir("leituras", corpo, conflito = "user_id,obra_id")
+    }
+
+    suspend fun contarVisualizacao(id: Long) {
+        if (!vistasSessao.add(id)) return
+        runCatching { Api.rpc("contar_visualizacao", buildJsonObject { put("obra", id) }) }
+    }
+
+    suspend fun denunciar(obraId: Long, capId: Long?, motivo: String) =
+        Api.rpc("denunciar", buildJsonObject { put("obra", obraId); put("capitulo", capId); put("motivo", motivo) })
+
+    suspend fun sugestoes(cats: List<Long>, excluir: Collection<Long>): List<Obra> {
+        if (cats.isEmpty()) return emptyList()
+        val f = mutableListOf("categoria_ids" to "ov.{${cats.joinToString(",")}}")
+        if (excluir.isNotEmpty()) f += "id" to "not.in.(${excluir.joinToString(",")})"
+        return obras(*f.toTypedArray(), ordem = "visualizacoes.desc", qtd = 6)
+    }
+
+    suspend fun aleatoria(tipo: String): Long? {
+        val n = Api.contar("obras", "tipo" to "eq.$tipo")
+        if (n <= 0) return null
+        val pos = Random.nextLong(n)
+        return Api.lista<Obra>("obras", "select" to "id", "tipo" to "eq.$tipo", "order" to "id.asc", "offset" to pos.toString(), "limit" to "1").firstOrNull()?.id
+    }
+}
+
+/** Estado do app compartilhado entre as telas. */
+object Estado {
+    private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    var sessao by mutableStateOf<Sessao?>(null)
+    var perfil by mutableStateOf<Perfil?>(null)
+    val leituras = mutableStateMapOf<Long, Leitura>()
+    val favoritos = mutableStateMapOf<Long, Favorito>()
+    var categorias by mutableStateOf<List<Categoria>>(emptyList())
+    var config by mutableStateOf<Map<String, String>>(emptyMap())
+    var tipo by mutableStateOf("manhwa")
+    var novidade by mutableStateOf(false)
+    var pedidoLogin by mutableStateOf<Pair<String, String>?>(null)
+    var aviso by mutableStateOf<String?>(null)
+    var abrirObra by mutableStateOf<Long?>(null)
+
+    val logado: Boolean get() = sessao != null
+
+    fun iniciar() {
+        sessao = Api.sessao
+        tipo = Prefs.tipo
+    }
+
+    suspend fun carregarTudo() = coroutineScope {
+        launch { runCatching { categorias = Repo.categorias() } }
+        launch { runCatching { config = Repo.config() } }
+        if (Api.sessao != null) launch { carregarConta() }
+    }
+
+    suspend fun carregarConta() {
+        val s = Api.sessao ?: return
+        sessao = s
+        runCatching { perfil = Repo.perfil(s.user_id) }
+        carregarBiblioteca()
+    }
+
+    suspend fun carregarBiblioteca() {
+        if (Api.sessao == null) return
+        runCatching {
+            val l = Repo.leituras()
+            val f = Repo.favoritos()
+            leituras.clear(); l.forEach { leituras[it.obra_id] = it }
+            favoritos.clear(); f.forEach { favoritos[it.obra_id] = it }
+        }
+        if (Api.sessao == null) sessao = null
+        verificarNovidade()
+    }
+
+    suspend fun verificarNovidade() {
+        val ids = favoritos.filterValues { it.alertas }.keys
+        if (ids.isEmpty() || !Prefs.alertas) { novidade = false; return }
+        val desde = Prefs.vistoAlertas.takeIf { it > 0 } ?: (System.currentTimeMillis() - 86_400_000L)
+        novidade = runCatching {
+            Api.contar("obras", "id" to "in.(${ids.joinToString(",")})", "ultimo_cap_em" to "gt.${Instant.ofEpochMilli(desde)}") > 0
+        }.getOrDefault(false)
+    }
+
+    fun sair() {
+        Api.sair(); sessao = null; perfil = null; leituras.clear(); favoritos.clear(); novidade = false
+    }
+
+    fun pedirLogin(modo: String = "entrar", msg: String = "") { pedidoLogin = modo to msg }
+    fun avisar(texto: String) { aviso = texto }
+    fun exigirLogin(msg: String): Boolean { if (logado) return true; pedirLogin("entrar", msg); return false }
+    fun nomeCat(id: Long): String? = categorias.firstOrNull { it.id == id }?.nome
+    fun naoLidos(o: Obra): Long { val l = leituras[o.id] ?: return 0; return (o.totalCaps - l.lidos.size).coerceAtLeast(0) }
+
+    fun salvarLeitura(c: Capitulo, terminou: Boolean) {
+        if (!logado) return
+        val atual = leituras[c.obra_id]
+        val lidos = (atual?.lidos ?: emptyList()).toMutableSet().apply { if (terminou) add(c.numero) }.sorted()
+        val nova = Leitura(c.obra_id, c.id, c.numero, if (terminou) 1f else 0f, lidos, Instant.now().toString())
+        leituras[c.obra_id] = nova
+        escopo.launch { runCatching { Repo.salvarLeitura(nova) } }
+    }
+
+    fun lancar(bloco: suspend CoroutineScope.() -> Unit) { escopo.launch { bloco() } }
+}
+
+/** Capítulo salvo no aparelho para ler sem internet. */
+@Serializable
+data class Baixado(
+    val obra_id: Long,
+    val obra_titulo: String,
+    val capa: String? = null,
+    val tipo: String = "manhwa",
+    val cap_id: Long,
+    val numero: Double,
+    val titulo: String? = null,
+    val arquivos: List<String> = emptyList(),
+    val em: Long = 0,
+)
+
+object Downloads {
+    val itens = mutableStateMapOf<Long, Baixado>()          // chave: id do capítulo
+    val progresso = mutableStateMapOf<Long, String>()       // "3/12", "Erro"
+    private lateinit var pasta: File
+    private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun iniciar(ctx: Context) {
+        if (::pasta.isInitialized) return
+        pasta = File(ctx.filesDir, "offline").apply { mkdirs() }
+        Prefs.texto("downloads")?.let { txt ->
+            runCatching { Api.json.decodeFromString<Map<Long, Baixado>>(txt) }.getOrNull()?.let { itens.putAll(it) }
+        }
+    }
+
+    private fun salvar() = Prefs.texto("downloads", Api.json.encodeToString(itens.toMap()))
+
+    fun baixar(obra: Obra, caps: List<Capitulo>, aoTerminar: (Int) -> Unit) {
+        escopo.launch {
+            var ok = 0
+            for (c in caps) {
+                if (itens.containsKey(c.id)) continue
+                try {
+                    val cap = Repo.capitulo(c.id) ?: continue
+                    if (cap.paginas.isEmpty()) continue
+                    val dir = File(pasta, "o${obra.id}-c${c.id}").apply { mkdirs() }
+                    val arquivos = mutableListOf<String>()
+                    cap.paginas.forEachIndexed { n, url ->
+                        withContext(Dispatchers.Main) { progresso[c.id] = "${n + 1}/${cap.paginas.size}" }
+                        val ext = url.substringBefore('?').substringAfterLast('.', "jpg").lowercase().takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif", "avif") } ?: "jpg"
+                        val f = File(dir, String.format("%03d.%s", n + 1, ext))
+                        if (!f.exists() || f.length() == 0L) baixarArquivo(url, f)
+                        arquivos += f.absolutePath
+                    }
+                    val b = Baixado(obra.id, obra.titulo, obra.capa_url, obra.tipo, cap.id, cap.numero, cap.titulo, arquivos, System.currentTimeMillis())
+                    withContext(Dispatchers.Main) { itens[c.id] = b; progresso.remove(c.id); salvar() }
+                    ok++
+                } catch (e: Exception) {
+                    withContext(Dispatchers.Main) { progresso[c.id] = "Erro" }
+                }
+            }
+            withContext(Dispatchers.Main) { aoTerminar(ok) }
+        }
+    }
+
+    private suspend fun baixarArquivo(url: String, destino: File) {
+        var ultimo: Exception? = null
+        repeat(3) { tentativa ->
+            try {
+                val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android) MotiScanApp").build()
+                Api.http.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+                    val tmp = File(destino.path + ".parte")
+                    r.body!!.byteStream().use { entrada -> FileOutputStream(tmp).use { saida -> entrada.copyTo(saida) } }
+                    if (!tmp.renameTo(destino)) throw java.io.IOException("não salvou a página")
+                }
+                return
+            } catch (e: Exception) {
+                ultimo = e
+                delay(800L * (tentativa + 1))
+            }
+        }
+        throw ultimo ?: java.io.IOException("falha no download")
+    }
+
+    fun apagar(capIds: Collection<Long>) {
+        capIds.forEach { id ->
+            itens[id]?.let { b -> File(pasta, "o${b.obra_id}-c${b.cap_id}").deleteRecursively() }
+            itens.remove(id)
+        }
+        salvar()
+    }
+
+    fun espacoUsado(): Long = if (::pasta.isInitialized) pasta.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+}

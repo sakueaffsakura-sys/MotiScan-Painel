@@ -5,19 +5,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".MotiApp"
         android:label="MotiScan"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Tema"
-        android:hardwareAccelerated="true"
         android:allowBackup="true"
-        android:networkSecurityConfig="@xml/rede">
+        android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
-            android:windowSoftInputMode="adjustResize"
-            android:screenOrientation="unspecified">
+            android:launchMode="singleTop"
+            android:theme="@style/Tema.Abertura"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
