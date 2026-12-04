@@ -166,7 +166,8 @@ fun AppMoti() {
         }
 
         if (mostrarEntrada) TelaEntrada(aoExplorar = { Prefs.explorou = true; mostrarEntrada = false })
-        if (pronto && !mostrarEntrada) Popups(nav)
+        if (pronto && emManutencao()) TelaManutencao()
+        else if (pronto && !mostrarEntrada) Popups(nav)
         FolhaLoginHost()
         AvisoHost()
         AnimatedVisibility(!pronto, exit = fadeOut(tween(450)) + scaleOut(targetScale = 1.08f, animationSpec = tween(450))) { Abertura() }
@@ -225,6 +226,7 @@ private fun Popups(nav: NavController) {
     val ctx = LocalContext.current
     var sino by remember { mutableStateOf(!Prefs.sinoPerguntado) }
     var promo by remember { mutableStateOf<Anuncio?>(null) }
+    var atualizar by remember { mutableStateOf<Long?>(null) }
     val pedirPermissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         Prefs.alertas = ok
         Estado.avisar(if (ok) "Notificações ativadas 🔔" else "Notificações desativadas")
@@ -233,6 +235,13 @@ private fun Popups(nav: NavController) {
         if (!sino) {
             delay(700)
             val hoje = LocalDate.now().toString()
+            // o painel mandou avisar de uma versão nova (1x por dia)
+            val nova = versaoParaAtualizar(ctx)
+            if (nova != null && Prefs.texto("atualizar_$nova") != hoje) {
+                Prefs.texto("atualizar_$nova", hoje)
+                atualizar = nova
+                return@LaunchedEffect
+            }
             promo = runCatching { Repo.anuncios(listOf("popup")).firstOrNull() }.getOrNull()
                 ?.takeIf { Prefs.texto("popup_${it.id}") != hoje }
                 ?.also { Prefs.texto("popup_${it.id}", hoje) }
@@ -263,6 +272,7 @@ private fun Popups(nav: NavController) {
             }
         }
     }
+    atualizar?.let { v -> DialogoAtualizar(v) { atualizar = null } }
     promo?.let { p ->
         Dialog(onDismissRequest = { promo = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {

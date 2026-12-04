@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Forum
@@ -106,6 +107,11 @@ fun TelaMais(nav: NavController) {
         redes.forEach { (k, n, ic) ->
             val link = Estado.config[k]
             if (!link.isNullOrBlank()) ItemMenu(ic, n, externo = true) { abrirExterno(ctx, link) }
+        }
+        versaoParaAtualizar(ctx)?.let { v ->
+            ItemMenu(Icons.Outlined.SystemUpdate, "Atualizar o app (versão 2.0.$v)", externo = true) {
+                abrirExterno(ctx, Estado.config["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK)
+            }
         }
         ItemMenu(Icons.Outlined.CleaningServices, "Limpar imagens guardadas") {
             ctx.imageLoader.memoryCache?.clear()

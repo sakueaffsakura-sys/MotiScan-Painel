@@ -108,7 +108,7 @@ class InicioVM : ViewModel() {
 
     private fun carregarTopo() {
         viewModelScope.launch { destaques = runCatching { Repo.destaques(tipo) }.getOrDefault(emptyList()) }
-        viewModelScope.launch { promos = Repo.promos() }
+        viewModelScope.launch { promos = Repo.promos("topo") }
     }
 
     fun trocarTipo(t: String) {
@@ -173,6 +173,7 @@ fun TelaInicio(nav: NavController) {
             Spacer(Modifier.width(20.dp))
             Text("Em alta", Modifier.toque { nav.navigate("lista/alta") }, fontSize = 15.5.sp)
         }
+        FaixaAvisoPainel(Modifier.padding(start = 15.dp, end = 15.dp, bottom = 10.dp))
         val itens = montar(vm.grade.obras, vm.promos)
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),

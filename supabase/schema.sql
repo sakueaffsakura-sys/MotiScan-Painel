@@ -122,3 +122,44 @@ create policy midia_admin on storage.objects for all
   using (bucket_id = 'midia' and public.eh_admin()) with check (bucket_id = 'midia' and public.eh_admin());
 drop policy if exists midia_ler on storage.objects;
 create policy midia_ler on storage.objects for select using (bucket_id = 'midia');
+
+-- ===== Números do app para o painel (só equipe/admin) =====
+create or replace function public.estatisticas_app()
+returns json language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (select eh_admin()) then raise exception 'Somente administradores'; end if;
+  return json_build_object(
+    'leitores', (select count(*) from perfis),
+    'novos_7d', (select count(*) from perfis where created_at > now() - interval '7 days'),
+    'salvos', (select count(*) from favoritos),
+    'alertas', (select count(*) from favoritos where alertas),
+    'lendo', (select count(*) from leituras),
+    'ativos_7d', (select count(distinct user_id) from leituras where atualizado_em > now() - interval '7 days'),
+    'curtidas', (select count(*) from avaliacoes where valor > 0),
+    'nao_curtidas', (select count(*) from avaliacoes where valor < 0),
+    'top_salvas', coalesce((select json_agg(t) from (
+        select o.id, o.titulo, o.capa_url, count(*) as n from favoritos f join obras o on o.id = f.obra_id
+        group by o.id order by n desc limit 5) t), '[]'::json),
+    'top_curtidas', coalesce((select json_agg(t) from (
+        select o.id, o.titulo, o.capa_url, count(*) filter (where a.valor > 0) as n, count(*) filter (where a.valor < 0) as neg
+        from avaliacoes a join obras o on o.id = a.obra_id
+        group by o.id order by n desc, neg asc limit 5) t), '[]'::json)
+  );
+end $$;
+
+create or replace function public.estatisticas_obra(p_obra bigint)
+returns json language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (select eh_equipe()) then raise exception 'Somente a equipe'; end if;
+  return json_build_object(
+    'salvos', (select count(*) from favoritos where obra_id = p_obra),
+    'alertas', (select count(*) from favoritos where obra_id = p_obra and alertas),
+    'lendo', (select count(*) from leituras where obra_id = p_obra),
+    'curtidas', (select count(*) from avaliacoes where obra_id = p_obra and valor > 0),
+    'nao_curtidas', (select count(*) from avaliacoes where obra_id = p_obra and valor < 0)
+  );
+end $$;
+revoke execute on function public.estatisticas_app() from public, anon;
+revoke execute on function public.estatisticas_obra(bigint) from public, anon;
+grant execute on function public.estatisticas_app() to authenticated;
+grant execute on function public.estatisticas_obra(bigint) to authenticated;

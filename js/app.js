@@ -73,6 +73,7 @@ function campoHtml(c, v) {
     case 'imagem': return `<label>${c.l}<div class="up"><img class="prev" src="${esc(val)}" ${val ? '' : 'hidden'}/>
       <input type="file" accept="image/*" data-img="${c.k}"/><input name="${c.k}" value="${esc(val)}" placeholder="ou cole uma URL"/></div></label>`;
     case 'numero': return `<label>${c.l}<input type="number" step="any" name="${c.k}" value="${esc(val)}" ${c.req ? 'required' : ''}/></label>`;
+    case 'nota': return `<p class="nota">${c.l}</p>`;
     default: return `<label>${c.l}<input name="${c.k}" value="${esc(val)}" ${c.req ? 'required' : ''}/></label>`;
   }
 }
@@ -91,7 +92,7 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
     const f = e.target; const btn = $('#salvar'); btn.disabled = true; btn.textContent = 'Salvando…';
     try {
       const dados = {};
-      for (const c of campos) {
+      for (const c of campos.filter((c2) => c2.k)) {
         const el = f.elements[c.k];
         if (c.t === 'bool') dados[c.k] = el.checked;
         else if (c.t === 'categoria') dados[c.k] = el.value ? Number(el.value) : null;
@@ -251,7 +252,7 @@ async function paginaPainel() {
   ];
   $('#pagina').innerHTML = `
     <div class="cab"><div><h1 class="titulo">Painel</h1>
-      <p class="desc">Gerencie as obras, usuários, categorias, anúncios, Ads Unity, moderado e as configurações do site.</p></div>
+      <p class="desc">Gerencie as obras, usuários, categorias, anúncios, o app Android, moderado e as configurações.</p></div>
       <img src="assets/moti.webp" class="moti-cab" alt=""/></div>
     <div class="stats">${cards.map(([t, n, ic, cor, fundo, barra]) => `
       <div class="stat"><div class="bola" style="background:${fundo};color:${cor};box-shadow:0 0 18px ${fundo}"><i data-lucide="${ic}"></i></div>
@@ -266,7 +267,9 @@ async function paginaPainel() {
     <div class="duas">
       <div class="caixa"><h2><i data-lucide="sparkles"></i> Últimas obras</h2><div id="ultimas" class="lista"><p class="vazio">Carregando…</p></div></div>
       <div class="caixa"><h2><i data-lucide="shield-alert"></i> Aguardando moderação</h2><div id="pendentes" class="lista"><p class="vazio">Carregando…</p></div></div>
-    </div>`;
+    </div>
+    ${caixaApp()}`;
+  carregarCaixaApp();
   const novos = { obra: () => formObra(), cat: () => formCategoria(), anuncio: () => formAnuncio() };
   $$('[data-acao]').forEach((b) => (b.onclick = () => {
     const [tipo, alvo] = b.dataset.acao.split(':');
@@ -291,6 +294,76 @@ async function paginaPainel() {
   $('#pendentes').innerHTML = pend?.length ? pend.map((m) => `<a class="item" href="#moderado">
       <span class="tag">${esc(m.tipo)}</span><div><b>${curto(m.conteudo, 60)}</b><small>${esc(m.autor || 'anônimo')}</small></div></a>`).join('')
     : '<p class="vazio">Tudo limpo por aqui ✨</p>';
+}
+
+// ================= APP ANDROID (no Painel) =================
+const REPO_GH = 'sakueaffsakura-sys/MotiScan-Painel';
+const APK_URL = `https://github.com/${REPO_GH}/releases/download/app-leitor/MotiScan.apk`;
+const caixaApp = () => `
+  <div class="caixa caixa-app"><h2><i data-lucide="smartphone"></i> App Android</h2>
+    <div class="app-topo">
+      <img src="assets/moti.webp" class="app-icone" alt=""/>
+      <div class="app-info"><b>MotiScan para Android</b><small id="app-ver">Buscando a versão…</small><small id="app-aviso" class="app-aviso"></small></div>
+      <div class="app-botoes">
+        <a class="btn btn-rosa" href="${APK_URL}"><i data-lucide="download"></i> Baixar APK</a>
+        <button class="btn" id="app-copiar"><i data-lucide="link"></i> Copiar link</button>
+        <button class="btn" id="app-avisar" disabled><i data-lucide="bell-ring"></i> Avisar atualização no app</button>
+      </div>
+    </div>
+    <div class="app-nums" id="app-nums"><p class="vazio">Carregando os números do app…</p></div>
+    <div class="duas app-tops">
+      <div><h3><i data-lucide="heart"></i> Mais salvas</h3><div id="top-salvas" class="lista"></div></div>
+      <div><h3><i data-lucide="thumbs-up"></i> Mais curtidas</h3><div id="top-curtidas" class="lista"></div></div>
+    </div>
+  </div>`;
+
+async function carregarCaixaApp() {
+  $('#app-copiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(APK_URL); toast('Link do APK copiado! 🌸'); } catch { prompt('Copie o link do APK:', APK_URL); }
+  };
+  const [rel, cfg, est] = await Promise.all([
+    fetch(`https://api.github.com/repos/${REPO_GH}/releases/tags/app-leitor`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    sb.from('configuracoes').select('chave, valor').in('chave', ['app_versao', 'app_link']),
+    sb.rpc('estatisticas_app'),
+  ]);
+  if (!$('#app-nums')) return; // saiu da página
+  // versão publicada (o GitHub monta o APK a cada mudança no app)
+  const asset = rel?.assets?.find((a) => a.name === 'MotiScan.apk');
+  const versao = Number((rel?.body || '').match(/2\.0\.(\d+)/)?.[1] || 0);
+  const v = {}; (cfg.data || []).forEach((l) => (v[l.chave] = l.valor));
+  const avisada = Number(v.app_versao || 0);
+  $('#app-ver').textContent = asset
+    ? `Versão 2.0.${versao || '?'} · ${(asset.size / 1048576).toFixed(1).replace('.', ',')} MB · atualizado em ${data(asset.updated_at)} · ${asset.download_count.toLocaleString('pt-BR')} download(s)`
+    : 'Não consegui consultar o GitHub agora — o botão Baixar APK continua funcionando.';
+  const b = $('#app-avisar');
+  if (versao && versao > avisada) {
+    $('#app-aviso').textContent = avisada ? `Os leitores foram avisados até a versão 2.0.${avisada}.` : 'Os leitores ainda não foram avisados de nenhuma versão.';
+    b.disabled = false;
+    b.onclick = async () => {
+      if (!confirm(`Mostrar "Atualização disponível" para quem estiver com versão anterior à 2.0.${versao}?`)) return;
+      const linhas = [{ chave: 'app_versao', valor: String(versao) }];
+      if (!v.app_link) linhas.push({ chave: 'app_link', valor: APK_URL });
+      if (erro((await sb.from('configuracoes').upsert(linhas)).error)) return;
+      toast('Pronto! O app vai pedir para atualizar 📲');
+      b.disabled = true; $('#app-aviso').textContent = `Os leitores foram avisados da versão 2.0.${versao}.`;
+    };
+  } else if (versao) $('#app-aviso').textContent = 'Os leitores já foram avisados da versão mais nova ✔';
+
+  // números do app
+  if (est.error) return ($('#app-nums').innerHTML = `<p class="vazio">Erro: ${esc(est.error.message)}</p>`);
+  const e = est.data;
+  const nums = [
+    ['users', 'Contas', e.leitores, `+${e.novos_7d} em 7 dias`], ['book-open-check', 'Lendo', e.lendo, `${e.ativos_7d} leram em 7 dias`],
+    ['heart', 'Obras salvas', e.salvos, 'na lista dos leitores'], ['bell-ring', 'Sino ligado', e.alertas, 'avisos de capítulo novo'],
+    ['thumbs-up', 'Curtidas', e.curtidas, 'nas páginas das obras'], ['thumbs-down', 'Não curtidas', e.nao_curtidas, 'nas páginas das obras'],
+  ];
+  $('#app-nums').innerHTML = nums.map(([ic, n, val, sub]) => `<div class="app-num"><i data-lucide="${ic}"></i>
+    <div><b>${Number(val || 0).toLocaleString('pt-BR')}</b><span>${n}</span><small>${sub}</small></div></div>`).join('');
+  const top = (lista, txt) => (lista?.length ? lista.map((o) => `<a class="item" href="#obra/${o.id}">
+      <img src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/><div><b>${esc(o.titulo)}</b><small>${txt(o)}</small></div></a>`).join('')
+    : '<p class="vazio">Ainda ninguém por aqui 🌸</p>');
+  $('#top-salvas').innerHTML = top(e.top_salvas, (o) => `${o.n} leitor(es) salvaram`);
+  $('#top-curtidas').innerHTML = top(e.top_curtidas, (o) => `👍 ${o.n} · 👎 ${o.neg}`);
 }
 
 // ================= 2. OBRAS =================
@@ -748,8 +821,9 @@ async function paginaObra(id, abaInicial = 'info') {
             <label>Slug (endereço no site)<input name="slug" value="${esc(o.slug)}" placeholder="gerado pelo título"/></label>
             <label>Visualizações<input name="visualizacoes" type="number" min="0" value="${esc(o.visualizacoes ?? 0)}"/></label>
           </div>
-          <label class="check"><input type="checkbox" name="destaque" ${o.destaque ? 'checked' : ''}/> Destaque na página inicial</label>
+          <label class="check"><input type="checkbox" name="destaque" ${o.destaque ? 'checked' : ''}/> Destaque — aparece na vitrine do Início e de Destaques no app</label>
           <label class="check"><input type="checkbox" name="comentarios" ${o.comentarios !== false ? 'checked' : ''}/> Permitir comentários</label>
+          ${nova ? '' : '<div class="obra-app" id="obra-app"><b><i data-lucide="smartphone"></i> No app</b><span>Carregando…</span></div>'}
         </div>
       </section>
 
@@ -802,6 +876,11 @@ async function paginaObra(id, abaInicial = 'info') {
   // contador da sinopse e cor do status
   const cont = () => ($('#contador').textContent = `${$('#sinopse').value.length} / 2000`);
   $('#sinopse').oninput = cont; cont();
+  if (!nova) sb.rpc('estatisticas_obra', { p_obra: o.id }).then(({ data: n, error: e2 }) => {
+    const el = $('#obra-app span'); if (!el) return;
+    el.innerHTML = e2 ? esc(e2.message) : [['heart', n.salvos, 'salvaram'], ['bell-ring', n.alertas, 'com sino'], ['book-open-check', n.lendo, 'lendo'],
+      ['thumbs-up', n.curtidas, 'curtiram'], ['thumbs-down', n.nao_curtidas, 'não curtiram']].map(([ic, val, t]) => `<em><i data-lucide="${ic}"></i> ${val} ${t}</em>`).join('');
+  });
   const f = $('#form-obra');
   f.elements.publicacao.onchange = (e) => ($('#ponto-pub').className = 'ponto ' + PUBLICACAO[e.target.value][1]);
 
@@ -1067,7 +1146,7 @@ function verCapitulo(c) {
 
 // ================= 3. USUÁRIOS =================
 async function paginaUsuarios() {
-  $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas cadastradas no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '', 'users')}
+  $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas criadas no app e no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '', 'users')}
     <div class="caixa"><div class="barra-topo">
       <input id="busca" placeholder="Buscar por nome ou e-mail…"/>
       <select id="f-cargo"><option value="">Todos os cargos</option><option>admin</option><option>moderador</option><option>leitor</option></select>
@@ -1135,14 +1214,20 @@ async function paginaCategorias() {
 }
 
 // ================= 5. ANÚNCIOS =================
-const POSICOES = [['topo', 'Topo do site'], ['lateral', 'Lateral'], ['leitor', 'Dentro do leitor'], ['popup', 'Pop-up']];
+const POSICOES = [
+  ['topo', 'App · faixas no Início'], ['lateral', 'App · carrossel em Destaques'],
+  ['leitor', 'App · fim do capítulo (leitor)'], ['popup', 'App · pop-up ao abrir (1x por dia)'],
+];
 function formAnuncio(a = null) {
   formulario({
     titulo: a ? 'Editar anúncio' : 'Novo anúncio', valores: a || {}, pasta: 'anuncios',
     campos: [
       { k: 'titulo', l: 'Título', req: true }, { k: 'link', l: 'Link de destino' },
       { k: 'imagem_url', l: 'Imagem / banner', t: 'imagem' },
-      { k: 'posicao', l: 'Posição', t: 'select', op: POSICOES }, { k: 'ativo', l: 'Ativo', t: 'bool' },
+      { k: 'posicao', l: 'Onde aparece', t: 'select', op: POSICOES }, { k: 'ativo', l: 'Ativo', t: 'bool' },
+      { t: 'nota', l: `<b>Como fica no app:</b><br>• <b>Faixas</b> (Início, Destaques e fim do capítulo): faixa colorida com o título em letras grandes e a imagem pequena à direita (imagem quadrada ou capa).<br>
+        • <b>Pop-up</b>: imagem em pé (proporção 4:5) com o título por cima e o botão <i>LER AGORA</i> levando ao link.<br>
+        • <b>Link</b>: endereço de site, ou <code>#obra/ID</code> para abrir uma obra dentro do app.` },
     ],
     aoSalvar: async (d) => {
       const { error } = a ? await sb.from('anuncios').update(d).eq('id', a.id) : await sb.from('anuncios').insert(d);
@@ -1152,7 +1237,7 @@ function formAnuncio(a = null) {
   });
 }
 async function paginaAnuncios() {
-  $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Banners e avisos exibidos no site.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
+  $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Faixas e pop-ups exibidos no app Android.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
     <div id="ans" class="grade-anuncios"><p class="vazio">Carregando…</p></div>`;
   $('#novo').onclick = () => formAnuncio();
   const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
@@ -1172,7 +1257,7 @@ async function paginaAnuncios() {
 // ================= 6. ADS UNITY =================
 const TIPOS_AD = [['banner', 'Banner'], ['interstitial', 'Intersticial'], ['rewarded', 'Recompensado']];
 async function paginaAds() {
-  $('#pagina').innerHTML = `${cabecalho('Ads Unity', 'Game IDs e placements do Unity Ads usados pelo app.', '<button class="btn btn-primario" id="novo">+ Novo placement</button>', 'box')}
+  $('#pagina').innerHTML = `${cabecalho('Ads Unity', 'Game IDs e placements do Unity Ads. O app nativo ainda não mostra Unity Ads — fica guardado para quando entrar.', '<button class="btn btn-primario" id="novo">+ Novo placement</button>', 'box')}
     <div class="caixa"><div id="tab" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
   const form = (a = null) => formulario({
     titulo: a ? 'Editar placement' : 'Novo placement', valores: a || {},
@@ -1360,16 +1445,21 @@ async function verModeracao(m, decidir) {
 
 // ================= 8. CONFIGURAÇÃO =================
 const CONFIGS = [
+  { t: 'nota', l: '<b class="nota-tit">Geral</b>' },
   { k: 'nome_site', l: 'Nome do site', padrao: 'MotiScan' },
   { k: 'slogan', l: 'Slogan', padrao: 'Scan de Shoujo' },
   { k: 'logo_url', l: 'Logo', t: 'imagem' },
-  { k: 'aviso_global', l: 'Aviso no topo do site', t: 'textarea' },
-  { k: 'discord', l: 'Link do Discord' }, { k: 'instagram', l: 'Link do Instagram' },
-  { k: 'apoio', l: 'Link de apoio (Pix, Ko-fi…)' },
-  { k: 'manutencao', l: 'Site em manutenção', t: 'bool', padrao: false },
+  { t: 'nota', l: '<b class="nota-tit">📱 App Android</b>' },
+  { k: 'aviso_global', l: 'Aviso — aparece numa faixa no topo do Início do app (a pessoa pode fechar)', t: 'textarea' },
+  { k: 'discord', l: 'Link do Discord — faixa na página da obra e menu Mais' },
+  { k: 'instagram', l: 'Link do Instagram — menu Mais' },
+  { k: 'apoio', l: 'Link de apoio (Pix, Ko-fi…) — menu Mais' },
+  { k: 'app_versao', l: 'Versão mais nova do app — quem tiver uma versão menor vê “Atualização disponível” (use o botão no Painel)', t: 'numero' },
+  { k: 'app_link', l: 'Link para baixar o APK', padrao: APK_URL },
+  { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false },
 ];
 async function paginaConfig() {
-  $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais do site.', '', 'settings')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
+  $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais e do app Android.', '', 'settings')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
   const { data: linhas } = await sb.from('configuracoes').select('*');
   const v = {}; (linhas || []).forEach((l) => (v[l.chave] = l.valor));
   $('#cfg').innerHTML = `<form id="form-cfg">${CONFIGS.map((c) => {
@@ -1385,7 +1475,7 @@ async function paginaConfig() {
     const f = e.target; const btn = $('#salvar-cfg'); btn.disabled = true; btn.textContent = 'Salvando…';
     try {
       const linhasNovas = [];
-      for (const c of CONFIGS) {
+      for (const c of CONFIGS.filter((c2) => c2.k)) {
         let valor;
         if (c.t === 'bool') valor = String(f.elements[c.k].checked);
         else if (c.t === 'imagem') { const a = f.querySelector(`[data-img="${c.k}"]`).files[0]; valor = a ? await upload(a, 'site') : f.elements[c.k].value.trim(); }

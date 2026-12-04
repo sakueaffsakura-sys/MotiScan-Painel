@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,7 @@ import androidx.navigation.NavController
 import com.motiscan.app.dados.Capitulo
 import com.motiscan.app.dados.Downloads
 import com.motiscan.app.dados.Estado
+import com.motiscan.app.dados.Promo
 import com.motiscan.app.dados.Repo
 import com.motiscan.app.dados.msgErro
 import com.motiscan.app.dados.num
@@ -69,8 +71,13 @@ class LeitorVM(val capId: Long) : ViewModel() {
     var todos by mutableStateOf<List<Capitulo>>(emptyList()); private set
     var offline by mutableStateOf(false); private set
     var erro by mutableStateOf<String?>(null); private set
+    var promo by mutableStateOf<Promo?>(null); private set
 
     init {
+        // anúncio "Fim do capítulo" do painel
+        viewModelScope.launch {
+            promo = runCatching { Repo.anuncios(listOf("leitor")).firstOrNull() }.getOrNull()?.let { Promo(it.titulo, null, it.imagem_url, it.link) }
+        }
         viewModelScope.launch {
             val local = Downloads.itens[capId]
             if (local != null) {
@@ -146,7 +153,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                     val p = c.paginas[i]
                     PaginaImagem(if (p.startsWith("/")) File(p) else p)
                 }
-                item { FimCapitulo(c, proximo, aoProximo = { proximo?.let(irPara) }, aoVoltar = { nav.popBackStack() }) }
+                item { FimCapitulo(c, proximo, vm.promo, nav, aoProximo = { proximo?.let(irPara) }, aoVoltar = { nav.popBackStack() }) }
             }
             vm.erro != null -> Vazio(Icons.Outlined.WifiOff, vm.erro ?: "", "Baixe capítulos para ler sem conexão.", Modifier.align(Alignment.Center), botao = "Meus downloads") {
                 nav.navigate("minhas?aba=downloads")
@@ -202,7 +209,8 @@ private fun BotaoLeitor(texto: String, ativo: Boolean, antes: Boolean, onClick: 
 }
 
 @Composable
-private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, aoProximo: () -> Unit, aoVoltar: () -> Unit) {
+private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, promo: Promo?, nav: NavController, aoProximo: () -> Unit, aoVoltar: () -> Unit) {
+    val ctx = LocalContext.current
     Column(
         Modifier.fillMaxWidth().background(Fundo).padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 120.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,6 +225,10 @@ private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, aoProximo: () -> Unit, 
             Text("Você está em dia! Ative as notificações para saber do próximo.", fontSize = 13.sp, color = Mudo, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
             BotaoCinza("Voltar à obra", Modifier.fillMaxWidth(), onClick = aoVoltar)
+        }
+        if (promo != null) {
+            Spacer(Modifier.height(22.dp))
+            FaixaPromo(promo, 0) { abrirLink(ctx, nav, promo.link) }
         }
     }
 }

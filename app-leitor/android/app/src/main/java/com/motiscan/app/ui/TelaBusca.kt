@@ -151,7 +151,7 @@ class DestaquesVM : ViewModel() {
     var cartoes by mutableStateOf<List<Obra>?>(null); private set
 
     init {
-        viewModelScope.launch { promos = Repo.promos() }
+        viewModelScope.launch { promos = Repo.promos("lateral") }
         viewModelScope.launch {
             vitrine = runCatching {
                 Repo.obras("destaque" to "eq.true", ordem = "visualizacoes.desc", qtd = 10)

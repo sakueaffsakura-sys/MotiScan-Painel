@@ -69,8 +69,9 @@ object Repo {
     suspend fun anuncios(posicoes: List<String>): List<Anuncio> =
         Api.lista<Anuncio>("anuncios", "select" to "id,titulo,link,imagem_url,posicao", "posicao" to "in.(${posicoes.joinToString(",")})", "order" to "created_at.desc", "limit" to "6")
 
-    suspend fun promos(): List<Promo> {
-        val lista = runCatching { anuncios(listOf("topo", "lateral", "leitor")) }.getOrDefault(emptyList())
+    /** Faixas promocionais. Posições do painel: topo = Início, lateral = Destaques, leitor = fim do capítulo. */
+    suspend fun promos(posicao: String): List<Promo> {
+        val lista = runCatching { anuncios(listOf(posicao)) }.getOrDefault(emptyList())
             .map { Promo(it.titulo, null, it.imagem_url, it.link) }.toMutableList()
         Estado.config["discord"]?.takeIf { it.isNotBlank() }?.let { lista += Promo("Entre no Discord", "Converse com a equipe e outros leitores", null, it) }
         if (lista.isEmpty()) lista += Promo("Novos capítulos", "Veja o que saiu hoje na MotiScan", null, "#lista/novos")
