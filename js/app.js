@@ -25,11 +25,15 @@ let cargoAtual = null;
 const ROTAS_MODERADOR = ['obras', 'obra'];
 const ehAdmin = () => cargoAtual === 'admin';
 
+// [rota, nome, ícone, seção do menu]
 const MENU = [
-  ['painel', 'Painel', 'house'], ['obras', 'Obras', 'book-open'], ['usuarios', 'Usuários', 'users'],
-  ['categorias', 'Categorias', 'tag'], ['vitrine', 'Vitrine', 'gallery-horizontal'], ['gemas', 'Gemas', 'gem'], ['anuncios', 'Anúncios', 'megaphone'], ['ads', 'Ads Unity', 'box'],
-  ['moderado', 'Moderado', 'shield-check'], ['config', 'Configuração', 'settings'],
+  ['painel', 'Painel', 'house', ''],
+  ['obras', 'Obras', 'book-open', 'Conteúdo'], ['categorias', 'Categorias', 'tag', 'Conteúdo'], ['vitrine', 'Vitrine', 'gallery-horizontal', 'Conteúdo'],
+  ['usuarios', 'Usuários', 'users', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
+  ['anuncios', 'Anúncios', 'megaphone', 'Divulgação'], ['ads', 'Ads Unity', 'box', 'Divulgação'],
+  ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
 ];
+let pendentesMod = 0;
 const STATUS_OBRA = { em_andamento: 'Em andamento', completo: 'Completo', hiato: 'Hiato' };
 
 // ================= Utilidades =================
@@ -257,8 +261,13 @@ function navegar() {
   }
   const menuAtivo = rota === 'obra' ? 'obras' : rota;
   document.body.dataset.rota = PAGINAS[rota] ? rota : 'painel';
-  $('#menu').innerHTML = MENU.filter(([id]) => ehAdmin() || ROTAS_MODERADOR.includes(id)).map(([id, n, ic]) =>
-    `<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><i data-lucide="${ic}"></i>${n}</a>`).join('');
+  let secao = '';
+  $('#menu').innerHTML = MENU.filter(([id]) => ehAdmin() || ROTAS_MODERADOR.includes(id)).map(([id, n, ic, sec]) => {
+    const titulo = ehAdmin() && sec && sec !== secao ? `<span class="menu-secao">${sec}</span>` : '';
+    secao = sec;
+    const bolha = id === 'moderado' && pendentesMod ? `<em class="menu-bolha">${pendentesMod > 99 ? '99+' : pendentesMod}</em>` : '';
+    return `${titulo}<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><i data-lucide="${ic}"></i><span>${n}</span>${bolha}</a>`;
+  }).join('');
   $('#sidebar').classList.remove('aberta');
   window.scrollTo(0, 0);
   const nomeMenu = MENU.find((m) => m[0] === menuAtivo)?.[1] || 'Painel';
@@ -518,7 +527,7 @@ async function paginaGemas() {
     <div class="caixa caixa-app"><h2><i data-lucide="calendar-check"></i> Check-in diário</h2>
       <p class="desc">No app, o check-in aparece sozinho a cada 24 horas. A pessoa só coleta de novo 24h depois da última coleta; se ficar mais de 48h sem coletar, a sequência volta para o Dia 1. Depois do Dia 7 começa outra rodada.</p>
       <label class="check"><input type="checkbox" id="ck-ativo"/> Check-in ligado no app</label>
-      <div class="ck-dias">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label>Dia ${d}${d === 7 ? ' 👑' : ''}<input type="number" min="0" step="1" data-ck="${d}"/></label>`).join('')}</div>
+      <div class="ck-dias">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label class="ck-dia ${d === 7 ? 'ck-coroa' : ''}"><span class="ck-rot">${d === 7 ? '👑 Dia 7' : 'Dia ' + d}</span><span class="ck-gema">${d === 7 ? '🎁' : '💎'}</span><input type="number" min="0" step="1" data-ck="${d}" aria-label="Gemas do dia ${d}"/></label>`).join('')}</div>
       <div class="ck-rodape"><button class="btn btn-rosa" id="ck-salvar"><i data-lucide="save"></i> Salvar check-in</button><small id="ck-info"></small></div>
     </div>
     <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><p class="vazio">Carregando…</p></div></div>
@@ -1540,10 +1549,31 @@ function verCapitulo(c) {
 async function paginaUsuarios() {
   const vivo = navAtual();
   $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas criadas no app e no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '', 'users')}
+    <div class="resumo-us" id="resumo-us">${[['', 'Todos', 'users'], ['admin', 'Admins', 'crown'], ['moderador', 'Moderadores', 'shield'], ['leitor', 'Leitores', 'book-heart'], ['banido', 'Banidos', 'ban']]
+      .map(([k, n, ic]) => `<button type="button" class="resumo-item r-${k || 'todos'}" data-rcargo="${k}"><i data-lucide="${ic}"></i><span><b id="r-${k || 'todos'}">…</b>${n}</span></button>`).join('')}</div>
     <div class="caixa"><div class="barra-topo">
-      <input id="busca" placeholder="Buscar por nome ou e-mail…"/>
-      <select id="f-cargo"><option value="">Todos os cargos</option><option>admin</option><option>moderador</option><option>leitor</option></select>
+      <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar por nome ou e-mail…"/></div>
+      <select id="f-cargo"><option value="">Todos os cargos</option><option value="admin">Admin</option><option value="moderador">Moderador</option><option value="leitor">Leitor</option></select>
     </div><div id="tab" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
+  // contagem por cargo (os cartões também filtram a lista)
+  const contaCargo = (k) => {
+    let q = sb.from('perfis').select('id', { count: 'exact', head: true });
+    if (k === 'banido') q = q.eq('banido', true); else if (k) q = q.eq('cargo', k);
+    return q.then((r) => r.count ?? 0);
+  };
+  Promise.all(['', 'admin', 'moderador', 'leitor', 'banido'].map(contaCargo)).then((ns) => {
+    if (!vivo()) return;
+    ['todos', 'admin', 'moderador', 'leitor', 'banido'].forEach((k, i) => { const el = $('#r-' + k); if (el) el.textContent = ns[i].toLocaleString('pt-BR'); });
+  });
+  let soBanidos = false;
+  $$('[data-rcargo]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.rcargo; soBanidos = k === 'banido';
+    $('#f-cargo').value = soBanidos ? '' : k; limite = 100;
+    $$('[data-rcargo]').forEach((x) => x.classList.toggle('ativo', x === b)); filtrar();
+  }));
+  // cor do avatar sempre igual para a mesma pessoa
+  const CORES_AV = ['#ff9ad5,#c08cff', '#9fd6ff,#a98bff', '#ffc49a,#ff8fb8', '#8ff0cf,#5fb8ff', '#ffd36b,#ff9a7a', '#d8b4ff,#ff9ad5'];
+  const corAv = (id) => CORES_AV[[...String(id)].reduce((t, c) => t + c.charCodeAt(0), 0) % CORES_AV.length];
   let tm, limite = 100;
   const filtrar = async () => {
     let q = sb.from('perfis').select('*', { count: 'exact' }).order('created_at', { ascending: false }).limit(limite);
@@ -1551,16 +1581,17 @@ async function paginaUsuarios() {
     const b = $('#busca').value.trim().replace(/[,()"\\%*]/g, ' ').trim(), c = $('#f-cargo').value;
     if (b) q = q.or(`nome.ilike.%${b}%,email.ilike.%${b}%`);
     if (c) q = q.eq('cargo', c);
+    if (soBanidos) q = q.eq('banido', true);
     const { data: us, count, error } = await q;
     if (!vivo()) return;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
     const mais = count > us.length ? `<div class="rodape-tab"><span>Mostrando ${us.length} de ${count.toLocaleString('pt-BR')}</span>
       <button class="btn" id="mais-usuarios">Carregar mais</button></div>` : '';
-    $('#tab').innerHTML = us.length ? `<table><thead><tr><th>Usuário</th><th>Cargo</th><th>Desde</th><th>Situação</th><th></th></tr></thead><tbody>
-      ${us.map((u) => `<tr><td><div class="pessoa"><div class="avatar pq">${esc((u.nome || u.email || '?')[0].toUpperCase())}</div>
+    $('#tab').innerHTML = us.length ? `<table class="tab-us"><thead><tr><th>Usuário</th><th>Cargo</th><th>Desde</th><th>Situação</th><th></th></tr></thead><tbody>
+      ${us.map((u) => `<tr class="${u.banido ? 'linha-banida' : ''}"><td><div class="pessoa"><div class="avatar pq" style="background:linear-gradient(135deg,${corAv(u.id)})">${esc((u.nome || u.email || '?')[0].toUpperCase())}</div>
           <div><b>${esc(u.nome || '—')}</b><small>${esc(u.email || '')}</small></div></div></td>
-        <td><select data-cargo="${u.id}" ${u.id === usuarioAtual.id ? 'disabled' : ''}>${['leitor', 'moderador', 'admin'].map((c2) => `<option ${c2 === u.cargo ? 'selected' : ''}>${c2}</option>`).join('')}</select></td>
-        <td>${data(u.created_at)}</td><td>${u.banido ? '<span class="tag vermelha">Banido</span>' : '<span class="tag">Ativo</span>'}</td>
+        <td><select class="sel-cargo cargo-${esc(u.cargo)}" data-cargo="${u.id}" ${u.id === usuarioAtual.id ? 'disabled' : ''}>${[['leitor', '📖 Leitor'], ['moderador', '🛡️ Moderador'], ['admin', '👑 Admin']].map(([c2, n2]) => `<option value="${c2}" ${c2 === u.cargo ? 'selected' : ''}>${n2}</option>`).join('')}</select></td>
+        <td class="nowrap">${data(u.created_at)}</td><td>${u.banido ? '<span class="tag vermelha">Banido</span>' : '<span class="tag verde">Ativo</span>'}</td>
         <td class="nowrap"><button class="btn" data-nome="${u.id}">Renomear</button>
         ${u.id === usuarioAtual.id ? '' : `<button class="btn ${u.banido ? '' : 'btn-perigo'}" data-ban="${u.id}">${u.banido ? 'Desbanir' : 'Banir'}</button>`}</td></tr>`).join('')}
       </tbody></table>${mais}` : '<p class="vazio">Nenhum usuário encontrado.</p>';
@@ -1570,7 +1601,7 @@ async function paginaUsuarios() {
       const u = acha(s.dataset.cargo), antes = u.cargo;
       if (s.value === 'admin' && !confirm(`Tornar ${u.nome || u.email} ADMINISTRADOR? Admins podem apagar obras, mexer em gemas e mudar cargos.`)) { s.value = antes; return; }
       if (erro((await sb.from('perfis').update({ cargo: s.value }).eq('id', u.id)).error)) { s.value = antes; return; }
-      u.cargo = s.value; toast('Cargo atualizado!');
+      u.cargo = s.value; s.className = 'sel-cargo cargo-' + s.value; toast('Cargo atualizado!');
     }));
     $$('[data-ban]').forEach((b2) => (b2.onclick = async () => {
       const u = acha(b2.dataset.ban);
@@ -1584,7 +1615,7 @@ async function paginaUsuarios() {
     }));
   };
   $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { limite = 100; filtrar(); }, 400); };
-  $('#f-cargo').onchange = () => { limite = 100; filtrar(); };
+  $('#f-cargo').onchange = () => { limite = 100; soBanidos = false; $$('[data-rcargo]').forEach((x) => x.classList.toggle('ativo', x.dataset.rcargo === $('#f-cargo').value)); filtrar(); };
   filtrar();
 }
 
@@ -1665,7 +1696,7 @@ async function paginaAnuncios() {
   $('#ans').innerHTML = ans?.length ? ans.map((a) => `<div class="caixa anuncio ${a.ativo ? '' : 'off'}">
       ${a.imagem_url ? `<img src="${esc(a.imagem_url)}"/>` : '<div class="sem-img"><i data-lucide="megaphone"></i></div>'}
       <b>${esc(a.titulo)}</b><small>${esc(POSICOES.find((p) => p[0] === a.posicao)?.[1] || a.posicao)} · ${nomeObra(a.link) ? `abre <a href="${esc(a.link)}">📖 ${esc(nomeObra(a.link))}</a>` : a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>` : 'sem link'}</small>
-      <div class="mini"><label class="check"><input type="checkbox" data-on="${a.id}" ${a.ativo ? 'checked' : ''}/> Ativo</label>
+      <div class="mini"><label class="chave-rot"><span class="chave"><input type="checkbox" data-on="${a.id}" ${a.ativo ? 'checked' : ''}/><span></span></span> ${a.ativo ? 'Ativo' : 'Desligado'}</label>
       <span><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}"><i data-lucide="trash-2"></i></button></span></div></div>`).join('')
     : '<div class="caixa"><p class="vazio">Nenhum anúncio ainda 🌸</p></div>';
   $$('[data-on]').forEach((c) => (c.onchange = async () => {
@@ -1699,8 +1730,8 @@ async function paginaAds() {
   $('#tab').innerHTML = ads?.length ? `<table><thead><tr><th>Game ID</th><th>Placement</th><th>Tipo</th><th>Ativo</th><th>Teste</th><th></th></tr></thead><tbody>
     ${ads.map((a) => `<tr><td><code>${esc(a.game_id)}</code></td><td><code>${esc(a.placement_id)}</code></td>
       <td><span class="tag">${TIPOS_AD.find((t) => t[0] === a.tipo)?.[1]}</span></td>
-      <td><input type="checkbox" class="sw" data-campo="ativo" data-id="${a.id}" ${a.ativo ? 'checked' : ''}/></td>
-      <td><input type="checkbox" class="sw" data-campo="modo_teste" data-id="${a.id}" ${a.modo_teste ? 'checked' : ''}/></td>
+      <td><label class="chave"><input type="checkbox" class="sw" data-campo="ativo" data-id="${a.id}" ${a.ativo ? 'checked' : ''}/><span></span></label></td>
+      <td><label class="chave"><input type="checkbox" class="sw" data-campo="modo_teste" data-id="${a.id}" ${a.modo_teste ? 'checked' : ''}/><span></span></label></td>
       <td class="nowrap"><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
     </tbody></table>` : '<p class="vazio">Nenhum placement cadastrado 🎮</p>';
   $$('.sw').forEach((c) => (c.onchange = async () => {
@@ -1931,6 +1962,10 @@ async function atualizarSino() {
   if (!ehAdmin()) return;
   const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', 'pendente');
   const b = $('#badge'); b.textContent = count > 99 ? '99+' : count; b.classList.toggle('hidden', !count);
+  // mesma contagem numa bolinha no item Moderado do menu
+  pendentesMod = count || 0;
+  const item = $('#menu a[href="#moderado"]');
+  if (item) { item.querySelector('.menu-bolha')?.remove(); if (pendentesMod) item.insertAdjacentHTML('beforeend', `<em class="menu-bolha">${pendentesMod > 99 ? '99+' : pendentesMod}</em>`); }
 }
 $('#sino').onclick = () => (location.hash = 'moderado');
 $('#usuario').onclick = (e) => { e.stopPropagation(); $('#dropdown').classList.toggle('hidden'); };
