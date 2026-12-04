@@ -56,9 +56,35 @@ function cabecalho(titulo, desc, botao = '', icone = 'flower') {
 }
 async function upload(arquivo, pasta) {
   const nome = `${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${arquivo.name.replace(/[^\w.-]/g, '_')}`;
-  const { error } = await sb.storage.from('midia').upload(nome, arquivo);
-  if (error) throw error;
+  // até 3 tentativas: internet de celular costuma falhar no meio de capítulos grandes
+  for (let tentativa = 1; ; tentativa++) {
+    const { error } = await sb.storage.from('midia').upload(nome, arquivo, { cacheControl: '31536000', contentType: arquivo.type || undefined });
+    if (!error) break;
+    if (tentativa >= 3 || /exists|duplicate|policy|row-level/i.test(error.message)) throw error;
+    await new Promise((ok) => setTimeout(ok, 800 * tentativa));
+  }
   return sb.storage.from('midia').getPublicUrl(nome).data.publicUrl;
+}
+// Envia várias páginas ao mesmo tempo (4 por vez), mantendo a ordem original
+async function enviarPaginas(arquivos, pasta, avisar) {
+  const urls = new Array(arquivos.length); let prox = 0, feitas = 0;
+  const trabalhador = async () => {
+    while (prox < arquivos.length) {
+      const i = prox++;
+      urls[i] = await upload(arquivos[i], pasta);
+      avisar(`Enviando páginas… ${++feitas} de ${arquivos.length}`);
+    }
+  };
+  try { await Promise.all(Array.from({ length: Math.min(4, arquivos.length) }, trabalhador)); }
+  catch (e) { prox = arquivos.length; apagarArquivos(urls.filter(Boolean)).catch(() => {}); throw e; } // não deixa páginas soltas
+  return urls;
+}
+// Apaga do bucket "midia" os arquivos que o próprio painel enviou (links de fora são ignorados)
+const PREFIXO_MIDIA = '/storage/v1/object/public/midia/';
+async function apagarArquivos(urls) {
+  const nomes = (urls || []).filter((u) => typeof u === 'string' && u.startsWith(SUPABASE_URL) && u.includes(PREFIXO_MIDIA))
+    .map((u) => decodeURIComponent(u.split(PREFIXO_MIDIA)[1].split('?')[0]));
+  for (let i = 0; i < nomes.length; i += 100) await sb.storage.from('midia').remove(nomes.slice(i, i + 100));
 }
 
 // ---------- Modal com formulário ----------
@@ -109,13 +135,19 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
   };
 }
 function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo', 'modal-cap'); }
-$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fecharModal(); });
+// não fecha a janela no meio de um envio (botão desativado = salvando)
+const modalOcupado = () => !!$('#modal-box').querySelector('#salvar:disabled, #ec-salvar:disabled, #ani-importar:disabled, #bm-importar:disabled');
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !modalOcupado()) fecharModal(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && !modalOcupado()) fecharModal();
+});
 
-async function excluir(tabela, campo, valor, depois) {
-  if (!confirm('Tem certeza que quer excluir?')) return;
+async function excluir(tabela, campo, valor, depois, msg = 'Tem certeza que quer excluir?') {
+  if (!confirm(msg)) return false;
   const { error } = await sb.from(tabela).delete().eq(campo, valor);
-  if (erro(error)) return;
+  if (erro(error)) return false;
   toast('Excluído!'); depois();
+  return true;
 }
 
 // ================= Autenticação =================
@@ -234,7 +266,17 @@ function navegar() {
   (PAGINAS[rota] || paginaPainel)(param, extra);
 }
 const recarregar = () => navegar();
-window.addEventListener('hashchange', () => { if (!$('#tela-app').classList.contains('hidden')) navegar(); });
+// Aviso de alterações não salvas (editor de obra): a página atual troca esta função
+let temAlteracoes = () => false, ultimoHash = location.hash, ignorarHash = false;
+window.addEventListener('hashchange', () => {
+  if (ignorarHash) { ignorarHash = false; return; }
+  if ($('#tela-app').classList.contains('hidden')) return;
+  if (temAlteracoes() && !confirm('Você tem alterações não salvas nesta obra. Sair mesmo assim?')) {
+    ignorarHash = true; location.hash = ultimoHash; return;
+  }
+  temAlteracoes = () => false; ultimoHash = location.hash; navegar();
+});
+window.addEventListener('beforeunload', (e) => { if (temAlteracoes()) { e.preventDefault(); e.returnValue = ''; } });
 $('#menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('aberta'));
 
 // ================= 1. PAINEL =================
@@ -459,12 +501,15 @@ async function paginaGemas() {
     <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><p class="vazio">Carregando…</p></div></div>
     <div class="caixa caixa-app"><h2><i data-lucide="history"></i> Últimas movimentações</h2><div id="g-trans" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
   $('#novo-pacote').onclick = () => formPacote();
-  const [{ data: perfis }, { data: carts }, { data: trans }, { data: pacs }] = await Promise.all([
-    sb.from('perfis').select('id, nome, email').order('created_at', { ascending: false }).limit(1000),
+  const [{ data: carts }, { data: trans }, { data: pacs }] = await Promise.all([
     sb.from('carteiras').select('*').order('gemas', { ascending: false }).limit(200),
     sb.from('transacoes_gemas').select('*').order('created_at', { ascending: false }).limit(60),
     sb.from('pacotes_gemas').select('*').order('ordem').order('gemas'),
   ]);
+  if (!$('#g-saldos')) return; // saiu da página
+  // nomes só de quem aparece nas listas (antes baixava até 1000 perfis e quem passasse disso sumia)
+  const idsQuem = [...new Set([...(carts || []).map((c) => c.user_id), ...(trans || []).flatMap((t) => [t.user_id, t.por]).filter(Boolean)])];
+  const { data: perfis } = idsQuem.length ? await sb.from('perfis').select('id, nome, email').in('id', idsQuem) : { data: [] };
   const quem = {}; (perfis || []).forEach((u) => (quem[u.id] = u));
   // check-in diário
   const { data: ckCfg } = await sb.from('configuracoes').select('chave, valor').in('chave', ['checkin_ativo', 'checkin_recompensas']);
@@ -484,7 +529,17 @@ async function paginaGemas() {
     if (!erro(error)) toast('Check-in salvo! 📅');
   };
   const nomeDe = (id) => esc(quem[id]?.email || quem[id]?.nome || id.slice(0, 8));
-  $('#g-emails').innerHTML = (perfis || []).filter((u) => u.email).map((u) => `<option value="${esc(u.email)}">`).join('');
+  // sugestões de e-mail buscadas no banco enquanto digita
+  let tmEmail;
+  $('#g-email').oninput = () => {
+    clearTimeout(tmEmail);
+    const t = $('#g-email').value.trim().replace(/[,()"\\%*]/g, '');
+    if (t.length < 2) return;
+    tmEmail = setTimeout(async () => {
+      const { data: sug } = await sb.from('perfis').select('email, nome').or(`email.ilike.%${t}%,nome.ilike.%${t}%`).limit(10);
+      $('#g-emails').innerHTML = (sug || []).filter((u) => u.email).map((u) => `<option value="${esc(u.email)}">${esc(u.nome || '')}</option>`).join('');
+    }, 300);
+  };
   $('#g-saldos').innerHTML = carts?.length ? carts.map((c) => `<div class="item"><span class="gema-bola">💎</span>
       <div><b>${nomeDe(c.user_id)}</b><small>${c.gemas.toLocaleString('pt-BR')} gemas · ${atras(c.atualizado_em)}</small></div></div>`).join('')
     : '<p class="vazio">Ninguém tem gemas ainda.</p>';
@@ -501,11 +556,15 @@ async function paginaGemas() {
   $$('[data-pdel]').forEach((b) => (b.onclick = () => excluir('pacotes_gemas', 'id', b.dataset.pdel, recarregar)));
   $('#g-dar').onclick = async () => {
     const email = $('#g-email').value.trim().toLowerCase();
-    const u = (perfis || []).find((x) => (x.email || '').toLowerCase() === email);
     const qtd = parseInt($('#g-qtd').value, 10);
-    if (!u) return toast('Escolha um leitor cadastrado (pelo e-mail).');
+    if (!email) return toast('Digite o e-mail do leitor.');
     if (!qtd) return toast('Informe a quantidade.');
+    const { data: u } = await sb.from('perfis').select('id, email').ilike('email', email.replace(/[%_\\]/g, '\\$&')).maybeSingle();
+    if (!u) return toast('Nenhum leitor cadastrado com esse e-mail.');
+    if (Math.abs(qtd) >= 5000 && !confirm(`Confirmar ${qtd > 0 ? 'dar' : 'tirar'} 💎 ${Math.abs(qtd).toLocaleString('pt-BR')} gemas de ${u.email}?`)) return;
+    const btn = $('#g-dar'); btn.disabled = true;
     const { data: saldo, error } = await sb.rpc('dar_gemas', { p_user: u.id, p_qtd: qtd, p_motivo: $('#g-motivo').value.trim() });
+    btn.disabled = false;
     if (erro(error)) return;
     toast(`Pronto! ${u.email} agora tem 💎 ${saldo}`); recarregar();
   };
@@ -835,7 +894,7 @@ async function buscarBM() {
     e.preventDefault();
     const m = bmLista[b.dataset.bmsinc]; const minha = bmMinhas.get(String(m.id));
     b.disabled = true; b.textContent = 'Puxando…';
-    try { const n = await copiarCapitulos(minha.id, m.id); toast(`${m.title}: capítulos conferidos (${n}) 🌸`); }
+    try { const n = await copiarCapitulos(minha.id, m.id); toast(n ? `${m.title}: ${n} capítulo(s) novo(s) 🌸` : `${m.title}: já estava em dia 🌸`); }
     catch (err) { toast('Erro: ' + err.message); }
     await carregarMinhasBM(); buscarBM();
   }));
@@ -859,11 +918,14 @@ async function copiarCapitulos(obraId, serieId) {
     obra_id: obraId, bettermanga_id: c.id, numero: c.number, titulo: c.title,
     paginas: Array.isArray(c.pages) ? c.pages.filter((u) => typeof u === 'string') : [], created_at: c.created_at,
   }));
+  let novos = 0;
   for (let i = 0; i < linhas.length; i += 100) {
-    const { error } = await sb.from('capitulos').upsert(linhas.slice(i, i + 100), { onConflict: 'bettermanga_id', ignoreDuplicates: true });
+    // com ignoreDuplicates, o select devolve só os capítulos que realmente entraram
+    const { data: d, error } = await sb.from('capitulos').upsert(linhas.slice(i, i + 100), { onConflict: 'bettermanga_id', ignoreDuplicates: true }).select('id');
     if (error) throw error;
+    novos += d?.length || 0;
   }
-  return linhas.length;
+  return novos;
 }
 
 async function importarBM(lista, avisar) {
@@ -897,10 +959,7 @@ async function sincronizarBM(avisar) {
   let novos = 0;
   for (const [i, o] of obras.entries()) {
     avisar(`Conferindo ${i + 1} de ${obras.length}: ${o.titulo}…`);
-    const { count: antes } = await sb.from('capitulos').select('id', { count: 'exact', head: true }).eq('obra_id', o.id);
-    await copiarCapitulos(o.id, o.bettermanga_id);
-    const { count: depois } = await sb.from('capitulos').select('id', { count: 'exact', head: true }).eq('obra_id', o.id);
-    novos += (depois || 0) - (antes || 0);
+    novos += await copiarCapitulos(o.id, o.bettermanga_id);
   }
   return { obras: obras.length, novos };
 }
@@ -1125,7 +1184,7 @@ async function paginaObra(id, abaInicial = 'info') {
     const livres = categorias.filter((c) => !cats.includes(c.id));
     $('#chips-cat').innerHTML = nomesCats(cats).map((n, i) => `<span class="chip-cat">${esc(n)}<button type="button" data-tirar="${cats[i]}"><i data-lucide="x"></i></button></span>`).join('')
       + `<span class="add-cat"><i data-lucide="plus"></i> Adicionar<select id="add-cat"><option value=""></option>${livres.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}<option value="__nova">+ Criar nova…</option></select></span>`;
-    $$('[data-tirar]').forEach((b) => (b.onclick = () => { cats = cats.filter((x) => x != b.dataset.tirar); desenharCats(); }));
+    $$('[data-tirar]').forEach((b) => (b.onclick = () => { cats = cats.filter((x) => x != b.dataset.tirar); sujo = true; desenharCats(); }));
     $('#add-cat').onchange = async (e) => {
       let v = e.target.value;
       if (v === '__nova') {
@@ -1151,6 +1210,11 @@ async function paginaObra(id, abaInicial = 'info') {
   });
   const f = $('#form-obra');
   f.elements.publicacao.onchange = (e) => ($('#ponto-pub').className = 'ponto ' + PUBLICACAO[e.target.value][1]);
+  // marca "não salvo" quando mexem nos dados da obra (a aba Capítulos salva sozinha)
+  let sujo = false;
+  const marcar = (e) => { if (!e.target.closest('[data-painel="capitulos"]')) sujo = true; };
+  f.addEventListener('input', marcar); f.addEventListener('change', marcar);
+  temAlteracoes = () => sujo && !!$('#form-obra');
 
   // salvar
   f.onsubmit = async (e) => {
@@ -1173,15 +1237,24 @@ async function paginaObra(id, abaInicial = 'info') {
       if (nova) {
         const { data: criada, error } = await sb.from('obras').insert(d).select('id').single();
         if (erro(error)) return;
+        sujo = false;
         toast(ehAdmin() ? 'Obra criada! 🌸' : 'Obra enviada para aprovação 🌸'); location.hash = `obra/${criada.id}/capitulos`;
       } else {
         if (erro((await sb.from('obras').update(d).eq('id', o.id)).error)) return;
-        arq.capa = arq.banner = null;
+        arq.capa = arq.banner = null; sujo = false;
         if (ehAdmin()) { Object.assign(o, d); toast('Alterações salvas! 🌸'); } else toast('Enviado para aprovação de um admin 🌸');
       }
     } catch (e2) { toast('Erro: ' + e2.message); } finally { btn.disabled = false; }
   };
-  $('#excluir-obra')?.addEventListener('click', () => excluir('obras', 'id', o.id, () => (location.hash = 'obras')));
+  $('#excluir-obra')?.addEventListener('click', async () => {
+    // guarda os arquivos antes, para limpar o armazenamento depois de apagar
+    const { data: caps } = await sb.rpc('caps_equipe', { p_obra: o.id });
+    // só as páginas dos capítulos (a capa pode estar sendo usada em algum anúncio)
+    const arquivos = (caps || []).flatMap((c) => c.paginas || []);
+    const ok = await excluir('obras', 'id', o.id, () => {}, 'Excluir esta obra? Os capítulos e as páginas enviadas também serão apagados.');
+    if (!ok) return;
+    sujo = false; apagarArquivos(arquivos).catch(() => {}); location.hash = 'obras';
+  });
   if (!nova) prepararFormCapitulo(o);
 }
 
@@ -1269,26 +1342,26 @@ function prepararFormCapitulo(o) {
     if (Number.isNaN(numero)) return toast('Informe o número do capítulo.');
     const links = $('#cap-links').value.split('\n').map((l) => l.trim()).filter((l) => /^https?:\/\//.test(l));
     if (!capArquivos.length && !links.length) return toast('Envie imagens, um .zip/.pdf ou cole os links.');
+    const repetido = capsAtuais.find((c) => Number(c.numero) === numero && c.id !== capEditando?.id);
+    if (repetido && !confirm(`Já existe o capítulo ${numero}. Publicar outro com o mesmo número?`)) return;
     const btn = $('#cap-publicar'); btn.disabled = true;
     const avisar = (t) => ($('#cap-prog').textContent = t);
+    let enviadas = [];
     try {
       let paginas = links;
       if (capArquivos.length) {
         const imgs = await extrairPaginas(capArquivos, avisar);
         if (!imgs.length) throw new Error('nenhuma imagem encontrada nos arquivos');
-        paginas = [];
-        for (const [i, f] of imgs.entries()) {
-          avisar(`Enviando página ${i + 1} de ${imgs.length}…`);
-          paginas.push(await upload(f, `obras/${o.id}/cap-${numero}`));
-        }
+        paginas = enviadas = await enviarPaginas(imgs, `obras/${o.id}/cap-${numero}`, avisar);
       }
       const d = { obra_id: o.id, numero, titulo: $('#cap-tit').value.trim() || null, paginas };
       if ($('#cap-preco')) d.preco = Math.max(0, parseInt($('#cap-preco').value, 10) || 0);
       const { error } = capEditando ? await sb.from('capitulos').update(d).eq('id', capEditando.id) : await sb.from('capitulos').insert(d);
       if (error) throw error;
       toast(!ehAdmin() ? `Capítulo ${numero} enviado para aprovação 🌸` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
+      enviadas = [];
       await carregarCapitulos(o); limpar();
-    } catch (e) { avisar('Erro: ' + e.message); }
+    } catch (e) { avisar('Erro: ' + e.message); if (enviadas.length) apagarArquivos(enviadas).catch(() => {}); }
     btn.disabled = false;
   };
   window.limparFormCapitulo = limpar;
@@ -1362,21 +1435,24 @@ function abrirEditarCapitulo(o, c) {
     if ($('#ec-num').value === '' || Number.isNaN(numero)) return toast('Informe o número do capítulo.');
     const btn = $('#ec-salvar'); btn.disabled = true;
     const avisar = (t) => ($('#ec-prog').textContent = t);
+    let enviadas = [];
     try {
       let lista = paginas.filter((u) => /^https?:\/\//.test(u));
       if (novos.length) {
         const imgs = await extrairPaginas(novos, avisar);
-        for (const [i, f] of imgs.entries()) {
-          avisar(`Enviando página ${i + 1} de ${imgs.length}…`);
-          lista.push(await upload(f, `obras/${o.id}/cap-${numero}`));
-        }
+        enviadas = await enviarPaginas(imgs, `obras/${o.id}/cap-${numero}`, avisar);
+        lista.push(...enviadas);
       }
       const mud = { numero, titulo: $('#ec-tit').value.trim() || null, paginas: lista };
       if ($('#ec-preco')) mud.preco = Math.max(0, parseInt($('#ec-preco').value, 10) || 0);
       const { error } = await sb.from('capitulos').update(mud).eq('id', c.id);
       if (error) throw error;
+      enviadas = [];
+      // admin: as páginas que foram removidas saem também do armazenamento
+      // (moderador não: a mudança ainda vai para aprovação e o capítulo continua usando as antigas)
+      if (ehAdmin()) apagarArquivos((c.paginas || []).filter((u) => !lista.includes(u))).catch(() => {});
       fecharModal(); toast(ehAdmin() ? 'Capítulo salvo! 🌸' : 'Alteração enviada para aprovação 🌸'); carregarCapitulos(o);
-    } catch (e) { avisar('Erro: ' + e.message); }
+    } catch (e) { avisar('Erro: ' + e.message); if (enviadas.length) apagarArquivos(enviadas).catch(() => {}); }
     btn.disabled = false;
   };
 }
@@ -1418,7 +1494,11 @@ async function carregarCapitulos(o) {
   }));
   $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b.dataset.ver))));
   $$('#caps [data-ed]').forEach((b) => (b.onclick = () => window.editarCapitulo(acha(b.dataset.ed))));
-  $$('#caps [data-del]').forEach((b) => (b.onclick = () => excluir('capitulos', 'id', b.dataset.del, () => carregarCapitulos(o))));
+  $$('#caps [data-del]').forEach((b) => (b.onclick = async () => {
+    const c = acha(b.dataset.del);
+    if (await excluir('capitulos', 'id', c.id, () => carregarCapitulos(o), `Excluir o capítulo ${c.numero}? As páginas enviadas também serão apagadas.`))
+      apagarArquivos(c.paginas).catch(() => {});
+  }));
 }
 
 function verCapitulo(c) {
@@ -1436,14 +1516,17 @@ async function paginaUsuarios() {
       <input id="busca" placeholder="Buscar por nome ou e-mail…"/>
       <select id="f-cargo"><option value="">Todos os cargos</option><option>admin</option><option>moderador</option><option>leitor</option></select>
     </div><div id="tab" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
-  let tm;
+  let tm, limite = 100;
   const filtrar = async () => {
-    let q = sb.from('perfis').select('*').order('created_at', { ascending: false }).limit(300);
-    const b = $('#busca').value.trim(), c = $('#f-cargo').value;
+    let q = sb.from('perfis').select('*', { count: 'exact' }).order('created_at', { ascending: false }).limit(limite);
+    // vírgula, parênteses e aspas quebram o filtro "or" do Supabase
+    const b = $('#busca').value.trim().replace(/[,()"\\%*]/g, ' ').trim(), c = $('#f-cargo').value;
     if (b) q = q.or(`nome.ilike.%${b}%,email.ilike.%${b}%`);
     if (c) q = q.eq('cargo', c);
-    const { data: us, error } = await q;
+    const { data: us, count, error } = await q;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    const mais = count > us.length ? `<div class="rodape-tab"><span>Mostrando ${us.length} de ${count.toLocaleString('pt-BR')}</span>
+      <button class="btn" id="mais-usuarios">Carregar mais</button></div>` : '';
     $('#tab').innerHTML = us.length ? `<table><thead><tr><th>Usuário</th><th>Cargo</th><th>Desde</th><th>Situação</th><th></th></tr></thead><tbody>
       ${us.map((u) => `<tr><td><div class="pessoa"><div class="avatar pq">${esc((u.nome || u.email || '?')[0].toUpperCase())}</div>
           <div><b>${esc(u.nome || '—')}</b><small>${esc(u.email || '')}</small></div></div></td>
@@ -1451,10 +1534,14 @@ async function paginaUsuarios() {
         <td>${data(u.created_at)}</td><td>${u.banido ? '<span class="tag vermelha">Banido</span>' : '<span class="tag">Ativo</span>'}</td>
         <td class="nowrap"><button class="btn" data-nome="${u.id}">Renomear</button>
         ${u.id === usuarioAtual.id ? '' : `<button class="btn ${u.banido ? '' : 'btn-perigo'}" data-ban="${u.id}">${u.banido ? 'Desbanir' : 'Banir'}</button>`}</td></tr>`).join('')}
-      </tbody></table>` : '<p class="vazio">Nenhum usuário encontrado.</p>';
+      </tbody></table>${mais}` : '<p class="vazio">Nenhum usuário encontrado.</p>';
     const acha = (id) => us.find((u) => u.id === id);
+    $('#mais-usuarios')?.addEventListener('click', () => { limite += 100; filtrar(); });
     $$('[data-cargo]').forEach((s) => (s.onchange = async () => {
-      if (!erro((await sb.from('perfis').update({ cargo: s.value }).eq('id', s.dataset.cargo)).error)) toast('Cargo atualizado!');
+      const u = acha(s.dataset.cargo), antes = u.cargo;
+      if (s.value === 'admin' && !confirm(`Tornar ${u.nome || u.email} ADMINISTRADOR? Admins podem apagar obras, mexer em gemas e mudar cargos.`)) { s.value = antes; return; }
+      if (erro((await sb.from('perfis').update({ cargo: s.value }).eq('id', u.id)).error)) { s.value = antes; return; }
+      u.cargo = s.value; toast('Cargo atualizado!');
     }));
     $$('[data-ban]').forEach((b2) => (b2.onclick = async () => {
       const u = acha(b2.dataset.ban);
@@ -1467,8 +1554,8 @@ async function paginaUsuarios() {
         aoSalvar: async (d) => { if (erro((await sb.from('perfis').update(d).eq('id', u.id)).error)) return false; filtrar(); } });
     }));
   };
-  $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(filtrar, 400); };
-  $('#f-cargo').onchange = filtrar;
+  $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { limite = 100; filtrar(); }, 400); };
+  $('#f-cargo').onchange = () => { limite = 100; filtrar(); };
   filtrar();
 }
 

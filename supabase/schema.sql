@@ -171,3 +171,4 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- Correção (04/12): a leitura pública de capitulos voltou (o bloqueio por coluna escondia as obras).
 -- As páginas de capítulos pagos agora ficam em capitulos_pagos (sem acesso público), movidas pelo
 -- gatilho zz_caps_paginas; miniatura virou coluna comum; caps_equipe() devolve JSON com as páginas.
+-- Correção (04/12): eh_admin() agora ignora admins banidos (migration "eh_admin_respeita_banido").
