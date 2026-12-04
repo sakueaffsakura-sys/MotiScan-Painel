@@ -72,6 +72,9 @@ class LeitorVM(val capId: Long) : ViewModel() {
     var offline by mutableStateOf(false); private set
     var erro by mutableStateOf<String?>(null); private set
     var promo by mutableStateOf<Promo?>(null); private set
+    /** capítulo pago ainda não desbloqueado */
+    var travado by mutableStateOf<Capitulo?>(null); private set
+    var capa by mutableStateOf<String?>(null); private set
 
     init {
         // anúncio "Fim do capítulo" do painel
@@ -99,7 +102,15 @@ class LeitorVM(val capId: Long) : ViewModel() {
                         todos = t.await()
                     }
                 } catch (e: Exception) {
-                    erro = msgErro(e)
+                    if (e.message?.contains("BLOQUEADO") == true) {
+                        // pago: mostra a tela de desbloqueio com gemas
+                        runCatching {
+                            val meta = Repo.capituloMeta(capId)
+                            if (meta != null) { todos = Repo.capitulos(meta.obra_id); travado = meta }
+                            Repo.obra(travado?.obra_id ?: 0)?.let { obraTitulo = it.titulo; capa = it.capa_url }
+                        }
+                        if (travado == null) erro = "Capítulo pago"
+                    } else erro = msgErro(e)
                 }
             }
             cap?.let { Estado.salvarLeitura(it, terminou = false) }
@@ -115,7 +126,9 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     var denuncia by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
 
-    val irPara: (Capitulo) -> Unit = { alvo -> nav.navigate("ler/${alvo.id}") { popUpTo("ler/{id}") { inclusive = true } } }
+    var folhaGemas by remember { mutableStateOf<Capitulo?>(null) }
+    val irDireto: (Capitulo) -> Unit = { alvo -> nav.navigate("ler/${alvo.id}") { popUpTo("ler/{id}") { inclusive = true } } }
+    val irPara: (Capitulo) -> Unit = { alvo -> if (Estado.bloqueado(alvo)) folhaGemas = alvo else irDireto(alvo) }
     val indice = vm.todos.indexOfFirst { it.id == capId }
     val anterior = if (indice > 0) vm.todos[indice - 1] else null
     val proximo = if (indice >= 0 && indice < vm.todos.size - 1) vm.todos[indice + 1] else null
@@ -155,6 +168,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                 }
                 item { FimCapitulo(c, proximo, vm.promo, nav, aoProximo = { proximo?.let(irPara) }, aoVoltar = { nav.popBackStack() }) }
             }
+            vm.travado != null -> TelaTravada(vm.travado!!, vm.obraTitulo, vm.capa) { folhaGemas = vm.travado }
             vm.erro != null -> Vazio(Icons.Outlined.WifiOff, vm.erro ?: "", "Baixe capítulos para ler sem conexão.", Modifier.align(Alignment.Center), botao = "Meus downloads") {
                 nav.navigate("minhas?aba=downloads")
             }
@@ -192,6 +206,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             }
         }
     }
+    folhaGemas?.let { alvo -> FolhaGemas(alvo, vm.todos, vm.capa ?: c?.paginas?.firstOrNull(), { folhaGemas = null }) { lib -> irDireto(lib) } }
     if (denuncia && c != null) FolhaDenuncia(c.obra_id, c.id, vm.obraTitulo) { denuncia = false }
 }
 
@@ -229,6 +244,28 @@ private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, promo: Promo?, nav: Nav
         if (promo != null) {
             Spacer(Modifier.height(22.dp))
             FaixaPromo(promo, 0) { abrirLink(ctx, nav, promo.link) }
+        }
+    }
+}
+
+/** Capítulo pago: capa desfocada + preço + botão de desbloquear. */
+@Composable
+private fun TelaTravada(c: Capitulo, titulo: String, capa: String?, aoDesbloquear: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Imagem(capa ?: c.miniatura, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Color(0xE6000000)))
+        Column(Modifier.align(Alignment.Center).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Gema(46.dp)
+            Spacer(Modifier.height(14.dp))
+            Text(titulo, fontSize = 14.sp, color = Mudo, textAlign = TextAlign.Center, maxLines = 2)
+            Text("Capítulo ${num(c.numero)}", fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Row(Modifier.padding(top = 8.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Desbloqueie por ", fontSize = 14.sp, color = Color(0xFFD9D3DC))
+                Gema(15.dp)
+                Text(" ${milhar(c.preco)}", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            BotaoGradiente("Desbloquear capítulo", Modifier.fillMaxWidth(), onClick = aoDesbloquear)
+            Text("Você tem ${milhar(Estado.gemas)} gemas", Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Mudo)
         }
     }
 }

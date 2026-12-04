@@ -708,3 +708,25 @@ body.papel-moderador .abas-obra { grid-template-columns: repeat(3, minmax(0, 1fr
   .app-botoes { width: 100%; }
   .app-botoes .btn { flex: 1 1 auto; }
 }
+
+/* ===== GEMAS ===== */
+.preco-cap { display: inline-block; padding: 0 7px; border-radius: 8px; background: rgba(160,110,255,.22); color: #d9c8ff; font-weight: 800; }
+.preco-cap.gratis { background: rgba(78,224,139,.15); color: #7ef0ae; }
+.precos-lote { margin: 8px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,160,215,.18); }
+.precos-lote summary { cursor: pointer; font-weight: 800; display: flex; align-items: center; gap: 8px; list-style: none; }
+.precos-lote summary svg { width: 18px; height: 18px; color: #c9a8ff; }
+.precos-linha { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.precos-linha label { flex: 1 1 90px; }
+.precos-linha .btn { flex: 1 1 auto; }
+.precos-lote .dica { display: block; margin-top: 8px; color: var(--mudo); font-size: .8rem; }
+.gema-bola { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(140,100,255,.2); flex-shrink: 0; }
+.grade-pacotes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.pacote { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 14px; color: #fff;
+  background: linear-gradient(135deg, #4b44f0, #6b4ff5); border: 1px solid rgba(190,180,255,.5); }
+.pacote.off { opacity: .45; }
+.pacote b { font-size: 1.15rem; }
+.pacote em { align-self: flex-start; font-style: normal; font-weight: 900; padding: 4px 14px; border-radius: 20px; background: rgba(255,255,255,.25); border: 1px solid rgba(255,255,255,.5); }
+.pac-etq { align-self: flex-start; background: #000; color: #fff; font-size: .72rem; font-weight: 900; padding: 1px 6px; border-radius: 3px; }
+.pac-dest { color: #e7e3ff; font-size: .78rem; }
+.pacote .mini { display: flex; gap: 6px; margin-top: 8px; }
+td.neg { color: #ff8fa8; font-weight: 800; } td.pos { color: #7ef0ae; font-weight: 800; }

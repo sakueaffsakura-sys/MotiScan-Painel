@@ -172,6 +172,9 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
     var aba by rememberSaveable { mutableStateOf(if (abaInicial == "previa") "previa" else "capitulos") }
     var crescente by rememberSaveable { mutableStateOf(true) }
     var folha by remember { mutableStateOf<String?>(null) } // sinopse | download | denuncia
+    var folhaGemas by remember { mutableStateOf<Capitulo?>(null) }
+    // capítulo pago e não desbloqueado abre a folha de gemas
+    val abrirCap: (Capitulo) -> Unit = { c -> if (Estado.bloqueado(c)) folhaGemas = c else nav.navigate("ler/${c.id}") }
     val lista = rememberLazyListState()
     val densidade = LocalDensity.current
     val larguraTela = LocalConfiguration.current.screenWidthDp.dp
@@ -223,7 +226,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                     items(pags) { p -> PaginaImagem(p) }
                     if (vm.caps.isNotEmpty()) item {
                         Box(Modifier.padding(15.dp)) {
-                            BotaoGradiente("Continuar lendo o Capítulo ${num(vm.caps.first().numero)}") { nav.navigate("ler/${vm.caps.first().id}") }
+                            BotaoGradiente("Continuar lendo o Capítulo ${num(vm.caps.first().numero)}") { abrirCap(vm.caps.first()) }
                         }
                     }
                 }
@@ -268,7 +271,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                     Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         val alvo = continuar ?: vm.caps.firstOrNull()
                         Box(
-                            Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(CinzaBotao).toque { alvo?.let { nav.navigate("ler/${it.id}") } }.padding(horizontal = 16.dp),
+                            Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(CinzaBotao).toque { alvo?.let(abrirCap) }.padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -289,7 +292,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                         val discord = Estado.config["discord"]
                         if (!discord.isNullOrBlank()) FaixaDiscord { abrirExterno(ctx, discord) }
                     }
-                    LinhaCapitulo(o, c, lido = c.numero in lidos, atual = continuar?.id == c.id) { nav.navigate("ler/${c.id}") }
+                    LinhaCapitulo(o, c, lido = c.numero in lidos, atual = continuar?.id == c.id) { abrirCap(c) }
                 }
             }
             item { Spacer(Modifier.height(40.dp)); Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
@@ -322,9 +325,10 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                 }
             }
         }
-        "download" -> FolhaDownload(o, vm.caps, lidos) { folha = null }
+        "download" -> FolhaDownload(o, vm.caps.filter { !Estado.bloqueado(it) }, lidos) { folha = null }
         "denuncia" -> FolhaDenuncia(o.id, null, o.titulo) { folha = null }
     }
+    folhaGemas?.let { c -> FolhaGemas(c, vm.caps, o.capa_url, { folhaGemas = null }) { lib -> nav.navigate("ler/${lib.id}") } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -425,9 +429,7 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
             Text(dataCurta(c.created_at), fontSize = 10.5.sp, color = Color(0xFF8D8290))
             Spacer(Modifier.height(9.dp))
             when {
-                lido -> Text("Lido", fontSize = 12.5.sp, color = Color(0xFF7D707A))
-                recente(c.created_at) -> Text("NOVO", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Rosa)
-                else -> Text("GRÁTIS", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)
+                else -> SeloPreco(c, lido)
             }
         }
         when {

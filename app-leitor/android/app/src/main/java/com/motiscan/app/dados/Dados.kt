@@ -49,6 +49,26 @@ data class Capitulo(
     val miniatura: String? = null,
     val paginas: List<String> = emptyList(),
     val obra_id: Long = 0,
+    /** preço em gemas (0 = grátis) */
+    val preco: Int = 0,
+)
+
+@Serializable
+data class Carteira(val gemas: Int = 0)
+
+@Serializable
+data class Desbloqueio(val capitulo_id: Long)
+
+@Serializable
+data class Pacote(
+    val id: Long,
+    val nome: String = "",
+    val gemas: Int = 0,
+    val bonus: Int = 0,
+    val preco: String = "",
+    val etiqueta: String? = null,
+    val destaque: String? = null,
+    val link: String? = null,
 )
 
 @Serializable

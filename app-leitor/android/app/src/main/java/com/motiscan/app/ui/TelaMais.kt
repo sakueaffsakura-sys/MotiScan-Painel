@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsEsports
@@ -80,6 +79,7 @@ fun TelaMais(nav: NavController) {
     val ctx = LocalContext.current
     var alertas by remember { mutableStateOf(Prefs.alertas) }
     var texto by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var folhaGemas by remember { mutableStateOf(false) }
     val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         alertas = ok; Prefs.alertas = ok
     }
@@ -160,15 +160,14 @@ fun TelaMais(nav: NavController) {
                 }
             }
 
-            // cartão da "gema": obras na sua lista
+            // cartão das gemas
             Row(
                 Modifier.padding(top = 12.dp).fillMaxWidth().height(55.dp).clip(RoundedCornerShape(6.dp)).background(CartaoMenu)
-                    .toque { nav.aba("minhas") }.padding(start = 21.dp, end = 21.dp),
+                    .toque { folhaGemas = true }.padding(start = 21.dp, end = 21.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Diamond, null, Modifier.size(17.dp), tint = Color(0xFFC77DFF))
-                Text("  ${Estado.favoritos.size}", fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("  na sua lista", Modifier.weight(1f), fontSize = 11.sp, color = Color(0xFF77737C))
+                Gema(17.dp)
+                Text("  ${milhar(Estado.gemas)}", Modifier.weight(1f), fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = CinzaSeta)
             }
 
@@ -263,6 +262,7 @@ fun TelaMais(nav: NavController) {
         }
     }
 
+    if (folhaGemas) FolhaGemas(null, emptyList(), null, { folhaGemas = false }) { }
     texto?.let { (t, corpo) ->
         Dialog(onDismissRequest = { texto = null }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1A21)).padding(22.dp)) {

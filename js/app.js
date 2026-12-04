@@ -27,7 +27,7 @@ const ehAdmin = () => cargoAtual === 'admin';
 
 const MENU = [
   ['painel', 'Painel', 'house'], ['obras', 'Obras', 'book-open'], ['usuarios', 'Usuários', 'users'],
-  ['categorias', 'Categorias', 'tag'], ['anuncios', 'Anúncios', 'megaphone'], ['ads', 'Ads Unity', 'box'],
+  ['categorias', 'Categorias', 'tag'], ['gemas', 'Gemas', 'gem'], ['anuncios', 'Anúncios', 'megaphone'], ['ads', 'Ads Unity', 'box'],
   ['moderado', 'Moderado', 'shield-check'], ['config', 'Configuração', 'settings'],
 ];
 const STATUS_OBRA = { em_andamento: 'Em andamento', completo: 'Completo', hiato: 'Hiato' };
@@ -211,7 +211,7 @@ async function carregarCategorias() {
 // ================= Navegação =================
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
-  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds,
+  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas,
   moderado: paginaModerado, config: paginaConfig,
 };
 function navegar() {
@@ -364,6 +364,78 @@ async function carregarCaixaApp() {
     : '<p class="vazio">Ainda ninguém por aqui 🌸</p>');
   $('#top-salvas').innerHTML = top(e.top_salvas, (o) => `${o.n} leitor(es) salvaram`);
   $('#top-curtidas').innerHTML = top(e.top_curtidas, (o) => `👍 ${o.n} · 👎 ${o.neg}`);
+}
+
+// ================= GEMAS =================
+async function paginaGemas() {
+  $('#pagina').innerHTML = `${cabecalho('Gemas', 'Capítulos pagos com gemas no app. O preço de cada capítulo fica na obra › Capítulos. Aqui você dá gemas aos leitores e monta os pacotes.', '<button class="btn btn-primario" id="novo-pacote">+ Novo pacote</button>', 'gem')}
+    <div class="duas">
+      <div class="caixa"><h2><i data-lucide="gift"></i> Dar ou tirar gemas</h2>
+        <label>Leitor (e-mail)<input id="g-email" list="g-emails" placeholder="email@exemplo.com" autocomplete="off"/></label><datalist id="g-emails"></datalist>
+        <div class="grade-campos">
+          <label>Quantidade (use – para tirar)<input type="number" step="1" id="g-qtd" value="250"/></label>
+          <label>Motivo<input id="g-motivo" placeholder="Compra do Pacote inicial (Pix)"/></label>
+        </div>
+        <button class="btn btn-rosa btn-largo" id="g-dar"><i data-lucide="gem"></i> Confirmar</button>
+        <p class="nota">Quando um leitor comprar um pacote pelo link (Pix, Ko-fi…), confira o pagamento e credite as gemas aqui. Elas aparecem no app na hora.</p>
+      </div>
+      <div class="caixa"><h2><i data-lucide="wallet"></i> Saldos</h2><div id="g-saldos" class="lista"><p class="vazio">Carregando…</p></div></div>
+    </div>
+    <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><p class="vazio">Carregando…</p></div></div>
+    <div class="caixa caixa-app"><h2><i data-lucide="history"></i> Últimas movimentações</h2><div id="g-trans" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
+  $('#novo-pacote').onclick = () => formPacote();
+  const [{ data: perfis }, { data: carts }, { data: trans }, { data: pacs }] = await Promise.all([
+    sb.from('perfis').select('id, nome, email').order('created_at', { ascending: false }).limit(1000),
+    sb.from('carteiras').select('*').order('gemas', { ascending: false }).limit(200),
+    sb.from('transacoes_gemas').select('*').order('created_at', { ascending: false }).limit(60),
+    sb.from('pacotes_gemas').select('*').order('ordem').order('gemas'),
+  ]);
+  const quem = {}; (perfis || []).forEach((u) => (quem[u.id] = u));
+  const nomeDe = (id) => esc(quem[id]?.email || quem[id]?.nome || id.slice(0, 8));
+  $('#g-emails').innerHTML = (perfis || []).filter((u) => u.email).map((u) => `<option value="${esc(u.email)}">`).join('');
+  $('#g-saldos').innerHTML = carts?.length ? carts.map((c) => `<div class="item"><span class="gema-bola">💎</span>
+      <div><b>${nomeDe(c.user_id)}</b><small>${c.gemas.toLocaleString('pt-BR')} gemas · ${atras(c.atualizado_em)}</small></div></div>`).join('')
+    : '<p class="vazio">Ninguém tem gemas ainda.</p>';
+  $('#g-trans').innerHTML = trans?.length ? `<table><thead><tr><th>Quando</th><th>Leitor</th><th>Gemas</th><th>Motivo</th></tr></thead><tbody>${trans.map((t) => `
+      <tr><td>${atras(t.created_at)}</td><td>${nomeDe(t.user_id)}</td><td class="${t.qtd < 0 ? 'neg' : 'pos'}">${t.qtd > 0 ? '+' : ''}${t.qtd}</td><td>${esc(t.motivo || '')}${t.por ? ` <small>(por ${nomeDe(t.por)})</small>` : ''}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="vazio">Nenhuma movimentação ainda.</p>';
+  $('#g-pacotes').innerHTML = (pacs || []).map((k) => `<div class="pacote ${k.ativo ? '' : 'off'}">
+      ${k.etiqueta ? `<span class="pac-etq">${esc(k.etiqueta)}</span>` : ''}${k.destaque ? `<small class="pac-dest">${esc(k.destaque)}</small>` : ''}
+      <b>${esc(k.nome)}</b><span>💎 ${(k.gemas + k.bonus).toLocaleString('pt-BR')} gemas${k.bonus ? ` (${k.gemas} + ${k.bonus} extra)` : ''}</span>
+      <em>${esc(k.preco)}</em>
+      <div class="mini"><button class="btn" data-ped="${k.id}">Editar</button><button class="btn btn-perigo" data-pdel="${k.id}"><i data-lucide="trash-2"></i></button></div></div>`).join('')
+    || '<p class="vazio">Nenhum pacote. Crie um para aparecer em “Pacotes de gemas” no app.</p>';
+  $$('[data-ped]').forEach((b) => (b.onclick = () => formPacote(pacs.find((k) => k.id == b.dataset.ped))));
+  $$('[data-pdel]').forEach((b) => (b.onclick = () => excluir('pacotes_gemas', 'id', b.dataset.pdel, recarregar)));
+  $('#g-dar').onclick = async () => {
+    const email = $('#g-email').value.trim().toLowerCase();
+    const u = (perfis || []).find((x) => (x.email || '').toLowerCase() === email);
+    const qtd = parseInt($('#g-qtd').value, 10);
+    if (!u) return toast('Escolha um leitor cadastrado (pelo e-mail).');
+    if (!qtd) return toast('Informe a quantidade.');
+    const { data: saldo, error } = await sb.rpc('dar_gemas', { p_user: u.id, p_qtd: qtd, p_motivo: $('#g-motivo').value.trim() });
+    if (erro(error)) return;
+    toast(`Pronto! ${u.email} agora tem 💎 ${saldo}`); recarregar();
+  };
+}
+function formPacote(k = null) {
+  formulario({
+    titulo: k ? 'Editar pacote' : 'Novo pacote de gemas', valores: k || { ativo: true, ordem: 0, bonus: 0 },
+    campos: [
+      { k: 'nome', l: 'Nome (ex.: Pacote inicial)', req: true },
+      { k: 'gemas', l: 'Gemas', t: 'numero', req: true }, { k: 'bonus', l: 'Gemas extras (bônus)', t: 'numero' },
+      { k: 'preco', l: 'Preço mostrado (ex.: R$ 5,49)', req: true },
+      { k: 'etiqueta', l: 'Etiqueta preta (ex.: ÚNICA VEZ)' }, { k: 'destaque', l: 'Frase no canto (ex.: Oferta especial de estreia)' },
+      { k: 'link', l: 'Link para pagar (Pix, Ko-fi, WhatsApp…) — vazio usa o link de apoio' },
+      { k: 'ordem', l: 'Ordem (menor aparece primeiro)', t: 'numero' }, { k: 'ativo', l: 'Ativo', t: 'bool' },
+    ],
+    aoSalvar: async (d) => {
+      d.gemas = parseInt(d.gemas, 10) || 0; d.bonus = parseInt(d.bonus, 10) || 0; d.ordem = parseInt(d.ordem, 10) || 0;
+      const { error } = k ? await sb.from('pacotes_gemas').update(d).eq('id', k.id) : await sb.from('pacotes_gemas').insert(d);
+      if (erro(error)) return false;
+      recarregar();
+    },
+  });
 }
 
 // ================= 2. OBRAS =================
@@ -678,9 +750,9 @@ async function sincronizarBM(avisar) {
   let novos = 0;
   for (const [i, o] of obras.entries()) {
     avisar(`Conferindo ${i + 1} de ${obras.length}: ${o.titulo}…`);
-    const { count: antes } = await sb.from('capitulos').select('*', { count: 'exact', head: true }).eq('obra_id', o.id);
+    const { count: antes } = await sb.from('capitulos').select('id', { count: 'exact', head: true }).eq('obra_id', o.id);
     await copiarCapitulos(o.id, o.bettermanga_id);
-    const { count: depois } = await sb.from('capitulos').select('*', { count: 'exact', head: true }).eq('obra_id', o.id);
+    const { count: depois } = await sb.from('capitulos').select('id', { count: 'exact', head: true }).eq('obra_id', o.id);
     novos += (depois || 0) - (antes || 0);
   }
   return { obras: obras.length, novos };
@@ -795,6 +867,7 @@ async function paginaObra(id, abaInicial = 'info') {
               <div class="cap-linha">
                 <label>Número<input type="number" step="any" id="cap-num"/></label>
                 <label>Título (opcional)<input id="cap-tit"/></label>
+                ${ehAdmin() ? '<label title="0 = grátis">💎 Preço (gemas)<input type="number" min="0" step="1" id="cap-preco" value="0"/></label>' : ''}
               </div>
               <label class="soltar" id="soltar">
                 <input type="file" id="cap-arqs" multiple accept="image/*,.zip,application/zip,.pdf,application/pdf" hidden/>
@@ -811,6 +884,18 @@ async function paginaObra(id, abaInicial = 'info') {
             </div>
             <div class="cap-lista-caixa">
               <div class="cap-lista-topo"><b>Capítulos</b><small id="cap-total"></small></div>
+              ${ehAdmin() ? `<details class="precos-lote"><summary><i data-lucide="gem"></i> Preço em gemas (vários capítulos)</summary>
+                <div class="precos-linha">
+                  <label>Do cap.<input type="number" step="any" id="pl-de" placeholder="1"/></label>
+                  <label>Até o cap.<input type="number" step="any" id="pl-ate" placeholder="fim"/></label>
+                  <label>💎 Gemas<input type="number" min="0" step="1" id="pl-preco" value="60"/></label>
+                </div>
+                <div class="precos-linha">
+                  <button type="button" class="btn btn-rosa" id="pl-aplicar"><i data-lucide="check"></i> Aplicar</button>
+                  <button type="button" class="btn" id="pl-gratis"><i data-lucide="gift"></i> Deixar todos grátis</button>
+                </div>
+                <small class="dica">Ex.: do 4 até vazio com 60 → do capítulo 4 em diante custa 60 gemas (como no Manta: 1 a 3 grátis).</small>
+              </details>` : ''}
               <div id="caps" class="cap-lista"></div>
             </div>
           </div>
@@ -991,6 +1076,7 @@ function prepararFormCapitulo(o) {
     $('#cap-cancelar').classList.add('hidden');
     const maior = Math.max(0, ...capsAtuais.map((c) => Number(c.numero) || 0));
     $('#cap-num').value = maior + 1; mostrar();
+    if ($('#cap-preco')) $('#cap-preco').value = capsAtuais.find((c) => Number(c.numero) === maior)?.preco || 0;
   };
   window.editarCapitulo = (c) => abrirEditarCapitulo(o, c);
   $('#cap-cancelar').onclick = limpar;
@@ -1014,6 +1100,7 @@ function prepararFormCapitulo(o) {
         }
       }
       const d = { obra_id: o.id, numero, titulo: $('#cap-tit').value.trim() || null, paginas };
+      if ($('#cap-preco')) d.preco = Math.max(0, parseInt($('#cap-preco').value, 10) || 0);
       const { error } = capEditando ? await sb.from('capitulos').update(d).eq('id', capEditando.id) : await sb.from('capitulos').insert(d);
       if (error) throw error;
       toast(!ehAdmin() ? `Capítulo ${numero} enviado para aprovação 🌸` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
@@ -1035,6 +1122,7 @@ function abrirEditarCapitulo(o, c) {
     <div class="cap-linha2">
       <label>Número<input type="number" step="any" id="ec-num" value="${esc(c.numero)}"/></label>
       <label>Título<input id="ec-tit" value="${esc(c.titulo || '')}"/></label>
+      ${ehAdmin() ? `<label title="0 = grátis">💎 Preço (gemas)<input type="number" min="0" step="1" id="ec-preco" value="${esc(c.preco || 0)}"/></label>` : ''}
     </div>
     <p class="ec-rot" id="ec-rot"></p>
     <div class="ec-lista" id="ec-lista"></div>
@@ -1100,7 +1188,9 @@ function abrirEditarCapitulo(o, c) {
           lista.push(await upload(f, `obras/${o.id}/cap-${numero}`));
         }
       }
-      const { error } = await sb.from('capitulos').update({ numero, titulo: $('#ec-tit').value.trim() || null, paginas: lista }).eq('id', c.id);
+      const mud = { numero, titulo: $('#ec-tit').value.trim() || null, paginas: lista };
+      if ($('#ec-preco')) mud.preco = Math.max(0, parseInt($('#ec-preco').value, 10) || 0);
+      const { error } = await sb.from('capitulos').update(mud).eq('id', c.id);
       if (error) throw error;
       fecharModal(); toast(ehAdmin() ? 'Capítulo salvo! 🌸' : 'Alteração enviada para aprovação 🌸'); carregarCapitulos(o);
     } catch (e) { avisar('Erro: ' + e.message); }
@@ -1110,15 +1200,27 @@ function abrirEditarCapitulo(o, c) {
 
 async function carregarCapitulos(o) {
   $('#caps').innerHTML = '<p class="vazio">Carregando…</p>';
-  const { data: caps } = await sb.from('capitulos').select('id, numero, titulo, paginas, publicado, created_at').eq('obra_id', o.id).order('numero', { ascending: false });
+  const { data: caps, error: eCaps } = await sb.rpc('caps_equipe', { p_obra: o.id });
+  if (eCaps) { $('#caps').innerHTML = `<p class="vazio">Erro: ${esc(eCaps.message)}</p>`; return; }
   capsAtuais = caps || [];
+  const pl = $('#pl-aplicar');
+  if (pl) {
+    const lote = async (de, ate, preco) => {
+      const { data: n, error: e } = await sb.rpc('definir_precos', { p_obra: o.id, p_de: de, p_ate: ate, p_preco: preco });
+      if (erro(e)) return;
+      toast(preco ? `💎 ${preco} gemas em ${n} capítulo(s)` : `${n} capítulo(s) grátis`); carregarCapitulos(o);
+    };
+    const num = (id) => ($(id).value === '' ? null : Number($(id).value));
+    pl.onclick = () => lote(num('#pl-de'), num('#pl-ate'), Math.max(0, parseInt($('#pl-preco').value, 10) || 0));
+    $('#pl-gratis').onclick = () => confirm('Deixar todos os capítulos desta obra grátis?') && lote(null, null, 0);
+  }
   $('#cap-total').textContent = `${capsAtuais.length} no total`;
   if (!capEditando && window.limparFormCapitulo) window.limparFormCapitulo();
   $('#caps').innerHTML = capsAtuais.length ? capsAtuais.map((c) => `
     <div class="cap-item ${c.publicado ? '' : 'off'}">
       <span class="cap-num">${esc(c.numero)}</span>
       <div class="cap-info"><b>Capítulo ${esc(c.numero)}${c.titulo ? ' — ' + esc(c.titulo) : ''}</b>
-        <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)}</small></div>
+        <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)} · ${c.preco ? `<span class="preco-cap">💎 ${c.preco}</span>` : '<span class="preco-cap gratis">Grátis</span>'}</small></div>
       <label class="chave" title="${c.publicado ? 'Publicado' : 'Oculto'}"><input type="checkbox" data-pub="${c.id}" ${c.publicado ? 'checked' : ''}/><span></span></label>
       <button type="button" class="cap-btn" data-ver="${c.id}" title="Ler"><i data-lucide="eye"></i></button>
       <button type="button" class="cap-btn" data-ed="${c.id}" title="Editar"><i data-lucide="pencil"></i></button>
@@ -1416,7 +1518,9 @@ async function verModeracao(m, decidir) {
   const quem = m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo';
   let corpo = '';
   if (m.tipo === 'capitulo' && m.capitulo_id) {
-    const { data: c } = await sb.from('capitulos').select('numero, titulo, paginas').eq('id', m.capitulo_id).maybeSingle();
+    const { data: c0 } = await sb.from('capitulos').select('numero, titulo').eq('id', m.capitulo_id).maybeSingle();
+    const { data: pags } = c0 ? await sb.rpc('capitulo_paginas', { p_cap: m.capitulo_id }) : { data: null };
+    const c = c0 ? { ...c0, paginas: pags || [] } : null;
     corpo = c ? `<p class="desc">${c.paginas.length} páginas</p><div class="leitor">${c.paginas.map((p) => `<img src="${esc(p)}" loading="lazy"/>`).join('')}</div>` : '<p class="vazio">Capítulo não encontrado.</p>';
   } else if (m.tipo === 'obra' && m.obra_id) {
     const { data: o } = await sb.from('obras').select('titulo, titulo_original, descricao, capa_url, autor, tipo').eq('id', m.obra_id).maybeSingle();

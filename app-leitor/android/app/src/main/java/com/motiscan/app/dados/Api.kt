@@ -168,6 +168,10 @@ object Api {
         pedir("POST", "/rest/v1/rpc/$nome", corpo = corpo.toString())
     }
 
+    /** Chama uma função do banco e devolve a resposta (JSON) como texto. */
+    suspend fun rpcTexto(nome: String, corpo: JsonObject): String =
+        pedir("POST", "/rest/v1/rpc/$nome", corpo = corpo.toString()).first
+
     // ---------- login ----------
     private fun guardarResposta(txt: String): Boolean {
         val o = json.parseToJsonElement(txt).jsonObject

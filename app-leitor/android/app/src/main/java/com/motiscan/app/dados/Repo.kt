@@ -43,10 +43,29 @@ object Repo {
     suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
 
     suspend fun capitulos(obraId: Long): List<Capitulo> =
-        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id", "obra_id" to "eq.$obraId", "order" to "numero.asc")
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco", "obra_id" to "eq.$obraId", "order" to "numero.asc")
 
-    suspend fun capitulo(id: Long): Capitulo? =
-        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,paginas,obra_id,created_at", "id" to "eq.$id").firstOrNull()
+    /** Capítulo com as páginas. As páginas vêm da função do banco, que barra capítulo pago não desbloqueado ("BLOQUEADO"). */
+    suspend fun capituloMeta(id: Long): Capitulo? =
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,obra_id,created_at,miniatura,preco", "id" to "eq.$id").firstOrNull()
+
+    suspend fun capitulo(id: Long): Capitulo? {
+        val c = capituloMeta(id) ?: return null
+        val txt = Api.rpcTexto("capitulo_paginas", buildJsonObject { put("p_cap", id) })
+        val paginas = runCatching { Api.json.decodeFromString<List<String>?>(txt) }.getOrNull() ?: emptyList()
+        return c.copy(paginas = paginas)
+    }
+
+    suspend fun gemas(): Int = Api.lista<Carteira>("carteiras", "select" to "gemas").firstOrNull()?.gemas ?: 0
+    suspend fun desbloqueados(): List<Long> = Api.lista<Desbloqueio>("desbloqueios", "select" to "capitulo_id").map { it.capitulo_id }
+    suspend fun pacotes(): List<Pacote> =
+        Api.lista<Pacote>("pacotes_gemas", "select" to "id,nome,gemas,bonus,preco,etiqueta,destaque,link", "ativo" to "eq.true", "order" to "ordem.asc,gemas.asc")
+
+    /** Gasta gemas e libera os capítulos. Devolve o saldo novo. */
+    suspend fun desbloquear(ids: List<Long>): Int {
+        val txt = Api.rpcTexto("desbloquear", buildJsonObject { putJsonArray("p_caps") { ids.forEach { add(it) } } })
+        return txt.trim().toIntOrNull() ?: 0
+    }
 
     suspend fun obrasPorIds(ids: Collection<Long>, tipo: String? = null): List<Obra> {
         if (ids.isEmpty()) return emptyList()
@@ -139,6 +158,8 @@ object Estado {
 
     var sessao by mutableStateOf<Sessao?>(null)
     var perfil by mutableStateOf<Perfil?>(null)
+    var gemas by mutableStateOf(0)
+    val desbloqueados = mutableStateMapOf<Long, Boolean>()
     val leituras = mutableStateMapOf<Long, Leitura>()
     val favoritos = mutableStateMapOf<Long, Favorito>()
     var categorias by mutableStateOf<List<Categoria>>(emptyList())
@@ -177,6 +198,7 @@ object Estado {
             leituras.clear(); l.forEach { leituras[it.obra_id] = it }
             favoritos.clear(); f.forEach { favoritos[it.obra_id] = it }
         }
+        atualizarGemas()
         if (Api.sessao == null) sessao = null
         verificarNovidade()
     }
@@ -192,6 +214,20 @@ object Estado {
 
     fun sair() {
         Api.sair(); sessao = null; perfil = null; leituras.clear(); favoritos.clear(); novidade = false
+        gemas = 0; desbloqueados.clear()
+    }
+
+    suspend fun atualizarGemas() {
+        if (Api.sessao == null) return
+        runCatching { gemas = Repo.gemas() }
+        runCatching { val d = Repo.desbloqueados(); desbloqueados.clear(); d.forEach { desbloqueados[it] = true } }
+    }
+
+    /** Equipe lê tudo; capítulo baixado também abre. */
+    fun bloqueado(c: Capitulo): Boolean {
+        if (c.preco <= 0 || desbloqueados.containsKey(c.id) || Downloads.itens.containsKey(c.id)) return false
+        val cargo = perfil?.cargo ?: ""
+        return cargo != "admin" && cargo != "moderador"
     }
 
     fun pedirLogin(modo: String = "entrar", msg: String = "") { pedidoLogin = modo to msg }

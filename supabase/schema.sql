@@ -163,3 +163,8 @@ revoke execute on function public.estatisticas_app() from public, anon;
 revoke execute on function public.estatisticas_obra(bigint) from public, anon;
 grant execute on function public.estatisticas_app() to authenticated;
 grant execute on function public.estatisticas_obra(bigint) to authenticated;
+
+-- ===== Gemas e capítulos pagos (aplicado como migration "gemas_e_capitulos_pagos") =====
+-- capitulos.preco; tabelas carteiras, desbloqueios, transacoes_gemas, pacotes_gemas;
+-- páginas só via capitulo_paginas(); caps_equipe(), desbloquear(), dar_gemas(), definir_precos().
+-- (ver o histórico de migrations do Supabase para o SQL completo)

@@ -148,6 +148,7 @@ fun TelaInicio(nav: NavController) {
     val estadoGrade = rememberLazyGridState()
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
+    var generos by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
         // COMIC MANGA NOVEL  ->  MANHWA MANGÁ MANHUA, logo à direita
         Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,7 +215,7 @@ fun TelaInicio(nav: NavController) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val sombra = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 6f))
-                Row(Modifier.toque { nav.aba("busca") }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.toque { generos = true }, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Explore, null, Modifier.size(18.dp), tint = Color.White)
                     Text(" Gêneros", fontSize = 15.sp, color = Color.White, style = sombra)
                 }
@@ -231,6 +232,7 @@ fun TelaInicio(nav: NavController) {
         }
     }
     CarregarAoRolar(estadoGrade) { vm.grade.mais() }
+    if (generos) FolhaGeneros(nav) { generos = false }
 }
 
 @Composable
