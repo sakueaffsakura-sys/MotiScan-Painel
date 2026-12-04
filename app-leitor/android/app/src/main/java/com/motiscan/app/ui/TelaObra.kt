@@ -568,15 +568,32 @@ fun PaginaImagem(modelo: Any) {
     val ctx = LocalContext.current
     val largura = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
     var pronta by remember(modelo) { mutableStateOf(false) }
+    var falhou by remember(modelo) { mutableStateOf(false) }
+    var tentativa by remember(modelo) { mutableStateOf(0) }
+    if (falhou) {
+        // página que não carregou: toque para tentar de novo (antes ficava um quadro preto para sempre)
+        Box(
+            Modifier.fillMaxWidth().height(260.dp).background(Color(0xFF0D0A0C)).toque { falhou = false; tentativa++ },
+            contentAlignment = Alignment.Center,
+        ) { Text("Não carregou. Toque para tentar de novo", color = Color(0xFFB9AEB6), fontSize = 13.sp) }
+        return
+    }
     coil.compose.AsyncImage(
-        model = coil.request.ImageRequest.Builder(ctx).data(modelo).allowHardware(false)
-            .size(coil.size.Size(coil.size.Dimension(largura), coil.size.Dimension.Undefined)).build(),
+        model = pedidoPagina(ctx, modelo, largura, tentativa),
         contentDescription = null,
         modifier = Modifier.fillMaxWidth().then(if (pronta) Modifier else Modifier.height(420.dp).background(Color(0xFF0D0A0C))),
         contentScale = ContentScale.FillWidth,
         onSuccess = { pronta = true },
+        onError = { falhou = true },
     )
 }
+
+/** Mesmo pedido usado para mostrar e para pré-carregar a página (assim o pré-carregamento aproveita o cache). */
+fun pedidoPagina(ctx: android.content.Context, modelo: Any, largura: Int, tentativa: Int = 0): coil.request.ImageRequest =
+    coil.request.ImageRequest.Builder(ctx).data(modelo).allowHardware(false)
+        .size(coil.size.Size(coil.size.Dimension(largura), coil.size.Dimension.Undefined))
+        .apply { if (tentativa > 0) setParameter("tentativa", tentativa, memoryCacheKey = null) }
+        .build()
 
 @Suppress("unused")
 private val semUso = PaddingValues(0.dp)

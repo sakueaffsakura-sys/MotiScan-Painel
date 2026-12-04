@@ -217,14 +217,20 @@ object Estado {
 
     suspend fun carregarBiblioteca() {
         if (Api.sessao == null) return
-        runCatching {
-            val l = Repo.leituras()
-            val f = Repo.favoritos()
-            leituras.clear(); l.forEach { leituras[it.obra_id] = it }
-            favoritos.clear(); f.forEach { favoritos[it.obra_id] = it }
+        // leituras, favoritos, gemas e check-in ao mesmo tempo (antes era um depois do outro)
+        coroutineScope {
+            launch {
+                runCatching {
+                    val l = async { Repo.leituras() }
+                    val f = async { Repo.favoritos() }
+                    val (ll, ff) = l.await() to f.await()
+                    leituras.clear(); ll.forEach { leituras[it.obra_id] = it }
+                    favoritos.clear(); ff.forEach { favoritos[it.obra_id] = it }
+                }
+            }
+            launch { atualizarGemas() }
+            launch { atualizarCheckin() }
         }
-        atualizarGemas()
-        atualizarCheckin()
         if (Api.sessao == null) sessao = null
         verificarNovidade()
     }
@@ -259,8 +265,10 @@ object Estado {
 
     suspend fun atualizarGemas() {
         if (Api.sessao == null) return
-        runCatching { gemas = Repo.gemas() }
-        runCatching { val d = Repo.desbloqueados(); desbloqueados.clear(); d.forEach { desbloqueados[it] = true } }
+        coroutineScope {
+            launch { runCatching { gemas = Repo.gemas() } }
+            launch { runCatching { val d = Repo.desbloqueados(); desbloqueados.clear(); d.forEach { desbloqueados[it] = true } } }
+        }
     }
 
     /** Equipe lê tudo; capítulo baixado também abre. */

@@ -172,3 +172,7 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- As páginas de capítulos pagos agora ficam em capitulos_pagos (sem acesso público), movidas pelo
 -- gatilho zz_caps_paginas; miniatura virou coluna comum; caps_equipe() devolve JSON com as páginas.
 -- Correção (04/12): eh_admin() agora ignora admins banidos (migration "eh_admin_respeita_banido").
+-- Melhoria (04/12): uma política de leitura por tabela (obras, capitulos, anuncios, vitrine, pacotes_gemas,
+-- moderacao), índice vitrine(obra_id) e desbloquear() só cobra capítulo de obra publicada
+-- (migration "desempenho_politicas_e_desbloquear").
+-- A função sincronizar-bm tem o código em supabase/functions/sincronizar-bm/index.ts (versão 2).

@@ -83,12 +83,13 @@ object Api {
     private fun agora() = System.currentTimeMillis() / 1000
 
     /** Token do usuário (renova sozinho quando está para vencer) ou a chave pública. */
-    private suspend fun tokenAtual(): String {
+    private suspend fun tokenAtual(forcar: Boolean = false): String {
         val s = sessao ?: return CHAVE
-        if (s.expires_at - agora() > 60) return s.access_token
+        if (!forcar && s.expires_at - agora() > 60) return s.access_token
         trava.withLock {
             val s2 = sessao
-            if (s2 != null && s2.expires_at - agora() <= 60) {
+            // forçado: só renova se ninguém renovou enquanto esperávamos a trava
+            if (s2 != null && (s2.expires_at - agora() <= 60 || (forcar && s2.access_token == s.access_token))) {
                 try {
                     renovar(s2.refresh_token)
                 } catch (e: ErroApi) {
@@ -108,9 +109,23 @@ object Api {
         extras: Map<String, String> = emptyMap(),
         comLogin: Boolean = true,
     ): Pair<String, Headers> {
+        val token = if (comLogin) tokenAtual() else CHAVE
+        try {
+            return executar(metodo, caminho, consulta, corpo, extras, token)
+        } catch (e: ErroApi) {
+            // token recusado (relógio do celular errado, sessão renovada em outro lugar…):
+            // renova uma vez e tenta de novo, em vez de deixar a tela com erro
+            if (e.codigo != 401 || !comLogin || sessao == null) throw e
+            return executar(metodo, caminho, consulta, corpo, extras, tokenAtual(forcar = true))
+        }
+    }
+
+    private suspend fun executar(
+        metodo: String, caminho: String, consulta: List<Pair<String, String>>, corpo: String?,
+        extras: Map<String, String>, token: String,
+    ): Pair<String, Headers> {
         val construtor = (URL + caminho).toHttpUrl().newBuilder()
         consulta.forEach { (k, v) -> construtor.addQueryParameter(k, v) }
-        val token = if (comLogin) tokenAtual() else CHAVE
         val body: RequestBody? = when {
             corpo != null -> corpo.toRequestBody(tipoJson)
             metodo == "POST" || metodo == "PATCH" -> "{}".toRequestBody(tipoJson)

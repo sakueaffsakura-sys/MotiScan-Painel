@@ -149,6 +149,18 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             if (!marcado && ultimo >= c.paginas.size) { marcado = true; Estado.salvarLeitura(c, terminou = true) }
         }
     }
+    // pré-carrega as próximas 3 páginas enquanto a pessoa lê (menos espera ao rolar)
+    val ctxLeitor = LocalContext.current
+    val larguraTela = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    LaunchedEffect(lista, c) {
+        if (c == null || vm.offline) return@LaunchedEffect
+        val pedidas = mutableSetOf<Int>()
+        snapshotFlow { lista.firstVisibleItemIndex }.collect { i ->
+            for (j in i + 1..minOf(i + 3, c.paginas.size - 1)) {
+                if (pedidas.add(j)) coil.Coil.imageLoader(ctxLeitor).enqueue(pedidoPagina(ctxLeitor, c.paginas[j], larguraTela))
+            }
+        }
+    }
     val progresso by remember {
         derivedStateOf {
             val total = lista.layoutInfo.totalItemsCount
