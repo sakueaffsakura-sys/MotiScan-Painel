@@ -1199,3 +1199,30 @@ td .chave { vertical-align: middle; }
 @media (max-width: 820px) { .barra-topo > select { width: 100%; } }
 /* Ads Unity no celular: rolagem lateral em vez de espremer */
 @media (max-width: 820px) { .caixa > .tabela-wrap > table:not(.tab-us):not(.tab-obras) { min-width: 560px; } }
+
+/* ===== Desempenho v2 (travadinhas no celular) ===== */
+/* 1) fundo "fixed" obriga o navegador a repintar a tela inteira a cada rolagem:
+      o fundo agora fica numa camada própria, parada, que a placa de vídeo só move */
+html { background: #220b24; } body { background: none; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0);
+  background:
+    radial-gradient(circle, rgba(255,170,220,.07) 1.5px, transparent 2px) 0 0 / 26px 26px,
+    radial-gradient(ellipse at 80% -10%, #6a2a62 0%, transparent 55%),
+    radial-gradient(ellipse at -10% 110%, #4a1d5e 0%, transparent 50%),
+    linear-gradient(180deg, #2e1030, #220b24); }
+.login { background-attachment: scroll; }
+/* 2) menos coisas animando ao mesmo tempo: só o mochi e as pétalas continuam em loop */
+.stat::after, .acao::after, #menu a.ativo::after, .cab-painel .titulo::after, .gema-bola, .app-icone, .vazio::before { animation: none !important; }
+.stat::after, .acao::after { opacity: .55; }
+/* 3) pétalas e mochi em camada própria; pétalas param quando a aba fica escondida */
+.petala, .moti-cab, .side-moti { will-change: transform; }
+body.aba-oculta .petala, body.aba-oculta .moti-cab { animation-play-state: paused; }
+/* 4) sombras grandes custam caro no celular: versão mais leve em telas pequenas */
+@media (max-width: 820px) {
+  .stat, .acao, .caixa, .resumo-item, .ck-dia, .pacote { box-shadow: 0 4px 0 rgba(20,4,20,.45) !important; }
+  .stat:hover, .acao:hover, .item:hover, .ck-dia:hover, .resumo-item:hover, .pacote:hover, .app-num:hover, .chip:hover { transform: none; }
+  .caixa .ondas, .cab-banner .ondas, .ondas-topo { display: none; }
+  .moti-cab, .heroi-moti, .side-moti { filter: none; }
+}
+/* 5) partes de baixo da página só são desenhadas quando chegam perto da tela */
+.caixa-app, .tabela-obras, .cfg-grupos { content-visibility: auto; contain-intrinsic-size: auto 600px; }

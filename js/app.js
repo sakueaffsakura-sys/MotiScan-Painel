@@ -45,7 +45,10 @@ function erro(e) { if (e) { toast('Erro: ' + e.message); return true; } return f
 function petalas() {
   const box = $('#petalas');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  for (let i = 0; i < (innerWidth < 700 ? 4 : 7); i++) {
+  // celular fraco (poucos núcleos/memória): menos pétalas
+  const fraco = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+  document.addEventListener('visibilitychange', () => document.body.classList.toggle('aba-oculta', document.hidden));
+  for (let i = 0; i < (innerWidth < 700 ? (fraco ? 2 : 3) : 6); i++) {
     const p = document.createElement('i'); p.className = 'petala';
     p.style.left = Math.random() * 110 + '%';
     p.style.animationDuration = 8 + Math.random() * 10 + 's';
