@@ -640,6 +640,7 @@ async function paginaObras() {
     <div class="filtros">
       <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar obra por título…"/></div>
       <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="campo-ic"><i data-lucide="heart"></i><select id="f-publico"><option value="">Shoujo e Yaoi</option><option value="shoujo">🌸 Só Shoujo</option><option value="yaoi">💙 Só Yaoi</option></select></div>
       <div class="campo-ic"><i data-lucide="layers"></i><select id="f-status"><option value="">Todos os status</option>${Object.entries(PUBLICACAO).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>
       <button class="btn" id="importar-bm"><i data-lucide="flower"></i> Better Mangá</button>
       <button class="btn" id="importar"><i data-lucide="download"></i> AniList</button>
@@ -674,12 +675,13 @@ async function paginaObras() {
 
   async function carregar() {
     const de = (pagina - 1) * POR_PAGINA;
-    let q = sb.from('obras').select('id, titulo, capa_url, tipo, classificacao, categoria_ids, visualizacoes, publicacao, capitulos(count)', { count: 'exact' })
+    let q = sb.from('obras').select('id, titulo, capa_url, tipo, publico, classificacao, categoria_ids, visualizacoes, publicacao, capitulos(count)', { count: 'exact' })
       .order('created_at', { ascending: false }).range(de, de + POR_PAGINA - 1);
     const b = $('#busca').value.trim(), c = $('#f-cat').value, st = $('#f-status').value;
     if (b) q = q.ilike('titulo', `%${b}%`);
     if (c) q = q.contains('categoria_ids', [Number(c)]);
     if (st) q = q.eq('publicacao', st);
+    const pub = $('#f-publico').value; if (pub) q = q.eq('publico', pub);
     const { data: obras, count, error } = await q;
     if (!vivo()) return;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
@@ -692,7 +694,7 @@ async function paginaObras() {
         return `<tr><td class="col-sel"><input type="checkbox" data-sel="${o.id}"/></td>
           <td><img class="capa-mini" src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/></td>
           <td><a class="titulo-obra" href="#obra/${o.id}">${esc(o.titulo)}</a>
-            <div class="selos"><span class="selo-tipo">${TIPOS_OBRA[o.tipo] || 'Manhwa'}</span>${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
+            <div class="selos"><span class="selo-tipo">${TIPOS_OBRA[o.tipo] || 'Manhwa'}</span>${o.publico === 'yaoi' ? '<span class="selo-yaoi">💙 Yaoi</span>' : ''}${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
           <td>${cats.length ? `<span class="pilula">${esc(cats.slice(0, 3).join(', '))}${cats.length > 3 ? '…' : ''}</span>` : '<small class="mudo">—</small>'}</td>
           <td class="nowrap"><i data-lucide="layers"></i> ${o.capitulos?.[0]?.count ?? 0}</td>
           <td class="nowrap"><i data-lucide="eye"></i> ${compacto(o.visualizacoes)}</td>
@@ -722,7 +724,7 @@ async function paginaObras() {
   }
   let tm;
   $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { pagina = 1; carregar(); }, 400); };
-  $('#f-cat').onchange = $('#f-status').onchange = () => { pagina = 1; carregar(); };
+  $('#f-cat').onchange = $('#f-status').onchange = $('#f-publico').onchange = () => { pagina = 1; carregar(); };
   carregar();
 }
 
@@ -742,7 +744,7 @@ async function buscarAniList() {
   const vars = {
     s: termo || undefined, p: aniPagina,
     sort: termo ? ['SEARCH_MATCH'] : ['POPULARITY_DESC'],
-    tag: $('#ani-shoujo').checked ? ['Shoujo'] : undefined,
+    tag: { shoujo: ['Shoujo'], yaoi: ["Boys' Love"] }[$('#ani-publico').value],
     pais: $('#ani-pais').value || undefined,
   };
   $('#ani-res').innerHTML = '<p class="vazio">Buscando no AniList…</p>';
@@ -786,6 +788,9 @@ async function importarAniList(lista) {
     if (erro(error)) return;
     await carregarCategorias();
   }
+  const yaoi = $('#ani-publico')?.value === 'yaoi';
+  if (yaoi) { const { error } = await sb.from('categorias').upsert([{ nome: 'Yaoi' }], { onConflict: 'nome', ignoreDuplicates: true }); if (!error) await carregarCategorias(); }
+  const catYaoi = categorias.find((c) => c.nome === 'Yaoi')?.id;
   const linhas = lista.map((m) => {
     const autores = m.staff.edges.filter((e) => /story|art/i.test(e.role)).map((e) => e.node.name.full);
     return {
@@ -800,8 +805,9 @@ async function importarAniList(lista) {
       nota: m.averageScore,
       status: STATUS_ANILIST[m.status] || 'em_andamento',
       categoria_id: categorias.find((c) => c.nome === m.genres[0])?.id ?? null,
-      categoria_ids: m.genres.map((g) => categorias.find((c) => c.nome === g)?.id).filter(Boolean),
+      categoria_ids: [...(yaoi && catYaoi ? [catYaoi] : []), ...m.genres.map((g) => categorias.find((c) => c.nome === g)?.id).filter(Boolean)],
       tipo: { JP: 'manga', KR: 'manhwa', CN: 'manhua', TW: 'manhua' }[m.countryOfOrigin] || 'manhwa',
+      publico: yaoi ? 'yaoi' : 'shoujo',
     };
   });
   const { error } = await sb.from('obras').upsert(linhas, { onConflict: 'anilist_id', ignoreDuplicates: true });
@@ -817,7 +823,7 @@ function abrirAniList() {
     <div class="barra-topo">
       <input id="ani-busca" placeholder="Nome da obra (vazio = mais populares)"/>
       <select id="ani-pais">${PAISES.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
-      <label class="check" style="margin:0"><input type="checkbox" id="ani-shoujo" checked/> Só shoujo</label>
+      <select id="ani-publico"><option value="shoujo">🌸 Só shoujo</option><option value="yaoi">💙 Só yaoi (Boys' Love)</option><option value="">Todos</option></select>
       <button class="btn" id="ani-buscar"><i data-lucide="search"></i> Buscar</button>
     </div>
     <div id="ani-res" class="ani-lista"></div>
@@ -834,7 +840,7 @@ function abrirAniList() {
   const nova = () => { aniPagina = 1; buscarAniList(); };
   $('#ani-buscar').onclick = nova;
   $('#ani-busca').onkeydown = (e) => { if (e.key === 'Enter') nova(); };
-  $('#ani-pais').onchange = nova; $('#ani-shoujo').onchange = nova;
+  $('#ani-pais').onchange = nova; $('#ani-publico').onchange = nova;
   $('#ani-ant').onclick = () => { aniPagina--; buscarAniList(); };
   $('#ani-prox').onclick = () => { aniPagina++; buscarAniList(); };
   $('#ani-importar').onclick = async (e) => {
@@ -847,7 +853,10 @@ function abrirAniList() {
 
 // ---------- 2c. Importar shoujos do Better Mangá ----------
 const bm = supabase.createClient(window.MOTI_CONFIG.BM_URL, window.MOTI_CONFIG.BM_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bm-leitura' }, global: { fetch: fetchContado } });
-const BM_SHOUJO = ['Shoujo', 'Shoujo2'];
+// formatos do Better Mangá que a MotiScan puxa
+const BM_FORMATOS = { shoujo: ['Shoujo', 'Shoujo2'], yaoi: ['Yaoi'] };
+const PUBLICOS = { shoujo: ['Shoujo', '🌸'], yaoi: ['Yaoi', '💙'] };
+let bmFormato = 'shoujo', bm18 = false;
 const BM_CAMPOS = 'id, title, alt_titles, synopsis, cover_url, banner_url, author, artist, genres, status, age_rating, views, slug, chapter_count, anilist_id';
 let bmPagina = 1, bmLista = [];
 
@@ -877,12 +886,16 @@ async function buscarBM() {
   const semPublicar = idsBM((o) => o.publicacao !== 'publicado');
   const todas = [...bmMinhas.keys()];
   const base = (contar) => {
-    let q = bm.from('series').select(BM_CAMPOS, contar ? { count: 'exact', head: true } : { count: 'exact' }).in('kind', BM_SHOUJO).eq('published', true);
+    let q = bm.from('series').select(BM_CAMPOS, contar ? { count: 'exact', head: true } : { count: 'exact' }).in('kind', BM_FORMATOS[bmFormato]).eq('published', true);
     if (termo) q = q.ilike('title', `%${termo}%`);
     return q;
   };
   const filtrar = (q, aba) => {
-    if (aba === 'novas') return todas.length ? q.not('id', 'in', listaIn(todas)) : q;
+    if (aba === 'novas') {
+      // +18 só aparece quando a equipe pede (e entra como rascunho, para revisar antes de publicar)
+      if (!bm18) q = q.or('age_rating.is.null,age_rating.neq.18');
+      return todas.length ? q.not('id', 'in', listaIn(todas)) : q;
+    }
     if (aba === 'publicadas') return publicadas.length ? q.in('id', publicadas) : null;
     if (aba === 'rascunho') return semPublicar.length ? q.in('id', semPublicar) : null;
     return q;
@@ -898,7 +911,7 @@ async function buscarBM() {
   });
 
   let q = filtrar(base(false), bmAba);
-  const vazioAba = { novas: 'Todas as shoujos do Better Mangá já estão na MotiScan 🌸', publicadas: 'Nenhuma obra do Better Mangá publicada ainda.', rascunho: 'Nenhuma obra importada esperando publicação.' };
+  const vazioAba = { novas: `Todas as obras ${PUBLICOS[bmFormato][0]} do Better Mangá já estão na MotiScan ${PUBLICOS[bmFormato][1]}`, publicadas: 'Nenhuma obra do Better Mangá publicada ainda.', rascunho: 'Nenhuma obra importada esperando publicação.' };
   if (!q) { bmLista = []; $('#bm-res').innerHTML = `<p class="vazio">${vazioAba[bmAba]}</p>`; $('#bm-pag').textContent = ''; return; }
   q = ordem === 'az' ? q.order('title') : ordem === 'caps' ? q.order('chapter_count', { ascending: false, nullsFirst: false }) : q.order('views', { ascending: false });
   const { data: lista, count, error } = await q.range(de, de + 19);
@@ -911,7 +924,7 @@ async function buscarBM() {
     return `<label class="ani-item ${naMoti ? 'na-moti' : ''}">
       ${naMoti ? '' : `<input type="checkbox" data-bm="${i}"/>`}
       <img src="${esc(m.cover_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
-      <div><b>${esc(m.title)}</b>
+      <div><b>${esc(m.title)}</b>${m.age_rating === '18' ? ' <span class="selo-18">+18</span>' : ''}
         <small>${minha ? `MotiScan: ${minha.caps} cap. · Better Mangá: ${m.chapter_count || 0} cap.` : `${m.chapter_count || 0} capítulos`} · ${esc(m.status || '')}</small>
         <small>${esc((m.genres || []).slice(0, 4).join(', '))}</small>
         ${minha ? `<div class="bm-acoes">
@@ -974,22 +987,27 @@ async function importarBM(lista, avisar) {
     if (error) throw error;
     await carregarCategorias();
   }
-  let feitas = 0, caps = 0;
+  let feitas = 0, caps = 0, revisar = 0;
+  const catYaoi = categorias.find((c) => c.nome === 'Yaoi')?.id;
   for (const m of lista) {
     avisar(`Importando ${feitas + 1} de ${lista.length}: ${m.title}…`);
     const ids = (m.genres || []).map((g) => categorias.find((c) => c.nome === g)?.id).filter(Boolean);
+    if (bmFormato === 'yaoi' && catYaoi && !ids.includes(catYaoi)) ids.unshift(catYaoi);
+    const mais18 = m.age_rating === '18';
+    if (mais18) revisar++;
     const { data: obra, error } = await sb.from('obras').upsert({
       bettermanga_id: m.id, titulo: m.title, titulo_original: m.alt_titles, descricao: m.synopsis,
       capa_url: m.cover_url, banner_url: m.banner_url, autor: m.author, artista: m.artist,
       generos: m.genres || [], categoria_ids: ids, categoria_id: ids[0] ?? null,
       status: statusBM(m.status), classificacao: classifBM(m.age_rating), visualizacoes: m.views || 0,
-      slug: m.slug, anilist_id: m.anilist_id || null, tipo: 'manhwa', publicacao: 'publicado',
+      slug: m.slug, anilist_id: m.anilist_id || null, tipo: 'manhwa', publico: bmFormato,
+      publicacao: mais18 ? 'rascunho' : 'publicado',
     }, { onConflict: 'bettermanga_id' }).select('id').single();
     if (error) throw error;
     caps += await copiarCapitulos(obra.id, m.id);
     feitas++;
   }
-  return { feitas, caps };
+  return { feitas, caps, revisar };
 }
 
 async function sincronizarBM(avisar) {
@@ -1006,8 +1024,12 @@ async function sincronizarBM(avisar) {
 function abrirBetterManga() {
   bmPagina = 1;
   $('#modal-box').classList.add('largo');
-  $('#modal-box').innerHTML = `<h3><i data-lucide="flower"></i> Shoujos do Better Mangá</h3>
-    <p class="desc" style="margin:-8px 0 14px">Obras do formato <b>Shoujo</b> do Better Mangá, separadas entre as que ainda não estão na MotiScan e as que já foram publicadas. A importação copia a obra e todos os capítulos.</p>
+  $('#modal-box').innerHTML = `<h3><i data-lucide="flower"></i> Obras do Better Mangá</h3>
+    <div class="publico-escolha" id="bm-publico">
+      <button type="button" data-bmpublico="shoujo" class="ativo">🌸 Shoujo</button>
+      <button type="button" data-bmpublico="yaoi">💙 Yaoi (BL)</button>
+    </div>
+    <p class="desc" style="margin:0 0 14px" id="bm-explica"></p>
     <div class="sync-bm" id="bm-auto">
       <label class="check"><input type="checkbox" id="bm-auto-ligado"/> <b>Puxar capítulos novos automaticamente</b></label>
       <small id="bm-auto-info">Carregando…</small>
@@ -1019,7 +1041,8 @@ function abrirBetterManga() {
       <button data-bmaba="rascunho" hidden>Importadas sem publicar <em>…</em></button>
     </div>
     <div class="barra-topo">
-      <input id="bm-busca" placeholder="Buscar shoujo pelo título…"/>
+      <input id="bm-busca" placeholder="Buscar pelo título…"/>
+      <label class="check" style="margin:0" title="Obras +18 entram como rascunho, para revisar antes de publicar"><input type="checkbox" id="bm-18"/> Mostrar +18</label>
       <select id="bm-ordem"><option value="vistas">Mais vistas</option><option value="caps">Mais capítulos</option><option value="az">A–Z</option></select>
       <button class="btn" id="bm-buscar"><i data-lucide="search"></i> Buscar</button>
       <button class="btn" id="bm-sinc" title="Puxa capítulos novos das obras já importadas"><i data-lucide="refresh-cw"></i> Sincronizar capítulos</button>
@@ -1053,7 +1076,10 @@ function abrirBetterManga() {
     const sel = [...$$('[data-bm]:checked')].map((c) => bmLista[c.dataset.bm]);
     if (!sel.length) return toast('Marque pelo menos uma obra.');
     ocupado(true);
-    try { const r = await importarBM(sel, avisar); avisar(''); toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados e publicados! 🌸`); }
+    try {
+      const r = await importarBM(sel, avisar); avisar('');
+      toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados! ${PUBLICOS[bmFormato][1]}${r.revisar ? ` · ${r.revisar} +18 ficaram em rascunho para revisar` : ''}`);
+    }
     catch (e) { avisar('Erro: ' + e.message); }
     ocupado(false); await carregarMinhasBM(); buscarBM();
   };
@@ -1084,13 +1110,25 @@ function abrirBetterManga() {
   };
   infoAuto();
   bmAba = 'novas';
+  const explicar = () => ($('#bm-explica').innerHTML = bmFormato === 'yaoi'
+    ? 'Obras do formato <b>Yaoi</b> (Boys\' Love) do Better Mangá. Entram com a categoria <b>Yaoi</b>; as +18 ficam escondidas aqui e, se importadas, entram como rascunho para revisar. A importação copia a obra e todos os capítulos.'
+    : 'Obras do formato <b>Shoujo</b> do Better Mangá, separadas entre as que ainda não estão na MotiScan e as que já foram publicadas. A importação copia a obra e todos os capítulos.');
+  $$('[data-bmpublico]').forEach((b) => (b.onclick = () => {
+    bmFormato = b.dataset.bmpublico; $$('[data-bmpublico]').forEach((x) => x.classList.toggle('ativo', x === b));
+    $('#modal-box').classList.toggle('modo-yaoi', bmFormato === 'yaoi'); explicar(); nova();
+  }));
+  $('#bm-18').checked = bm18;
+  $('#bm-18').onchange = (e) => { bm18 = e.target.checked; nova(); };
+  $('#modal-box').classList.toggle('modo-yaoi', bmFormato === 'yaoi');
+  $$('[data-bmpublico]').forEach((x) => x.classList.toggle('ativo', x.dataset.bmpublico === bmFormato));
+  explicar();
   carregarMinhasBM().then(buscarBM);
 }
 
 // ---------- 2b. Editar / nova obra ----------
 async function paginaObra(id, abaInicial = 'info') {
   const nova = id === 'nova';
-  let o = { titulo: '', tipo: 'manhwa', publicacao: 'publicado', classificacao: 'livre', status: 'em_andamento', categoria_ids: [], comentarios: true, destaque: false };
+  let o = { titulo: '', tipo: 'manhwa', publico: 'shoujo', publicacao: 'publicado', classificacao: 'livre', status: 'em_andamento', categoria_ids: [], comentarios: true, destaque: false };
   if (!nova) {
     const { data: d, error } = await sb.from('obras').select('*').eq('id', id).maybeSingle();
     if (error || !d) return ($('#pagina').innerHTML = '<p class="vazio">Obra não encontrada.</p>');
@@ -1125,7 +1163,10 @@ async function paginaObra(id, abaInicial = 'info') {
           </div>
           <div class="grade-campos cats-linha">
             <div><span class="rot">Categorias <em>*</em></span><div class="chips-cat" id="chips-cat"></div></div>
-            <label>Classificação<div class="campo-ic">${sel('classificacao', CLASSIFICACAO, o.classificacao)}</div></label>
+            <div class="cats-lado">
+              <label>Público<div class="campo-ic">${sel('publico', { shoujo: '🌸 Shoujo', yaoi: '💙 Yaoi (BL)' }, o.publico || 'shoujo')}</div></label>
+              <label>Classificação<div class="campo-ic">${sel('classificacao', CLASSIFICACAO, o.classificacao)}</div></label>
+            </div>
           </div>
           <label>Sinopse <em>*</em><div class="contador-wrap"><textarea name="descricao" rows="5" maxlength="2000" id="sinopse">${esc(o.descricao)}</textarea><small id="contador"></small></div></label>
         </div>
@@ -1265,7 +1306,7 @@ async function paginaObra(id, abaInicial = 'info') {
       const num = (k) => (f.elements[k].value === '' ? null : Number(f.elements[k].value));
       const d = {
         titulo: val('titulo'), titulo_original: val('titulo_original'), tipo: val('tipo'), publicacao: val('publicacao'),
-        classificacao: val('classificacao'), descricao: val('descricao'), autor: val('autor'), artista: val('artista'),
+        classificacao: val('classificacao'), publico: val('publico') || 'shoujo', descricao: val('descricao'), autor: val('autor'), artista: val('artista'),
         status: val('status'), ano: num('ano'), nota: num('nota'), visualizacoes: num('visualizacoes') || 0,
         destaque: f.elements.destaque.checked, comentarios: f.elements.comentarios.checked,
         slug: val('slug') || f.elements.titulo.value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
@@ -1977,6 +2018,7 @@ $('#fundo-menu').onclick = () => $('#sidebar').classList.remove('aberta');
 
 // ================= Início =================
 petalas();
+try { $('#data-hoje').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'short' }) + ' ✿'; } catch (_) {}
 setInterval(() => { if (!document.hidden && usuarioAtual) atualizarSino(); }, 60000);
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') mostrarLogin(); });
 checarSessao();

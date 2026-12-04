@@ -176,3 +176,4 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- moderacao), índice vitrine(obra_id) e desbloquear() só cobra capítulo de obra publicada
 -- (migration "desempenho_politicas_e_desbloquear").
 -- A função sincronizar-bm tem o código em supabase/functions/sincronizar-bm/index.ts (versão 2).
+-- Yaoi (04/12): coluna obras.publico ('shoujo' | 'yaoi') e categoria "Yaoi" (migration "obras_publico_shoujo_yaoi").
