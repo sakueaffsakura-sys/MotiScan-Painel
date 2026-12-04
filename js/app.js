@@ -286,6 +286,7 @@ $('#menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('a
 async function paginaPainel() {
   const cards = [
     ['obras', 'Obras', 'book-open', '#b26cf0', 'rgba(178,108,240,.3)', 'linear-gradient(90deg,#c27bff,#8f4ce0)'],
+    ['capitulos', 'Capítulos', 'layers', '#3fd6b0', 'rgba(50,200,160,.25)', 'linear-gradient(90deg,#5ef0c8,#22a888)'],
     ['perfis', 'Usuários', 'users', '#4fb8ff', 'rgba(79,184,255,.25)', 'linear-gradient(90deg,#5cc8ff,#2f86e8)'],
     ['categorias', 'Categorias', 'tag', '#ffa552', 'rgba(255,140,60,.3)', 'linear-gradient(90deg,#ffc04d,#ff7a2e)'],
     ['anuncios', 'Anúncios', 'megaphone', '#ff6b9e', 'rgba(255,80,140,.3)', 'linear-gradient(90deg,#ff7eb3,#ff3d7f)'],
@@ -299,10 +300,10 @@ async function paginaPainel() {
     <div class="cab"><div><h1 class="titulo">Painel</h1>
       <p class="desc">Gerencie as obras, usuários, categorias, anúncios, o app Android, moderado e as configurações.</p></div>
       <img src="assets/moti.webp" class="moti-cab" alt=""/></div>
-    <div class="stats">${cards.map(([t, n, ic, cor, fundo, barra]) => `
+    <div class="stats stats-5">${cards.map(([t, n, ic, cor, fundo, barra]) => `
       <div class="stat"><div class="bola" style="background:${fundo};color:${cor};box-shadow:0 0 18px ${fundo}"><i data-lucide="${ic}"></i></div>
         <div style="flex:1"><div class="rot">${n}</div><div class="num" id="n-${t}">…</div>
-        <div class="barra"><i id="b-${t}" style="background:${barra}"></i></div></div></div>`).join('')}
+        <div class="barra"><i id="b-${t}" style="background:${barra}"></i></div>${t === 'capitulos' ? '<small class="stat-extra" id="x-capitulos"></small>' : ''}</div></div>`).join('')}
     </div>
     <div class="caixa"><div class="ondas" aria-hidden="true"></div>
       <h2><i data-lucide="zap"></i> Ações Rápidas</h2>
@@ -322,10 +323,12 @@ async function paginaPainel() {
   }));
 
   // tudo em paralelo: contagens, últimas obras e moderação
-  const [contagens, { data: ult }, { data: pend }] = await Promise.all([
+  const semana = new Date(Date.now() - 7 * 864e5).toISOString();
+  const [contagens, { data: ult }, { data: pend }, capsSemana] = await Promise.all([
     Promise.all(cards.map(([t]) => sb.from(t).select('*', { count: 'exact', head: true }).then((r) => r.count ?? 0))),
     sb.from('obras').select('id, titulo, capa_url, created_at').order('created_at', { ascending: false }).limit(5),
     sb.from('moderacao').select('id, tipo, titulo, subtitulo, conteudo, autor, obras(capa_url), enviado:perfis!moderacao_enviado_por_fkey(nome, email)').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5),
+    sb.from('capitulos').select('id', { count: 'exact', head: true }).gte('created_at', semana).then((r) => r.count ?? 0),
   ]);
   if (!$('#ultimas')) return; // saiu da página enquanto carregava
   const maior = Math.max(...contagens, 1);
@@ -333,6 +336,7 @@ async function paginaPainel() {
     const el = $('#n-' + t); if (el) el.textContent = contagens[i].toLocaleString('pt-BR');
     const b = $('#b-' + t); if (b) b.style.width = (35 + 60 * Math.log(contagens[i] + 1) / Math.log(maior + 1)) + '%';
   });
+  const xc = $('#x-capitulos'); if (xc) xc.textContent = capsSemana ? `+${capsSemana.toLocaleString('pt-BR')} em 7 dias` : 'nenhum novo em 7 dias';
   $('#ultimas').innerHTML = ult?.length ? ult.map((o) => `<a class="item" href="#obra/${o.id}">
       <img src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/><div><b>${esc(o.titulo)}</b><small>${data(o.created_at)}</small></div></a>`).join('')
     : '<p class="vazio">Nenhuma obra ainda 🌸</p>';
