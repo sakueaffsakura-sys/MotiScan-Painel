@@ -158,7 +158,7 @@ fun TelaObra(nav: NavController, id: Long, abaInicial: String) {
                 vm.erro ?: "Obra não encontrada", "Verifique sua internet. Capítulos baixados abrem em Minhas Obras › Downloads.",
                 Modifier.align(Alignment.Center), botao = "Tentar de novo",
             ) { vm.carregar() }
-            Box(Modifier.statusBarsPadding().padding(6.dp).size(44.dp).toque { nav.popBackStack() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.barraStatus().padding(6.dp).size(44.dp).toque { nav.popBackStack() }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(34.dp))
             }
         }
@@ -307,12 +307,12 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                     LinhaCapitulo(o, c, lido = c.numero in lidos, atual = continuar?.id == c.id) { abrirCap(c) }
                 }
             }
-            item { Spacer(Modifier.height(40.dp)); Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+            item { Spacer(Modifier.height(40.dp)); Spacer(Modifier.barraNavegacao()) }
         }
 
         // barra do topo: transparente sobre a capa, escura depois de rolar (e mostra as abas)
         Column(Modifier.fillMaxWidth().background(if (solida) Fundo else Color.Transparent)) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().barraStatus().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).toque { nav.popBackStack() }, contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_voltar), "Voltar", Modifier.size(30.dp), tint = Color.White)
                 }
@@ -327,7 +327,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
 
     when (folha) {
         "sinopse" -> ModalBottomSheet(onDismissRequest = { folha = null }, containerColor = Fundo2) {
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 26.dp).navigationBarsPadding()) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 26.dp).barraNavegacao()) {
                 Text(o.titulo, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(generos.joinToString(" · "), Modifier.padding(top = 2.dp, bottom = 14.dp), fontSize = 13.sp, color = Mudo)
                 Text(o.descricao ?: "Sem sinopse.", fontSize = 14.sp, color = Color(0xFFDDD0D8), lineHeight = 20.sp)
@@ -497,7 +497,7 @@ private fun FaixaDiscord(onClick: () -> Unit) {
 private fun FolhaDownload(o: Obra, caps: List<Capitulo>, lidos: Set<Double>, fechar: () -> Unit) {
     val marcados = remember { mutableStateListOf<Long>() }
     ModalBottomSheet(onDismissRequest = fechar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Fundo2) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding()) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).barraNavegacao()) {
             Text("Baixar capítulos", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Leia sem internet. ${caps.size} capítulos disponíveis.", Modifier.padding(top = 2.dp, bottom = 14.dp), fontSize = 13.sp, color = Mudo)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -539,7 +539,7 @@ fun FolhaDenuncia(obraId: Long, capId: Long?, titulo: String, fechar: () -> Unit
     var detalhe by remember { mutableStateOf("") }
     val escopo = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = fechar, containerColor = Fundo2) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).barraNavegacao()) {
             Text("Denunciar", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(titulo + if (capId != null) " · este capítulo" else "", Modifier.padding(top = 2.dp, bottom = 14.dp), fontSize = 13.sp, color = Mudo)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

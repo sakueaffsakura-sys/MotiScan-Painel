@@ -88,7 +88,7 @@ fun TelaEntrada(aoExplorar: () -> Unit) {
             ),
         )
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 15.dp).padding(bottom = 22.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().barraNavegacao().padding(horizontal = 15.dp).padding(bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             MochiLogo(Modifier.size(96.dp).offset(y = 16.dp))

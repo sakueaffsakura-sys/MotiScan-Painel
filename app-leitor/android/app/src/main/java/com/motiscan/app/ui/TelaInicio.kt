@@ -159,7 +159,7 @@ fun TelaInicio(nav: NavController) {
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
     var generos by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         // COMIC MANGA NOVEL  ->  MANHWA MANGÁ MANHUA, logo à direita
         Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             TIPOS.forEach { (k, n) ->

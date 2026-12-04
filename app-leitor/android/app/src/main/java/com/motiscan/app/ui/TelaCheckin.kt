@@ -138,7 +138,7 @@ fun TelaCheckin(nav: NavController) {
     Box(Modifier.fillMaxSize().background(CkFundo)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             // topo: voltar + mochi + MotiScan + galho de sakura
-            Box(Modifier.fillMaxWidth().background(CkTopo).statusBarsPadding().height(46.dp)) {
+            Box(Modifier.fillMaxWidth().background(CkTopo).barraStatus().height(46.dp)) {
                 Imagem(R.drawable.checkin_sakura, Modifier.align(Alignment.TopEnd).width(143.dp).height(43.dp), escala = ContentScale.Crop)
                 Row(Modifier.align(Alignment.CenterStart).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -226,7 +226,7 @@ fun TelaCheckin(nav: NavController) {
                     Icon(Icons.Filled.LocalFireDepartment, null, Modifier.size(20.dp), tint = Color(0xFFFF6FC8))
                 }
                 Spacer(Modifier.height(24.dp))
-                Box(Modifier.navigationBarsPadding())
+                Box(Modifier.barraNavegacao())
             }
         }
 

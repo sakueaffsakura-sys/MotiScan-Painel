@@ -88,7 +88,7 @@ fun TelaManutencao() {
     val escopo = rememberCoroutineScope()
     var tentando by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().background(Fundo).toque { }.statusBarsPadding().navigationBarsPadding().padding(horizontal = 32.dp),
+        Modifier.fillMaxSize().background(Fundo).toque { }.barraStatus().barraNavegacao().padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

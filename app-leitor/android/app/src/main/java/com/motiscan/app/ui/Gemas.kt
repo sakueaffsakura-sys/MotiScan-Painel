@@ -148,7 +148,7 @@ fun FolhaGemas(cap: Capitulo?, todos: List<Capitulo>, capa: String?, fechar: () 
         onDismissRequest = fechar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = FundoFolha, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 15.dp).padding(bottom = 18.dp).navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 15.dp).padding(bottom = 18.dp).barraNavegacao()) {
             Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Text("Minhas gemas  ", fontSize = 12.5.sp, color = Color(0xFFA7A3AD))
                 Gema(15.dp)
@@ -292,7 +292,7 @@ fun FolhaGeneros(nav: NavController, fechar: () -> Unit) {
     ModalBottomSheet(onDismissRequest = fechar, containerColor = FundoFolha, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Text("Gêneros", Modifier.padding(start = 15.dp, bottom = 12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         if (cats.isEmpty()) Vazio(Icons.Outlined.Explore, "Nenhum gênero ainda", "Os gêneros aparecem aqui quando a equipe cadastrar.")
-        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().barraNavegacao().padding(bottom = 8.dp)) {
             items(cats, key = { it.id }) { c ->
                 Row(
                     Modifier.fillMaxWidth().height(37.5.dp).toque { fechar(); nav.navigate("genero/${c.id}") }.padding(horizontal = 15.dp),

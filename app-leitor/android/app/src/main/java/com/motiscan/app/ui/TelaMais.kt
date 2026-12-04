@@ -93,7 +93,7 @@ fun TelaMais(nav: NavController) {
 
     Column(Modifier.fillMaxSize().background(Fundo)) {
         // barra "More"
-        Box(Modifier.fillMaxWidth().background(BarraTopo).statusBarsPadding().height(53.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().background(BarraTopo).barraStatus().height(53.dp), contentAlignment = Alignment.Center) {
             Text("Mais", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 15.dp)) {

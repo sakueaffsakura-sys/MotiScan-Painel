@@ -228,7 +228,7 @@ private fun BarraBaixo(rota: String?, nav: NavController) {
                 }
             }
         }
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        Spacer(Modifier.barraNavegacao())
     }
 }
 
@@ -372,7 +372,7 @@ private fun FolhaLoginHost() {
         val escopo = rememberCoroutineScope()
         val criar = modo == "criar"
         val esqueci = modo == "esqueci"
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).barraNavegacao()) {
             Text(if (criar) "Criar conta" else if (esqueci) "Recuperar senha" else "Entrar", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(
                 if (criar) "Salve suas obras e continue de onde parou." else if (esqueci) "Enviaremos um link para o seu e-mail." else "Bem-vindo(a) de volta!",
@@ -425,7 +425,7 @@ private fun AvisoHost() {
     val msg = Estado.aviso
     var ultimo by remember { mutableStateOf("") }
     LaunchedEffect(msg) { if (msg != null) { ultimo = msg; delay(2600); Estado.aviso = null } }
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 86.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().barraNavegacao().padding(bottom = 86.dp), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(msg != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
             Text(
                 msg ?: ultimo, Modifier.padding(horizontal = 24.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2F2530)).padding(horizontal = 18.dp, vertical = 11.dp),

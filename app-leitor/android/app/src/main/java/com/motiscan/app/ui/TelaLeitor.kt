@@ -179,7 +179,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         Box(Modifier.fillMaxWidth(progresso).height(3.dp).background(Rosa).align(Alignment.TopStart))
 
         AnimatedVisibility(barras, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-            Row(Modifier.fillMaxWidth().background(Color(0xF20B0509)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Color(0xF20B0509)).barraStatus().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).toque { nav.popBackStack() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChevronLeft, "Voltar", Modifier.size(32.dp)) }
                 Column(Modifier.weight(1f)) {
                     Text(vm.obraTitulo, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -195,7 +195,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         }
         AnimatedVisibility(barras, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             Row(
-                Modifier.fillMaxWidth().background(Color(0xF20B0509)).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().background(Color(0xF20B0509)).barraNavegacao().padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
             ) {
                 BotaoLeitor("Anterior", anterior != null, antes = true) { anterior?.let(irPara) }

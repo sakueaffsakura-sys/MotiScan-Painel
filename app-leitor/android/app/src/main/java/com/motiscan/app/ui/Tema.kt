@@ -80,7 +80,15 @@ fun MotiTema(conteudo: @Composable () -> Unit) {
         ),
         typography = Typography().comFonte(Poppins),
     ) {
-        CompositionLocalProvider(LocalContentColor provides Texto) {
+        // Escala da tela: o layout foi medido nos prints do modelo (720 px de largura = 360 unidades).
+        // Ajustando a densidade para a largura do aparelho, tudo fica na mesma proporção dos prints.
+        val dens = androidx.compose.ui.platform.LocalDensity.current
+        val larguraPx = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * dens.density
+        val alvo = (larguraPx / 360f).coerceIn(dens.density * 0.85f, dens.density * 1.25f)
+        CompositionLocalProvider(
+            LocalContentColor provides Texto,
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(alvo, dens.fontScale),
+        ) {
             ProvideTextStyle(TextStyle(fontFamily = Poppins, color = Texto, fontSize = 14.sp), conteudo)
         }
     }

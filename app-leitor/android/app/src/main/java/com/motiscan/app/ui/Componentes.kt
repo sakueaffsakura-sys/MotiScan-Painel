@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -322,7 +323,7 @@ fun Ou(texto: String = "OU") {
 /** Título de tela com botão voltar. */
 @Composable
 fun TopoVoltar(titulo: String, aoVoltar: () -> Unit, direita: String? = null) {
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 15.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().barraStatus().padding(start = 6.dp, end = 15.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).toque(aoVoltar), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(32.dp)) }
         Text(titulo, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (direita != null) Text(direita, fontSize = 13.sp, color = Mudo)
@@ -422,4 +423,18 @@ fun CarrosselPromo(promos: List<Promo>, modifier: Modifier = Modifier, aoTocar: 
         pager, modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 15.dp, end = 23.dp), pageSpacing = 8.dp,
     ) { i -> FaixaPromo(promos[i], i) { aoTocar(promos[i]) } }
+}
+
+/**
+ * O app fica em tela cheia (barras do sistema escondidas), mas o conteúdo continua começando
+ * abaixo de onde ficaria a barra de status — igual aos prints, sem colar no topo nem na câmera.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+fun Modifier.barraStatus(): Modifier = composed {
+    windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+fun Modifier.barraNavegacao(): Modifier = composed {
+    windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
 }

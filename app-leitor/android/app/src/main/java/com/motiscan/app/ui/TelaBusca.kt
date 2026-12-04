@@ -91,7 +91,7 @@ class BuscaVM : ViewModel() {
 @Composable
 fun TelaBusca(nav: NavController) {
     val vm: BuscaVM = viewModel()
-    Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 10.dp, bottom = 6.dp).height(48.dp)
                 .clip(RoundedCornerShape(24.dp)).background(Color(0xFF1C1B20)).padding(horizontal = 16.dp),
@@ -183,7 +183,7 @@ class DestaquesVM : ViewModel() {
 fun TelaDestaques(nav: NavController) {
     val vm: DestaquesVM = viewModel()
     val ctx = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize().background(Fundo).statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(Fundo).barraStatus(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Text(stringResource(R.string.destaques_titulo), Modifier.padding(start = 15.dp, top = 12.dp, bottom = 18.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
         if (vm.promos.isNotEmpty()) item { CarrosselPromo(vm.promos) { p -> abrirLink(ctx, nav, p.link) } }
         item { Vitrine(vm.vitrine, Modifier.padding(start = 15.dp, end = 15.dp, top = 16.dp)) { nav.navigate("obra/$it") } }

@@ -124,7 +124,7 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
         } else emptyList()
     }
 
-    Column(Modifier.fillMaxSize().background(Fundo).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         Text(stringResource(R.string.minhas_titulo), Modifier.padding(start = 15.dp, top = 12.dp, bottom = 14.dp), fontSize = 19.5.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 15.dp)) {
             ABAS_MINHAS.forEach { (k, n) ->
@@ -339,7 +339,7 @@ private fun AbaDownloads(nav: NavController, filtro: String, editar: Boolean) {
     if (obraAberta != null) {
         val caps = Downloads.itens.values.filter { it.obra_id == obraAberta }.sortedBy { it.numero }
         ModalBottomSheet(onDismissRequest = { aberta = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Fundo2) {
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding()) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).barraNavegacao()) {
                 Text(caps.firstOrNull()?.obra_titulo ?: "", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("Disponível sem internet", Modifier.padding(bottom = 12.dp), fontSize = 13.sp, color = Mudo)
                 LazyColumn(Modifier.height(360.dp)) {
