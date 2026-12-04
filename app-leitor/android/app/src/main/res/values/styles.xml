@@ -1,9 +1,11 @@
 <resources>
     <style name="Tema" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/fundo</item>
-        <item name="android:statusBarColor">@color/fundo</item>
+        <item name="android:windowBackground">@drawable/abertura</item>
+        <item name="android:statusBarColor">#00000000</item>
         <item name="android:navigationBarColor">@color/fundo</item>
+        <item name="android:windowTranslucentStatus">false</item>
         <item name="android:colorAccent">#FF6FB5</item>
     </style>
     <color name="fundo">#0B0509</color>
+    <color name="abertura">#B04EE0</color>
 </resources>

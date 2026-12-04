@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle salvo) {
         super.onCreate(salvo);
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0B0509"));
+        web.setBackgroundColor(Color.TRANSPARENT);
         setContentView(web);
 
         final WebViewAssetLoader carregador = new WebViewAssetLoader.Builder()
@@ -49,6 +49,12 @@ public class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
                 return carregador.shouldInterceptRequest(req.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                // depois de carregar, a janela troca o degradê pelo fundo escuro do app
+                getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor("#0B0509")));
             }
 
             @Override

@@ -1,0 +1,11 @@
+<resources>
+    <!-- Android 12+: a abertura do sistema usa a cor da MotiScan e o mochi; em seguida entra a abertura em degradê do app -->
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/abertura</item>
+        <item name="android:windowSplashScreenBackground">@color/abertura</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/abertura_moti</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">@color/fundo</item>
+        <item name="android:colorAccent">#FF6FB5</item>
+    </style>
+</resources>

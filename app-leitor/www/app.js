@@ -1,6 +1,9 @@
 // MotiScan — app de leitura
 (async () => {
 'use strict';
+const inicioAbertura = Date.now();
+const fecharAbertura = () => setTimeout(() => { const a = document.getElementById('abertura'); if (!a) return; a.classList.add('saindo'); setTimeout(() => a.remove(), 500); }, Math.max(0, 1200 - (Date.now() - inicioAbertura)));
+setTimeout(fecharAbertura, 8000); // garantia: nunca fica presa na abertura
 
 // ---------- bibliotecas (locais no APK; na web, pela CDN) ----------
 const carregar = (url) => new Promise((ok, falha) => { const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = falha; document.head.appendChild(s); });
@@ -30,6 +33,7 @@ function aviso(msg) { const a = $('#aviso'); a.textContent = msg; a.classList.ad
 const img = (url, alt = '') => `<img src="${esc(url || 'img/moti.webp')}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='img/moti.webp'"/>`;
 
 if (!window.supabase) {
+  fecharAbertura();
   document.body.innerHTML = '<div style="padding:40px;text-align:center"><b>Sem conexão</b><p style="color:#9d8e99;margin-top:8px">Conecte-se à internet e abra o app de novo.</p></div>';
   return;
 }
@@ -633,7 +637,8 @@ if (estado.usuario) {
   const { data: p } = await sb.from('perfis').select('nome, cargo').eq('id', estado.usuario.id).maybeSingle();
   estado.perfil = p; carregarBiblioteca();
 }
-if (estado.usuario || ler('moti_explorou')) { mostrarApp(); navegar(); }
-else mostrarEntrada();
+if (estado.usuario || ler('moti_explorou')) { mostrarApp(); await navegar(); }
+else await mostrarEntrada();
+fecharAbertura();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estado.usuario) atualizarSinoMinhas(); });
 })();

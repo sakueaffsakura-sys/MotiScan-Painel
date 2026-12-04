@@ -267,3 +267,11 @@ svg.lucide, [data-lucide] { width: 1.25em; height: 1.25em; stroke-width: 1.9; fl
   .vitrine { aspect-ratio: 16/9; max-width: 1000px; margin-inline: auto; }
   #vista { max-width: 1100px; margin: 0 auto; }
 }
+
+/* ===== Tela de abertura ===== */
+#abertura { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: linear-gradient(160deg, #ff6fb5 0%, #b04ee0 48%, #6a3fd8 100%); transition: opacity .45s ease, visibility .45s; }
+#abertura img { width: 132px; filter: drop-shadow(0 10px 20px rgba(60,10,70,.35)); animation: abre 1.4s ease-in-out infinite; }
+#abertura.saindo { opacity: 0; visibility: hidden; }
+#abertura.saindo img { animation: none; transform: scale(1.25); transition: transform .45s ease; }
+@keyframes abre { 0%, 100% { transform: translateY(0) scale(1); } 45% { transform: translateY(-10px) scale(1.04, .96); } 60% { transform: translateY(0) scale(.97, 1.03); } }
