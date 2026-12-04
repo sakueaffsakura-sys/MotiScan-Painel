@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.ui.layout.layout
@@ -158,15 +159,28 @@ fun TelaInicio(nav: NavController) {
             }
             Spacer(Modifier.weight(1f))
             Column(Modifier.toque { nav.aba("destaques") }, horizontalAlignment = Alignment.End) {
-                Text("MotiScan", fontSize = 15.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, color = Color.White)
-                Text("Shoujo", fontSize = 7.5.sp, lineHeight = 8.sp, color = Color.White)
+                Text("MotiScan", fontSize = 15.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = Color.White)
+                Text("Shoujo", Modifier.padding(end = 2.dp), fontSize = 7.sp, lineHeight = 7.5.sp, color = Color.White)
             }
-            Spacer(Modifier.width(9.dp))
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF6A5868), Color(0xFF1A1419))))
-                    .border(1.dp, Color(0x66FFFFFF), CircleShape).toque { nav.aba("mais") },
-                contentAlignment = Alignment.Center,
-            ) { MochiLogo(Modifier.size(22.dp), piscando = false) }
+            Spacer(Modifier.width(6.dp))
+            // planetinha com anel, como o ícone do modelo
+            Box(Modifier.size(34.dp).toque { nav.aba("mais") }, contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xFF9A9A9E), Color(0xFF3A393D), Color(0xFF151417)), center = androidx.compose.ui.geometry.Offset(22f, 18f)))
+                        .border(0.8.dp, Color(0xCCFFFFFF), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { MochiLogo(Modifier.size(19.dp), piscando = false) }
+                androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
+                    rotate(-28f) {
+                        drawOval(
+                            Color(0xE6FFFFFF), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height * 0.36f),
+                            size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.28f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()),
+                        )
+                    }
+                }
+            }
         }
         Box(Modifier.fillMaxSize()) {
             val itens = montar(vm.grade.obras, vm.promos)
