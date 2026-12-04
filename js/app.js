@@ -52,7 +52,7 @@ function petalas() {
 function cabecalho(titulo, desc, botao = '', icone = 'flower') {
   return `<div class="cab-banner"><div class="ondas" aria-hidden="true"></div><img src="assets/galho.webp" class="cab-galho" alt=""/>
     <div class="cab-ic"><i data-lucide="${icone}"></i></div>
-    <div class="cab-txt"><h1>${titulo}</h1><p>${desc}</p></div></div>${botao ? `<div class="cab-acoes">${botao}</div>` : ''}`;
+    <div class="cab-txt"><h1>${titulo}</h1><p>${desc}</p></div>${botao ? `<div class="cab-acoes">${botao}</div>` : ''}</div>`;
 }
 async function upload(arquivo, pasta) {
   const nome = `${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${arquivo.name.replace(/[^\w.-]/g, '_')}`;
@@ -325,7 +325,7 @@ async function paginaPainel() {
   const [contagens, { data: ult }, { data: pend }] = await Promise.all([
     Promise.all(cards.map(([t]) => sb.from(t).select('*', { count: 'exact', head: true }).then((r) => r.count ?? 0))),
     sb.from('obras').select('id, titulo, capa_url, created_at').order('created_at', { ascending: false }).limit(5),
-    sb.from('moderacao').select('id, tipo, conteudo, autor').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5),
+    sb.from('moderacao').select('id, tipo, titulo, subtitulo, conteudo, autor, obras(capa_url), enviado:perfis!moderacao_enviado_por_fkey(nome, email)').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5),
   ]);
   if (!$('#ultimas')) return; // saiu da página enquanto carregava
   const maior = Math.max(...contagens, 1);
@@ -337,7 +337,10 @@ async function paginaPainel() {
       <img src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/><div><b>${esc(o.titulo)}</b><small>${data(o.created_at)}</small></div></a>`).join('')
     : '<p class="vazio">Nenhuma obra ainda 🌸</p>';
   $('#pendentes').innerHTML = pend?.length ? pend.map((m) => `<a class="item" href="#moderado">
-      <span class="tag">${esc(m.tipo)}</span><div><b>${curto(m.conteudo, 60)}</b><small>${esc(m.autor || 'anônimo')}</small></div></a>`).join('')
+      <img src="${esc(m.obras?.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
+      <div><b>${esc(m.titulo || '') || curto(m.conteudo, 60) || 'Sem título'}</b>
+        <small>${esc(m.subtitulo || curto(m.conteudo, 50))} · por ${esc(m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo')}</small></div>
+      <span class="tag tag-${esc(m.tipo)}">${esc((TIPOS_MOD[m.tipo] || [m.tipo])[0])}</span></a>`).join('')
     : '<p class="vazio">Tudo limpo por aqui ✨</p>';
 }
 
@@ -1873,10 +1876,15 @@ async function paginaConfig() {
   const { data: linhas } = await sb.from('configuracoes').select('*');
   if (!vivo()) return;
   const v = {}; (linhas || []).forEach((l) => (v[l.chave] = l.valor));
-  $('#cfg').innerHTML = `<form id="form-cfg">${CONFIGS.map((c) => {
+  // cada título (nota) abre um grupo; os grupos ficam lado a lado em telas largas
+  let grupos = '';
+  CONFIGS.forEach((c, i) => {
+    if (c.t === 'nota') { grupos += `${i ? '</fieldset>' : ''}<fieldset class="cfg-grupo"><legend>${c.l}</legend>`; return; }
     const val = v[c.k] ?? (c.t === 'bool' ? String(c.padrao) : c.padrao ?? '');
-    return campoHtml(c, c.t === 'bool' ? val === 'true' : val);
-  }).join('')}<button class="btn btn-primario" id="salvar-cfg">Salvar configurações</button></form>`;
+    grupos += campoHtml(c, c.t === 'bool' ? val === 'true' : val);
+  });
+  $('#cfg').innerHTML = `<form id="form-cfg"><div class="cfg-grupos">${grupos}</fieldset></div>
+    <div class="cfg-rodape"><button class="btn btn-primario" id="salvar-cfg"><i data-lucide="save"></i> Salvar configurações</button></div></form>`;
   $$('[data-img]').forEach((inp) => (inp.onchange = () => {
     const prev = inp.parentElement.querySelector('.prev');
     if (inp.files[0]) { prev.src = URL.createObjectURL(inp.files[0]); prev.hidden = false; }
@@ -1895,7 +1903,7 @@ async function paginaConfig() {
       }
       if (!erro((await sb.from('configuracoes').upsert(linhasNovas)).error)) toast('Configurações salvas! 🌸');
     } catch (e2) { toast('Erro: ' + e2.message); }
-    btn.disabled = false; btn.textContent = 'Salvar configurações';
+    btn.disabled = false; btn.innerHTML = '<i data-lucide="save"></i> Salvar configurações';
   };
 }
 
