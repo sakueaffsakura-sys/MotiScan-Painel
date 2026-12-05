@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(salvo: Bundle?) {
         val abertura = installSplashScreen()
         super.onCreate(salvo)
+        // toda abertura do app (não só a primeira) começa em "Quem vai ler hoje?"
+        if (salvo == null && Estado.logado) Estado.escolherPerfil = true
         // saída da abertura: o mochi cresce e some (res/animator).
         // Em alguns aparelhos o Android abre sem o ícone (ex.: pelo "Abrir" das configurações);
         // nesse caso, ou em qualquer falha, a abertura só é removida — nunca derruba o app.

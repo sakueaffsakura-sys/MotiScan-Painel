@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -169,7 +170,7 @@ fun TelaPerfis() {
     }
     // voltar: fecha se já tem um perfil escolhido
     BackHandler(enabled = editor == null && !criando) {
-        if (editando) editando = false else if (Estado.perfilAtual != null) Estado.escolherPerfil = false
+        if (editando) editando = false else if (Estado.perfilAtual != null || Estado.perfis.isEmpty()) Estado.escolherPerfil = false
     }
 
     Box(Modifier.fillMaxSize().background(Fundo).toque { }) {
@@ -271,7 +272,7 @@ private fun ItemNovoPerfil(ordem: Int, onClick: () -> Unit) {
             Modifier.size(118.dp).clip(CircleShape).background(Color(0xE6050307)).border(3.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Add, "Adicionar perfil", Modifier.size(46.dp), tint = Color.White) }
-        Text("Adicionar perfil", Modifier.padding(top = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text("Adicionar perfil", Modifier.padding(top = 10.dp).wrapContentWidth(unbounded = true), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
     }
 }
 

@@ -269,6 +269,8 @@ object Estado {
     fun iniciar() {
         sessao = Api.sessao
         tipo = Prefs.tipo
+        // toda vez que o app abre com a conta conectada, começa em "Quem vai ler hoje?"
+        if (sessao != null) { perguntouNestaAbertura = true; escolherPerfil = true }
     }
 
     suspend fun carregarTudo() = coroutineScope {
@@ -287,7 +289,7 @@ object Estado {
         carregarBiblioteca()
     }
 
-    /** Lê os perfis da conta e escolhe o que estava em uso neste aparelho. Com 2 ou mais, pergunta "quem vai ler" ao abrir o app. */
+    /** Lê os perfis da conta e escolhe o que estava em uso neste aparelho. Ao abrir o app (ou entrar na conta) sempre pergunta "quem vai ler". */
     suspend fun carregarPerfis() {
         val uid = Api.sessao?.user_id ?: return
         val lista = runCatching { Repo.meusPerfis() }.getOrNull() ?: return
@@ -297,7 +299,7 @@ object Estado {
         val mudou = perfilAtual?.id != escolhido?.id
         perfilAtual = escolhido
         if (escolhido != null) { Prefs.texto("perfil_$uid", escolhido.id); if (mudou) Continuar.usarPerfil(escolhido.id, escolhido.principal) }
-        if (lista.size > 1 && !perguntouNestaAbertura) { perguntouNestaAbertura = true; escolherPerfil = true }
+        if (!perguntouNestaAbertura) { perguntouNestaAbertura = true; escolherPerfil = true }
     }
 
     /** Troca de perfil: cada um tem a própria lista, favoritos e "continuar lendo". */
