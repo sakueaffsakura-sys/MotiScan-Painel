@@ -439,6 +439,9 @@ async function paginaPainel() {
     <div class="caixa caixa-ativ" id="caixa-ativ"><h2><i data-lucide="chart-column"></i> Atividade dos últimos 14 dias</h2>
       <div class="ativ-abas">${SERIES_ATIV.map(([k, n, ic], i) => `<button type="button" class="ativ-aba ${i ? '' : 'ativa'}" data-ativ="${k}"><i data-lucide="${ic}"></i>${n}<b id="t-${k}">…</b></button>`).join('')}</div>
       <div class="grafico" id="grafico"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
+    <div class="caixa caixa-prior"><h2><i data-lucide="flame"></i> Prioridades da equipe <small class="h2-dica">quais obras atualizar primeiro</small></h2>
+      <p class="desc" style="margin:-4px 0 12px">Calculado pelo ritmo de cada obra (intervalo comum entre capítulos), há quantos dias está sem capítulo e quantos leitores estão esperando (com sino ligado ou já em dia).</p>
+      <div id="prioridades" class="lista-prior"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
     <div class="duas">
       <div class="caixa"><h2><i data-lucide="sparkles"></i> Últimas obras</h2><div id="ultimas" class="lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
       <div class="caixa"><h2><i data-lucide="shield-alert"></i> Aguardando moderação</h2><div id="pendentes" class="lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
@@ -446,6 +449,7 @@ async function paginaPainel() {
     ${caixaApp()}`;
   carregarCaixaApp();
   carregarAtividade();
+  carregarPrioridades();
   const novos = { obra: () => formObra(), cat: () => formCategoria(), anuncio: () => formAnuncio() };
   $$('[data-acao]').forEach((b) => (b.onclick = () => {
     const [tipo, alvo] = b.dataset.acao.split(':');
@@ -485,6 +489,25 @@ async function paginaPainel() {
 
 // gráfico de barras simples (sem biblioteca): uma barra por dia
 const SERIES_ATIV = [['capitulos', 'Capítulos', 'layers'], ['leitores', 'Novos leitores', 'user-plus'], ['gastas', 'Gemas gastas', 'gem'], ['checkins', 'Check-ins', 'calendar-check']];
+// Prioridades: obras atrasadas em relação ao próprio ritmo, pesando quem está esperando
+async function carregarPrioridades() {
+  const caixa = $('#prioridades'); if (!caixa) return;
+  const { data: lista, error } = await sb.rpc('painel_prioridades', { p_qtd: 8 });
+  if (!$('#prioridades')) return;
+  if (error) return (caixa.innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+  const dias = (n) => { const v = Math.round(Number(n)); return `${v} ${v === 1 ? 'dia' : 'dias'}`; };
+  caixa.innerHTML = (lista || []).length ? lista.map((p, i) => `<a class="prior-item" href="#obra/${p.id}/capitulos">
+      <span class="prior-n">${i + 1}</span>
+      <img src="${esc(p.capa_url || 'assets/moti.webp')}" loading="lazy"/>
+      <span class="prior-txt"><b>${esc(p.titulo)}</b>
+        <small>Cap. ${esc(p.ultimo_cap ?? '—')} · costuma sair a cada ${dias(p.ritmo)} · previsto para ${data(p.previsto)}</small></span>
+      <span class="prior-chips">
+        ${Number(p.atraso) > 0 ? `<span class="chip-prior atraso">⏰ ${dias(p.atraso)} de atraso</span>` : '<span class="chip-prior">⏳ quase na hora</span>'}
+        ${p.esperando ? `<span class="chip-prior espera">💗 ${p.esperando} esperando</span>` : ''}
+        ${p.automatica ? '<span class="chip-prior auto" title="Puxa capítulos do Better Mangá sozinha">🌸 automática</span>' : ''}
+      </span></a>`).join('') : '<p class="vazio">Tudo em dia! Nenhuma obra atrasada 🌸</p>';
+}
+
 async function carregarAtividade() {
   const { data, error } = await sb.rpc('painel_atividade', { p_dias: 14 });
   if (!$('#grafico')) return;
@@ -1389,7 +1412,7 @@ async function paginaObra(id, abaInicial = 'info') {
 
         <div class="painel-aba" data-painel="info">
           <div class="grade-campos">
-            <label>Título da Obra <em>*</em><input name="titulo" required value="${esc(o.titulo)}"/></label>
+            <label>Título da Obra <em>*</em><input name="titulo" required value="${esc(o.titulo)}"/><div id="aviso-dup" class="aviso-dup hidden"></div></label>
             <label>Título Alternativo<input name="titulo_original" value="${esc(o.titulo_original)}"/></label>
             <label>Tipo <em>*</em><div class="campo-ic"><i data-lucide="heart"></i>${sel('publico', { shoujo: '🌸 Shoujo', yaoi: '💙 Yaoi' }, o.publico || 'shoujo')}</div></label>
             <label>Status <em>*</em><div class="campo-ic"><i class="ponto ${PUBLICACAO[o.publicacao]?.[1] || 'verde'}" id="ponto-pub"></i>${sel('publicacao', PUBLICACAO, o.publicacao)}</div></label>
@@ -1524,6 +1547,21 @@ async function paginaObra(id, abaInicial = 'info') {
       .map(([ic, val, t, cor]) => `<div class="mini-stat cor-${cor}"><i data-lucide="${ic}"></i><b>${Number(val || 0).toLocaleString('pt-BR')}</b><small>${t}</small></div>`).join('');
   });
   const f = $('#form-obra');
+  // obra duplicada: avisa enquanto digita o título se já existe uma com nome parecido
+  let tDup;
+  f.elements.titulo.addEventListener('input', () => {
+    clearTimeout(tDup);
+    tDup = setTimeout(async () => {
+      const t = f.elements.titulo?.value.trim() || '';
+      const aviso = $('#aviso-dup'); if (!aviso) return;
+      if (t.length < 3 || (!nova && t === o.titulo)) return aviso.classList.add('hidden');
+      const { data: iguais } = await sb.rpc('obras_parecidas', { p_titulo: t, p_ignorar: nova ? null : o.id });
+      if (!$('#aviso-dup')) return;
+      aviso.classList.toggle('hidden', !iguais?.length);
+      if (iguais?.length) aviso.innerHTML = `<b>⚠️ Já existe obra com nome parecido:</b>` + iguais.map((x) =>
+        `<a href="#obra/${x.id}" target="_blank"><img src="${esc(x.capa_url || 'assets/moti.webp')}"/>${esc(x.titulo)} <em>${x.parecido}% parecido${x.publicacao !== 'publicado' ? ' · ' + esc(PUBLICACAO[x.publicacao]?.[0] || x.publicacao) : ''}</em></a>`).join('');
+    }, 450);
+  });
   f.elements.publicacao.onchange = (e) => ($('#ponto-pub').className = 'ponto ' + PUBLICACAO[e.target.value][1]);
   // marca "não salvo" quando mexem nos dados da obra (a aba Capítulos salva sozinha)
   let sujo = false;

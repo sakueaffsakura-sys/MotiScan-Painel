@@ -201,7 +201,7 @@ class DestaquesVM : ViewModel() {
         viewModelScope.launch {
             cartoes = runCatching {
                 when (f) {
-                    "alta" -> Repo.obras(ordem = "visualizacoes.desc", qtd = 8)
+                    "alta" -> runCatching { Repo.emAlta(null, 8) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: Repo.obras(ordem = "visualizacoes.desc", qtd = 8)
                     "completos" -> Repo.obras("status" to "eq.completo", ordem = "visualizacoes.desc", qtd = 8)
                     else -> Repo.obras(ordem = "ultimo_cap_em.desc.nullslast", qtd = 8)
                 }

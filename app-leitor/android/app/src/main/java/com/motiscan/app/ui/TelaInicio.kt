@@ -119,6 +119,8 @@ class InicioVM : ViewModel() {
     var destaques by mutableStateOf<List<ItemVitrine>>(emptyList()); private set
     var promos by mutableStateOf<List<Promo>>(emptyList()); private set
     var maisLidas by mutableStateOf<List<Obra>>(emptyList()); private set
+    var paraVoce by mutableStateOf<List<Pair<Obra, String>>>(emptyList()); private set
+    private var perfilDasRecomendacoes: String? = null
     val grade = GradeVM { de -> Repo.obras(*filtroTipo(tipo), ordem = "ultimo_cap_em.desc.nullslast,id.desc", de = de) }
 
     init { carregarTopo() }
@@ -127,9 +129,20 @@ class InicioVM : ViewModel() {
         viewModelScope.launch { destaques = runCatching { Repo.vitrine(tipo) }.getOrDefault(emptyList()) }
         viewModelScope.launch { promos = Repo.promos("topo") }
         viewModelScope.launch {
-            maisLidas = runCatching { Repo.obras(*filtroTipo(tipo), ordem = "visualizacoes.desc,ultimo_cap_em.desc.nullslast", qtd = 12) }.getOrDefault(emptyList())
+            // "O que todo mundo está lendo": em alta agora (atividade recente); sem dados ainda, as mais vistas
+            maisLidas = runCatching { Repo.emAlta(tipo, 12) }.getOrNull()?.takeIf { it.size >= 4 }
+                ?: runCatching { Repo.obras(*filtroTipo(tipo), ordem = "visualizacoes.desc,ultimo_cap_em.desc.nullslast", qtd = 12) }.getOrDefault(emptyList())
         }
+        carregarParaVoce()
     }
+
+    /** "Feito para você" do perfil atual (some para quem não entrou na conta). */
+    fun carregarParaVoce() {
+        perfilDasRecomendacoes = Estado.perfilAtual?.id
+        if (!Estado.logado) { paraVoce = emptyList(); return }
+        viewModelScope.launch { paraVoce = runCatching { Repo.recomendados(tipo, 12) }.getOrDefault(emptyList()) }
+    }
+    fun perfilMudou() { if (perfilDasRecomendacoes != Estado.perfilAtual?.id) carregarParaVoce() }
 
     fun trocarTipo(t: String) {
         if (t == tipo) return
@@ -145,13 +158,15 @@ private sealed interface ItemGrade {
     data class O(val obra: Obra) : ItemGrade
     data class P(val promo: Promo, val n: Int) : ItemGrade
     data object Lendo : ItemGrade
+    data object ParaVoce : ItemGrade
 }
 
-private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean): List<ItemGrade> {
+private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean, comParaVoce: Boolean = false): List<ItemGrade> {
     val lista = mutableListOf<ItemGrade>()
     obras.forEachIndexed { i, o ->
         lista += ItemGrade.O(o)
         if (i == 5 && comLendo) lista += ItemGrade.Lendo
+        if (i == 11 && comParaVoce) lista += ItemGrade.ParaVoce
         if (i == 2 && promos.isNotEmpty()) lista += ItemGrade.P(promos[0], 0)
     }
     return lista
@@ -160,6 +175,8 @@ private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean): L
 @Composable
 fun TelaInicio(nav: NavController) {
     val vm: InicioVM = viewModel()
+    // trocou de perfil (ou entrou na conta): recomendações do perfil novo
+    LaunchedEffect(Estado.perfilAtual?.id, Estado.logado) { vm.perfilMudou() }
     val estadoGrade = rememberLazyGridState()
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
@@ -204,7 +221,7 @@ fun TelaInicio(nav: NavController) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-            val itens = montar(vm.grade.obras, vm.promos, vm.maisLidas.isNotEmpty())
+            val itens = montar(vm.grade.obras, vm.promos, vm.maisLidas.isNotEmpty(), vm.paraVoce.size >= 3)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 state = estadoGrade,
@@ -233,6 +250,7 @@ fun TelaInicio(nav: NavController) {
                             },
                         ) { p -> abrirLink(ctx, nav, p.link) }
                         ItemGrade.Lendo -> TodoMundoLendo(vm.maisLidas, nav)
+                        ItemGrade.ParaVoce -> FeitoParaVoce(vm.paraVoce, nav)
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
@@ -414,7 +432,7 @@ private fun TodoMundoLendo(obras: List<Obra>, nav: NavController) {
                 Box(Modifier.width(2.5.dp).height(40.dp).background(Color(0xFF8E8899)))
                 Column(Modifier.weight(1f).padding(start = 13.dp)) {
                     Text("O que todo mundo está lendo", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-                    Text("As mais lidas da MotiScan", fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFFA9A3C0), maxLines = 1)
+                    Text("Em alta agora na MotiScan", fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFFA9A3C0), maxLines = 1)
                 }
                 Row(Modifier.toque { nav.navigate("lista/alta") }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Mais", fontSize = 13.sp, color = Color(0xFFE6E3EE))
@@ -434,6 +452,34 @@ private fun TodoMundoLendo(obras: List<Obra>, nav: NavController) {
     }
 }
 
+
+/** "Feito para você": recomendações do perfil (gosto pelas categorias + quem lê o mesmo também lê). */
+@Composable
+private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController) {
+    val perfil = Estado.perfilAtual
+    Column(Modifier.padding(top = 22.dp, bottom = 20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (perfil != null) AvatarPerfil(perfil, 34.dp, borda = 1.5.dp)
+            Column(Modifier.weight(1f).padding(start = if (perfil != null) 10.dp else 0.dp)) {
+                Text(if (perfil != null) "Feito para ${perfil.nome}" else "Feito para você", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(itens.firstOrNull()?.second?.ifBlank { null } ?: "Escolhidas pelo que você lê", fontSize = 12.sp, lineHeight = 15.sp, color = MudoClaro, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        LazyRow(
+            Modifier.padding(top = 14.dp).layout { medida, c ->
+                val extra = 30.dp.roundToPx()
+                val p = medida.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+                layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+            },
+            contentPadding = PaddingValues(horizontal = 15.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            items(itens, key = { it.first.id }) { (o, _) ->
+                Box(Modifier.width(104.dp)) { CartaoCapa(o, mostrarRodape = false) { nav.navigate("obra/${o.id}") } }
+            }
+        }
+    }
+}
 
 /**
  * "Continuar lendo" no Início: as obras que a pessoa começou, na ordem da última leitura.

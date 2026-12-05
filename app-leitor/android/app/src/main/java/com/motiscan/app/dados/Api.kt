@@ -183,6 +183,10 @@ object Api {
         pedir("POST", "/rest/v1/rpc/$nome", corpo = corpo.toString())
     }
 
+    /** Função do banco que devolve linhas de uma tabela (dá para pedir colunas e relações com "select"). */
+    suspend inline fun <reified T> rpcLista(nome: String, corpo: JsonObject, vararg q: Pair<String, String>): List<T> =
+        json.decodeFromString<List<T>>(pedir("POST", "/rest/v1/rpc/$nome", q.toList(), corpo.toString()).first)
+
     /** Chama uma função do banco e devolve a resposta (JSON) como texto. */
     suspend fun rpcTexto(nome: String, corpo: JsonObject): String =
         pedir("POST", "/rest/v1/rpc/$nome", corpo = corpo.toString()).first

@@ -155,6 +155,10 @@ data class PerfilLeitor(
     val lendo: Int = 0,
 )
 
+/** Uma recomendação do banco: a obra e o porquê ("Porque você leu X"). */
+@Serializable
+data class Recomendacao(val id: Long, val motivo: String = "")
+
 /** Foto de perfil enviada pela equipe no painel, agrupada por coleção. */
 @Serializable
 data class Avatar(val id: Long, val url: String, val colecao: String = "MotiScan", val ordem: Int = 0)

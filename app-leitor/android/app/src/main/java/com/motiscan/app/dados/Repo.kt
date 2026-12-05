@@ -98,10 +98,48 @@ object Repo {
         return obras(*f.toTypedArray(), ordem = "id.asc", qtd = 500)
     }
 
+    /**
+     * Busca inteligente (no banco): ignora acento e maiúscula, acha pedaço do nome, nome original,
+     * autor e gênero, e tolera erro de digitação ("imperatris" acha "Imperatriz"). Ordem = mais parecida primeiro.
+     */
     suspend fun busca(termo: String): List<Obra> {
-        val t = termo.replace(Regex("[,()*%.:]"), " ").trim()
+        val t = termo.trim()
         if (t.isEmpty()) return emptyList()
-        return obras("or" to "(titulo.ilike.*$t*,titulo_original.ilike.*$t*,autor.ilike.*$t*)", ordem = "visualizacoes.desc", qtd = 30)
+        return runCatching {
+            Api.rpcLista<Obra>("buscar_obras", buildJsonObject { put("p_termo", t); put("p_qtd", 30) }, "select" to CAMPOS)
+        }.getOrElse {
+            // banco sem a função (ou fora do ar): busca simples de antes
+            val s = t.replace(Regex("[,()*%.:]"), " ").trim()
+            obras("or" to "(titulo.ilike.*$s*,titulo_original.ilike.*$s*,autor.ilike.*$s*)", ordem = "visualizacoes.desc", qtd = 30)
+        }
+    }
+
+    /** Busca as obras pelos ids e devolve na mesma ordem (as funções do banco já mandam ordenado). */
+    private suspend fun naOrdem(ids: List<Long>, tipo: String? = null): List<Obra> {
+        if (ids.isEmpty()) return emptyList()
+        val porId = obrasPorIds(ids, tipo).associateBy { it.id }
+        return ids.mapNotNull { porId[it] }
+    }
+
+    /** "Em alta agora": atividade dos últimos dias (leituras, obras salvas, comentários) com peso maior para o que é recente. */
+    suspend fun emAlta(tipo: String? = null, qtd: Int = 12): List<Obra> {
+        val publico = when (tipo) { null -> null; "yaoi" -> "yaoi"; else -> "shoujo" }
+        val txt = Api.rpcTexto("em_alta", buildJsonObject { put("p_qtd", if (tipo == null) qtd else 40); put("p_publico", publico) })
+        val ids = Api.json.decodeFromString<List<Long>>(txt)
+        return naOrdem(ids, tipo).take(qtd)
+    }
+
+    /** "Feito para você": recomendações do perfil atual, com o motivo de cada uma. */
+    suspend fun recomendados(tipo: String? = null, qtd: Int = 12, excluir: Collection<Long> = emptyList()): List<Pair<Obra, String>> {
+        if (Api.sessao == null) return emptyList()
+        val publico = when (tipo) { null -> null; "yaoi" -> "yaoi"; else -> "shoujo" }
+        val txt = Api.rpcTexto("recomendar", buildJsonObject {
+            Estado.perfilAtual?.let { put("p_perfil", it.id) }
+            put("p_qtd", if (tipo == null) qtd + excluir.size else 40); put("p_publico", publico)
+        })
+        val itens = Api.json.decodeFromString<List<Recomendacao>>(txt).filter { it.id !in excluir }
+        val motivo = itens.associate { it.id to it.motivo }
+        return naOrdem(itens.map { it.id }, tipo).take(qtd).map { it to (motivo[it.id] ?: "") }
     }
 
     suspend fun topVistas(): List<Obra> = obras(ordem = "visualizacoes.desc", qtd = 10)

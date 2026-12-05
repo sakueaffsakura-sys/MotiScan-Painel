@@ -121,7 +121,8 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
         val lista = runCatching { Repo.obrasPorIds(ids, filtro.ifBlank { null }) }.getOrDefault(emptyList())
         obras = lista
         sugestoes = if ((aba == "salvas" || aba == "lendo") && filtro.isBlank() && lista.isNotEmpty()) {
-            runCatching { Repo.sugestoes(lista.flatMap { it.categoria_ids }.distinct().take(6), ids) }.getOrDefault(emptyList())
+            runCatching { Repo.recomendados(null, 6, ids).map { it.first } }.getOrNull()?.takeIf { it.isNotEmpty() }
+                ?: runCatching { Repo.sugestoes(lista.flatMap { it.categoria_ids }.distinct().take(6), ids) }.getOrDefault(emptyList())
         } else emptyList()
     }
 

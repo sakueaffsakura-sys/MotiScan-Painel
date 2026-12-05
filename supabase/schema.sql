@@ -189,3 +189,4 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- Acesso por moderador (perfis.permissoes, mod_pode, sem_aprovacao, equipe_resumo): ver supabase/permissoes_moderador.sql
 -- Criar conta de moderador pelo painel: ver supabase/criar_moderador.sql
 -- Perfis de leitura, fotos de perfil e mural: ver supabase/perfis_leitor.sql
+-- Algoritmos (busca, recomendar, em_alta, painel_prioridades, obras_parecidas): ver supabase/algoritmos.sql
