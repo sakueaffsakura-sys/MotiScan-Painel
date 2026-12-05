@@ -18,7 +18,7 @@ import numpy as np
 import requests
 
 FUNCAO = 'https://hrafsdtarqqtvcqnvukb.supabase.co/functions/v1/capas-servidor'
-CASCATA = os.path.join(os.path.dirname(__file__), '..', 'android', 'app', 'src', 'main', 'assets', 'lbpcascade_animeface.xml')
+CASCATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lbpcascade_animeface.xml')
 LARG = 300            # mesma largura de análise do app
 LIMITE_MIN = float(os.environ.get('CAPAS_MINUTOS', '40'))
 LOTE = int(os.environ.get('CAPAS_LOTE', '120'))
