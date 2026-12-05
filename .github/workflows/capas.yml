@@ -1,0 +1,40 @@
+name: Capas dos capítulos (servidor)
+
+# Acha os rostos dos personagens (OpenCV) e salva a capa de cada capítulo no banco.
+# Roda sozinho a cada 30 minutos; também dá para rodar na mão em Actions → "Capas dos capítulos" → Run workflow.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app-leitor/servidor/**', '.github/workflows/capas.yml']
+
+permissions:
+  contents: read
+  id-token: write   # token assinado pelo GitHub: é assim que o banco sabe que é este workflow (sem senha guardada)
+
+concurrency:
+  group: capas
+  cancel-in-progress: false
+
+jobs:
+  capas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app-leitor/servidor
+            app-leitor/android/app/src/main/assets
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: app-leitor/servidor/requisitos.txt
+      - run: pip install -r app-leitor/servidor/requisitos.txt
+      - name: Calcular e salvar capas
+        run: python app-leitor/servidor/capas.py
+        env:
+          CAPAS_MINUTOS: '40'
