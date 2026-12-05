@@ -73,6 +73,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -191,23 +193,42 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     // ===== continuar de onde parei =====
     // 1) ao abrir: volta para a página onde a pessoa estava
     var avisoRetomada by remember(capId) { mutableStateOf<Int?>(null) }
+    // enquanto volta para o ponto salvo, não grava posição nova (senão a página 1 apagava a marca)
+    var restaurado by remember(capId) { mutableStateOf(false) }
+    val alturaProvisoria = with(androidx.compose.ui.platform.LocalDensity.current) { 420.dp.roundToPx() }
     LaunchedEffect(c?.id) {
         val cc = c ?: return@LaunchedEffect
         val m = Continuar.marca(cc.id)
-        if (m != null && m.pagina in 1 until cc.paginas.size) {
-            lista.scrollToItem(m.pagina, m.desloc)
-            avisoRetomada = m.pagina + 1
-            kotlinx.coroutines.delay(4500)
-            avisoRetomada = null
+        // vale também o meio da 1ª página (capítulos de páginas bem compridas)
+        if (m == null || m.pagina >= cc.paginas.size || (m.pagina == 0 && m.desloc <= 0 && m.frac <= 0.01f)) { restaurado = true; return@LaunchedEffect }
+        lista.scrollToItem(m.pagina)
+        avisoRetomada = m.pagina + 1
+        // a página só tem a altura de verdade depois que a imagem carrega: espera por ela (até 8 s)
+        val tamanho = withTimeoutOrNull(8000) {
+            snapshotFlow { lista.layoutInfo.visibleItemsInfo.firstOrNull { it.index == m.pagina }?.size ?: 0 }
+                .first { it > 0 && it != alturaProvisoria }
+        } ?: (lista.layoutInfo.visibleItemsInfo.firstOrNull { it.index == m.pagina }?.size ?: 0)
+        val desloc = if (m.frac >= 0f && tamanho > 0) (m.frac * tamanho).toInt() else m.desloc
+        // só ajusta se a pessoa não rolou nem tocou em "Do início" enquanto carregava
+        if (avisoRetomada != null && lista.firstVisibleItemIndex == m.pagina && lista.firstVisibleItemScrollOffset == 0 && desloc > 0) {
+            lista.scrollToItem(m.pagina, desloc)
         }
+        restaurado = true
+        kotlinx.coroutines.delay(4500)
+        avisoRetomada = null
     }
-    // 2) enquanto lê: guarda a posição (espera a rolagem parar um pouco para não gravar a cada pixel)
+    // 2) enquanto lê: guarda a posição (página + quanto dela já passou), quando a rolagem para um pouco
     LaunchedEffect(c?.id) {
         val cc = c ?: return@LaunchedEffect
-        snapshotFlow { lista.firstVisibleItemIndex to lista.firstVisibleItemScrollOffset }.collectLatest { (pag, desl) ->
-            kotlinx.coroutines.delay(700)
-            if (terminou || pag >= cc.paginas.size) return@collectLatest
-            Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis()))
+        snapshotFlow {
+            val primeiro = lista.layoutInfo.visibleItemsInfo.firstOrNull()
+            Triple(lista.firstVisibleItemIndex, lista.firstVisibleItemScrollOffset, if (primeiro?.index == lista.firstVisibleItemIndex) primeiro.size else 0)
+        }.collectLatest { (pag, desl, tam) ->
+            kotlinx.coroutines.delay(600)
+            if (!restaurado || terminou || pag >= cc.paginas.size) return@collectLatest
+            // página ainda carregando: a altura é provisória, então guarda só os pixels
+            val frac = if (tam > 0 && tam != alturaProvisoria) (desl.toFloat() / tam).coerceIn(0f, 1f) else -1f
+            Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis(), frac))
         }
     }
     // ===== tempo de leitura (gemas por leitura) =====
@@ -237,6 +258,14 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         onDispose {
             c?.let { enviarTempo(it, tempo, terminou) }
             val cc = c
+            // grava o ponto exato na hora de sair (a gravação durante a leitura espera a rolagem parar)
+            if (cc != null && restaurado && !terminou && lista.firstVisibleItemIndex < cc.paginas.size) {
+                val pag = lista.firstVisibleItemIndex
+                val desl = lista.firstVisibleItemScrollOffset
+                val tam = lista.layoutInfo.visibleItemsInfo.firstOrNull { it.index == pag }?.size ?: 0
+                val frac = if (tam > 0 && tam != alturaProvisoria) (desl.toFloat() / tam).coerceIn(0f, 1f) else -1f
+                if (pag > 0 || desl > 0) Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis(), frac))
+            }
             if (cc != null && !terminou && cc.paginas.isNotEmpty()) {
                 Estado.salvarLeitura(cc, terminou = false, progresso = (lista.firstVisibleItemIndex + 1f) / cc.paginas.size)
             }

@@ -22,6 +22,9 @@ data class ItemContinuar(
     val desloc: Int = 0,
     val total: Int = 0,
     val em: Long = 0,
+    /** quanto da página já tinha passado (0..1). Mais confiável que o deslocamento em pixels,
+     *  porque a página ainda carregando tem outra altura. -1 = marca antiga (só pixels). */
+    val frac: Float = -1f,
 ) {
     /** 0..1 do capítulo já lido */
     val fracao: Float get() = if (total <= 1) 0f else ((pagina + 1).toFloat() / total).coerceIn(0f, 1f)
