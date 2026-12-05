@@ -189,7 +189,8 @@ private fun ItemComentario(k: Comentario, podeApagar: Boolean, aoApagar: () -> U
     val cores = CORES_AVATAR[(k.user_id.hashCode() and 0x7fffffff) % CORES_AVATAR.size]
     Row {
         Box(Modifier.size(36.dp).clip(CircleShape).background(Brush.linearGradient(cores)), contentAlignment = Alignment.Center) {
-            Text(nome.first().uppercase(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B0F33))
+            if (!k.autor_avatar.isNullOrBlank()) Imagem(k.autor_avatar, androidx.compose.ui.Modifier.size(36.dp))
+            else Text(nome.first().uppercase(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3B0F33))
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {

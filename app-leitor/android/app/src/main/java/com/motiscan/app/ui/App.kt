@@ -199,8 +199,10 @@ fun AppMoti() {
         }
 
         if (mostrarEntrada) TelaEntrada(aoExplorar = { Prefs.explorou = true; mostrarEntrada = false })
+        // "Quem vai ler hoje?" (contas com 2+ perfis, ao abrir o app, ou quando a pessoa pede para trocar)
+        AnimatedVisibility(pronto && Estado.logado && Estado.escolherPerfil, enter = fadeIn(tween(300)), exit = fadeOut(tween(250))) { TelaPerfis() }
         if (pronto && emManutencao()) TelaManutencao()
-        else if (pronto && !mostrarEntrada) Popups(nav)
+        else if (pronto && !mostrarEntrada && !Estado.escolherPerfil) Popups(nav)
         FolhaLoginHost()
         AvisoHost()
         AnimatedVisibility(!pronto, exit = fadeOut(tween(450)) + scaleOut(targetScale = 1.08f, animationSpec = tween(450))) { Abertura() }

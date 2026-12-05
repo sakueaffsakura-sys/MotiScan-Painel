@@ -181,8 +181,11 @@ fun TelaInicio(nav: NavController) {
                 Text("Shoujo", Modifier.padding(end = 2.dp), fontSize = 7.sp, lineHeight = 7.5.sp, color = Color.White)
             }
             Spacer(Modifier.width(6.dp))
-            // planetinha com anel, como o ícone do modelo
-            Box(Modifier.size(34.dp).toque { nav.aba("mais") }, contentAlignment = Alignment.Center) {
+            // com conta: a foto do perfil (toque troca de perfil); sem conta: o planetinha com anel do modelo
+            val perfilAtual = Estado.perfilAtual
+            if (Estado.logado && perfilAtual != null) Box(Modifier.size(34.dp).toque { Estado.escolherPerfil = true }, contentAlignment = Alignment.Center) {
+                AvatarPerfil(perfilAtual, 30.dp, borda = 1.5.dp)
+            } else Box(Modifier.size(34.dp).toque { nav.aba("mais") }, contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(26.dp).clip(CircleShape)
                         .background(Brush.radialGradient(listOf(Color(0xFF9A9A9E), Color(0xFF3A393D), Color(0xFF151417)), center = androidx.compose.ui.geometry.Offset(22f, 18f)))

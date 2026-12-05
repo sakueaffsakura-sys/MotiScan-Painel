@@ -141,6 +141,24 @@ data class Leitura(
 @Serializable
 data class Favorito(val obra_id: Long, val alertas: Boolean = true, val created_at: String? = null)
 
+/** Perfil de leitura da conta (como nos apps de streaming): cada um tem a própria lista e os próprios favoritos. */
+@Serializable
+data class PerfilLeitor(
+    val id: String,
+    val nome: String = "",
+    val avatar_id: Long? = null,
+    val avatar_url: String? = null,
+    val cor: String? = null,
+    val principal: Boolean = false,
+    val ordem: Int = 0,
+    val salvas: Int = 0,
+    val lendo: Int = 0,
+)
+
+/** Foto de perfil enviada pela equipe no painel, agrupada por coleção. */
+@Serializable
+data class Avatar(val id: Long, val url: String, val colecao: String = "MotiScan", val ordem: Int = 0)
+
 @Serializable
 data class Avaliacao(val valor: Int = 0)
 

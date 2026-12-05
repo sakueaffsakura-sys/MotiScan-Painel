@@ -28,8 +28,17 @@ data class ItemContinuar(
 }
 
 object Continuar {
-    private const val CHAVE = "continuar_v1"
+    private const val BASE = "continuar_v1"
     private const val MAX = 30
+    // cada perfil tem o seu "continuar lendo" (o principal herda o que já estava salvo antes dos perfis)
+    private var CHAVE = BASE
+
+    fun usarPerfil(id: String?, principal: Boolean) {
+        val nova = if (id == null) BASE else "${BASE}_$id"
+        if (id != null && principal && Prefs.texto(nova) == null) Prefs.texto(BASE)?.let { Prefs.texto(nova, it) }
+        if (nova == CHAVE && carregado) return
+        CHAVE = nova; carregado = false; itens.clear(); carregar()
+    }
 
     /** Mais recente primeiro. Uma entrada por obra. */
     val itens = mutableStateListOf<ItemContinuar>()

@@ -2,6 +2,7 @@ package com.motiscan.app.dados
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -123,8 +124,24 @@ object Repo {
     suspend fun categorias(): List<Categoria> = Api.lista<Categoria>("categorias", "select" to "id,nome", "order" to "nome.asc")
     suspend fun config(): Map<String, String> = Api.lista<Config>("configuracoes", "select" to "chave,valor").associate { it.chave to (it.valor ?: "") }
     suspend fun perfil(uid: String): Perfil? = Api.lista<Perfil>("perfis", "select" to "nome,cargo", "id" to "eq.$uid").firstOrNull()
-    suspend fun leituras(): List<Leitura> = Api.lista<Leitura>("leituras", "select" to "obra_id,capitulo_id,numero,progresso,lidos,atualizado_em")
-    suspend fun favoritos(): List<Favorito> = Api.lista<Favorito>("favoritos", "select" to "obra_id,alertas,created_at")
+    // lista e favoritos são do perfil escolhido (sem perfil carregado ainda: o banco usa o principal)
+    private fun doPerfil(): Array<Pair<String, String>> = Estado.perfilAtual?.let { arrayOf("perfil_id" to "eq.${it.id}") } ?: emptyArray()
+    suspend fun leituras(): List<Leitura> = Api.lista<Leitura>("leituras", "select" to "obra_id,capitulo_id,numero,progresso,lidos,atualizado_em", *doPerfil())
+    suspend fun favoritos(): List<Favorito> = Api.lista<Favorito>("favoritos", "select" to "obra_id,alertas,created_at", *doPerfil())
+
+    // ---------- perfis ----------
+    suspend fun meusPerfis(): List<PerfilLeitor> = Api.json.decodeFromString(Api.rpcTexto("meus_perfis", buildJsonObject { }))
+    suspend fun criarPerfil(nome: String, avatarId: Long?, cor: String?) {
+        Api.inserir("perfis_leitor", buildJsonObject { put("nome", nome.trim()); put("avatar_id", avatarId); put("cor", cor) })
+    }
+    suspend fun editarPerfil(id: String, nome: String, avatarId: Long?, cor: String?) =
+        Api.atualizar("perfis_leitor", buildJsonObject { put("nome", nome.trim()); put("avatar_id", avatarId); put("cor", cor) }, "id" to "eq.$id")
+    suspend fun apagarPerfil(id: String) = Api.apagar("perfis_leitor", "id" to "eq.$id")
+    suspend fun avatares(): List<Avatar> =
+        Api.lista<Avatar>("avatares", "select" to "id,url,colecao,ordem", "ativo" to "eq.true", "order" to "colecao.asc,ordem.asc,id.asc", "limit" to "600")
+    /** Capas para o mural atrás da tela de perfis (o banco escolhe: populares, novidades, da sua lista e um sorteio do dia). */
+    suspend fun muralPerfis(): List<String> =
+        Api.json.decodeFromString(Api.rpcTexto("mural_perfis", buildJsonObject { put("p_qtd", 24) }))
 
     suspend fun meuVoto(obraId: Long): Int = Api.lista<Avaliacao>("avaliacoes", "select" to "valor", "obra_id" to "eq.$obraId").firstOrNull()?.valor ?: 0
     suspend fun votar(obraId: Long, valor: Int) {
@@ -133,12 +150,12 @@ object Repo {
     }
 
     suspend fun favoritar(obraId: Long, alertas: Boolean): Favorito {
-        val txt = Api.inserir("favoritos", buildJsonObject { put("obra_id", obraId); put("alertas", alertas) }, conflito = "user_id,obra_id", retornar = true)
+        val txt = Api.inserir("favoritos", buildJsonObject { put("obra_id", obraId); put("alertas", alertas); Estado.perfilAtual?.let { put("perfil_id", it.id) } }, conflito = "perfil_id,obra_id", retornar = true)
         return Api.json.decodeFromString<List<Favorito>>(txt).first()
     }
-    suspend fun desfavoritar(obraId: Long) = Api.apagar("favoritos", "obra_id" to "eq.$obraId")
-    suspend fun mudarAlertas(obraId: Long, alertas: Boolean) = Api.atualizar("favoritos", buildJsonObject { put("alertas", alertas) }, "obra_id" to "eq.$obraId")
-    suspend fun removerLeitura(obraId: Long) = Api.apagar("leituras", "obra_id" to "eq.$obraId")
+    suspend fun desfavoritar(obraId: Long) = Api.apagar("favoritos", "obra_id" to "eq.$obraId", *doPerfil())
+    suspend fun mudarAlertas(obraId: Long, alertas: Boolean) = Api.atualizar("favoritos", buildJsonObject { put("alertas", alertas) }, "obra_id" to "eq.$obraId", *doPerfil())
+    suspend fun removerLeitura(obraId: Long) = Api.apagar("leituras", "obra_id" to "eq.$obraId", *doPerfil())
 
     suspend fun salvarLeitura(l: Leitura) {
         val corpo = buildJsonObject {
@@ -148,8 +165,9 @@ object Repo {
             put("progresso", l.progresso)
             putJsonArray("lidos") { l.lidos.forEach { add(it) } }
             put("atualizado_em", l.atualizado_em)
+            Estado.perfilAtual?.let { put("perfil_id", it.id) }
         }
-        Api.inserir("leituras", corpo, conflito = "user_id,obra_id")
+        Api.inserir("leituras", corpo, conflito = "perfil_id,obra_id")
     }
 
     suspend fun contarVisualizacao(id: Long) {
@@ -194,6 +212,11 @@ object Estado {
     var pedidoLogin by mutableStateOf<Pair<String, String>?>(null)
     var aviso by mutableStateOf<String?>(null)
     var abrirObra by mutableStateOf<Long?>(null)
+    // perfis de leitura da conta
+    val perfis = mutableStateListOf<PerfilLeitor>()
+    var perfilAtual by mutableStateOf<PerfilLeitor?>(null)
+    var escolherPerfil by mutableStateOf(false)      // mostra a tela "Quem vai ler hoje?"
+    private var perguntouNestaAbertura = false
 
     val logado: Boolean get() = sessao != null
 
@@ -211,8 +234,44 @@ object Estado {
     suspend fun carregarConta() {
         val s = Api.sessao ?: return
         sessao = s
-        runCatching { perfil = Repo.perfil(s.user_id) }
+        coroutineScope {
+            launch { runCatching { perfil = Repo.perfil(s.user_id) } }
+            launch { carregarPerfis() }
+        }
         carregarBiblioteca()
+    }
+
+    /** Lê os perfis da conta e escolhe o que estava em uso neste aparelho. Com 2 ou mais, pergunta "quem vai ler" ao abrir o app. */
+    suspend fun carregarPerfis() {
+        val uid = Api.sessao?.user_id ?: return
+        val lista = runCatching { Repo.meusPerfis() }.getOrNull() ?: return
+        perfis.clear(); perfis.addAll(lista)
+        val salvo = Prefs.texto("perfil_$uid")
+        val escolhido = lista.firstOrNull { it.id == salvo } ?: lista.firstOrNull { it.principal } ?: lista.firstOrNull()
+        val mudou = perfilAtual?.id != escolhido?.id
+        perfilAtual = escolhido
+        if (escolhido != null) { Prefs.texto("perfil_$uid", escolhido.id); if (mudou) Continuar.usarPerfil(escolhido.id, escolhido.principal) }
+        if (lista.size > 1 && !perguntouNestaAbertura) { perguntouNestaAbertura = true; escolherPerfil = true }
+    }
+
+    /** Troca de perfil: cada um tem a própria lista, favoritos e "continuar lendo". */
+    fun trocarPerfil(p: PerfilLeitor) {
+        val uid = Api.sessao?.user_id ?: return
+        escolherPerfil = false
+        if (perfilAtual?.id == p.id) { perfilAtual = p; return }
+        perfilAtual = p
+        Prefs.texto("perfil_$uid", p.id)
+        leituras.clear(); favoritos.clear(); novidade = false
+        Continuar.usarPerfil(p.id, p.principal)
+        escopo.launch { carregarBiblioteca() }
+    }
+
+    /** Atualiza a lista (depois de criar/editar/apagar) mantendo o perfil atual. */
+    suspend fun recarregarPerfis() {
+        val lista = runCatching { Repo.meusPerfis() }.getOrNull() ?: return
+        perfis.clear(); perfis.addAll(lista)
+        val atual = lista.firstOrNull { it.id == perfilAtual?.id }
+        if (atual != null) perfilAtual = atual else lista.firstOrNull { it.principal }?.let { trocarPerfil(it) }
     }
 
     suspend fun carregarBiblioteca() {
@@ -246,6 +305,8 @@ object Estado {
 
     fun sair() {
         Api.sair(); sessao = null; perfil = null; leituras.clear(); favoritos.clear(); novidade = false
+        perfis.clear(); perfilAtual = null; escolherPerfil = false; perguntouNestaAbertura = false
+        Continuar.usarPerfil(null, true)
         gemas = 0; desbloqueados.clear(); checkin = null
     }
 

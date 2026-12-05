@@ -41,7 +41,7 @@ const rotasModerador = () => ROTAS_MODERADOR.filter((r) => (r !== 'comentarios' 
 const MENU = [
   ['painel', 'Painel', 'house', ''],
   ['obras', 'Obras', 'book-open', 'Conteúdo'], ['categorias', 'Categorias', 'tag', 'Conteúdo'], ['vitrine', 'Vitrine', 'gallery-horizontal', 'Conteúdo'],
-  ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
+  ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['avatares', 'Fotos de perfil', 'circle-user-round', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
   ['anuncios', 'Anúncios', 'megaphone', 'Divulgação'], ['ads', 'Ads Unity', 'box', 'Divulgação'],
   ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['equipe', 'Equipe', 'users-round', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
   ['apk', 'Baixar APK', 'smartphone', 'App'],
@@ -361,7 +361,7 @@ async function carregarCategorias() {
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
   categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine,
-  moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios, equipe: paginaEquipe, apk: paginaApk,
+  moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios, equipe: paginaEquipe, apk: paginaApk, avatares: paginaAvatares,
 };
 let navId = 0;
 const navAtual = () => { const n = navId; return () => n === navId; };
@@ -2291,6 +2291,148 @@ async function paginaComentarios(obraParam) {
   $('#k-mais').onclick = () => { limite += 30; carregar(); };
   $('#exp-com').onclick = () => exportarTudo('comentarios', 'autor_nome, texto, created_at, obra_id, capitulo_id', 'comentarios-motiscan',
     (q) => (adm ? q : q.in('obra_id', minhas)).order('created_at', { ascending: false }));
+  carregar();
+}
+
+// ================= Fotos de perfil (avatares dos perfis do app) =================
+// Corta a imagem em quadrado (um pouco acima do centro, onde costuma ficar o rosto) e reduz para 320px webp
+async function recortarAvatar(arquivo) {
+  const img = await createImageBitmap(arquivo);
+  const lado = Math.min(img.width, img.height);
+  const x = (img.width - lado) / 2;
+  const y = img.height > img.width ? Math.min((img.height - lado) * 0.18, img.height - lado) : (img.height - lado) / 2;
+  const tam = Math.min(320, lado);
+  const cv = document.createElement('canvas'); cv.width = cv.height = tam;
+  const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, x, y, lado, lado, 0, 0, tam, tam);
+  img.close?.();
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/webp', 0.9));
+  return new File([blob], arquivo.name.replace(/\.\w+$/, '') + '.webp', { type: 'image/webp' });
+}
+async function paginaAvatares() {
+  const vivo = navAtual();
+  $('#pagina').innerHTML = `${cabecalho('Fotos de perfil', 'As fotos que os leitores escolhem para os perfis do app. Organize por coleção (por exemplo, o nome da obra) — no app cada coleção vira uma fileira.', '', 'circle-user-round')}
+    <div class="caixa av-envio">
+      <div class="av-envio-topo">
+        <label>Coleção <small class="rot-dica">Vira o título da fileira no app</small>
+          <div class="campo-ic"><i data-lucide="folder-heart"></i><input id="av-colecao" list="av-colecoes" placeholder="Ex.: Flor de Cerejeira" maxlength="40"/></div></label>
+        <datalist id="av-colecoes"></datalist>
+        <label>Obra ligada <small class="rot-dica">Opcional</small>
+          <div class="campo-ic"><i data-lucide="book-open"></i><select id="av-obra"><option value="">Nenhuma</option></select></div></label>
+      </div>
+      <label class="soltar av-zona" id="av-zona"><input type="file" id="av-arq" accept="image/*" multiple hidden/>
+        <i data-lucide="image-plus"></i><b>Solte as imagens aqui ou toque para escolher</b>
+        <small>Várias de uma vez. Cada uma é cortada em círculo e reduzida para ficar leve no app.</small></label>
+      <div class="av-previa" id="av-previa"></div>
+      <div class="modal-acoes"><span class="desc" id="av-prog" style="margin:0 auto 0 0"></span>
+        <button class="btn" id="av-limpar" hidden>Limpar</button>
+        <button class="btn btn-rosa" id="av-enviar" disabled><i data-lucide="upload"></i> Enviar fotos</button></div>
+    </div>
+    <div class="av-resumo" id="av-resumo"></div>
+    <div id="av-lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
+
+  let novos = []; // [{arq, url}]
+  const { data: obrasAv } = await sb.from('obras').select('id, titulo').neq('publicacao', 'lixeira').order('titulo').limit(2000);
+  if (!vivo()) return;
+  $('#av-obra').innerHTML += (obrasAv || []).map((o) => `<option value="${o.id}">${esc(o.titulo)}</option>`).join('');
+  $('#av-obra').onchange = () => { const t = $('#av-obra').selectedOptions[0]; if ($('#av-obra').value && !$('#av-colecao').value.trim()) $('#av-colecao').value = t.textContent.slice(0, 40); };
+
+  const mostrarPrevia = () => {
+    $('#av-previa').innerHTML = novos.map((n, i) => `<div class="av-item novo"><img src="${n.url}"/><button type="button" class="av-x" data-tirar="${i}" title="Tirar">×</button></div>`).join('');
+    $$('[data-tirar]').forEach((b) => (b.onclick = () => { URL.revokeObjectURL(novos[b.dataset.tirar].url); novos.splice(Number(b.dataset.tirar), 1); mostrarPrevia(); }));
+    $('#av-enviar').disabled = !novos.length; $('#av-limpar').hidden = !novos.length;
+    $('#av-prog').textContent = novos.length ? `${novos.length} foto(s) prontas para enviar` : '';
+  };
+  const adicionar = async (lista) => {
+    const imgs = [...lista].filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return toast('Escolha arquivos de imagem.');
+    $('#av-prog').textContent = 'Preparando…';
+    for (const f of imgs) {
+      try { const arq = await recortarAvatar(f); novos.push({ arq, url: URL.createObjectURL(arq) }); }
+      catch { toast(`Não deu para abrir ${f.name}`); }
+    }
+    mostrarPrevia();
+  };
+  const zona = $('#av-zona');
+  $('#av-arq').onchange = (e) => { adicionar(e.target.files); e.target.value = ''; };
+  ['dragenter', 'dragover'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add('sobre'); }));
+  ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove('sobre'); }));
+  zona.addEventListener('drop', (e) => adicionar(e.dataTransfer.files));
+  $('#av-limpar').onclick = () => { novos.forEach((n) => URL.revokeObjectURL(n.url)); novos = []; mostrarPrevia(); };
+  $('#av-enviar').onclick = async () => {
+    const colecao = $('#av-colecao').value.trim() || 'MotiScan';
+    const obra = $('#av-obra').value ? Number($('#av-obra').value) : null;
+    const btn = $('#av-enviar'); btn.disabled = true;
+    const maxOrdem = Math.max(-1, ...lista.filter((a) => a.colecao === colecao).map((a) => a.ordem));
+    let ok = 0;
+    try {
+      for (let i = 0; i < novos.length; i++) {
+        $('#av-prog').textContent = `Enviando ${i + 1} de ${novos.length}…`;
+        const url = await upload(novos[i].arq, 'avatares');
+        const { error } = await sb.from('avatares').insert({ url, colecao, obra_id: obra, ordem: maxOrdem + 1 + i });
+        if (error) { apagarArquivos([url]).catch(() => {}); throw error; }
+        ok++;
+      }
+      toast(`${ok} foto(s) enviadas! 🌸`);
+      novos.forEach((n) => URL.revokeObjectURL(n.url)); novos = []; mostrarPrevia(); carregar();
+    } catch (e) { toast('Erro: ' + e.message); novos = novos.slice(ok); mostrarPrevia(); if (ok) carregar(); }
+    btn.disabled = !novos.length;
+  };
+
+  let lista = [];
+  async function carregar() {
+    const [{ data, error }, { data: uso }] = await Promise.all([
+      sb.from('avatares').select('id, url, colecao, obra_id, ativo, ordem, created_at').order('colecao').order('ordem').order('id'),
+      sb.rpc('avatares_uso'),
+    ]);
+    if (!vivo()) return;
+    if (error) return ($('#av-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    lista = data || [];
+    const usos = Object.fromEntries((uso || []).map((u) => [u.avatar_id, u.n]));
+    const grupos = [...new Set(lista.map((a) => a.colecao))];
+    $('#av-colecoes').innerHTML = grupos.map((g) => `<option value="${esc(g)}">`).join('');
+    const ativos = lista.filter((a) => a.ativo).length, emUso = Object.values(usos).reduce((x, y) => x + y, 0);
+    $('#av-resumo').innerHTML = lista.length ? `<span><b>${lista.length}</b> fotos</span><span><b>${grupos.length}</b> coleções</span><span><b>${ativos}</b> aparecendo no app</span><span><b>${emUso}</b> perfis usando</span>` : '';
+    $('#av-lista').innerHTML = grupos.length ? grupos.map((g) => {
+      const itens = lista.filter((a) => a.colecao === g);
+      const todosOff = itens.every((a) => !a.ativo);
+      return `<div class="caixa av-grupo ${todosOff ? 'off' : ''}">
+        <div class="av-grupo-topo"><h3>${esc(g)} <small>${itens.length}</small></h3>
+          <span class="barra-topo" style="margin:0">
+            <button class="btn btn-mini" data-gren="${esc(g)}"><i data-lucide="pencil"></i> Renomear</button>
+            <button class="btn btn-mini" data-gativo="${esc(g)}"><i data-lucide="${todosOff ? 'eye' : 'eye-off'}"></i> ${todosOff ? 'Mostrar' : 'Esconder'}</button>
+            <button class="btn btn-mini btn-perigo" data-gdel="${esc(g)}"><i data-lucide="trash-2"></i></button></span></div>
+        <div class="av-fileira">${itens.map((a) => `<div class="av-item ${a.ativo ? '' : 'off'}" title="${usos[a.id] ? `${usos[a.id]} perfil(is) usando` : 'Ninguém usando ainda'}">
+          <img src="${esc(a.url)}" loading="lazy"/>
+          ${usos[a.id] ? `<em class="av-uso">${usos[a.id]}</em>` : ''}
+          <div class="av-acoes"><button type="button" data-aativo="${a.id}" title="${a.ativo ? 'Esconder do app' : 'Mostrar no app'}"><i data-lucide="${a.ativo ? 'eye-off' : 'eye'}"></i></button>
+            <button type="button" data-adel="${a.id}" title="Apagar"><i data-lucide="trash-2"></i></button></div></div>`).join('')}</div></div>`;
+    }).join('') : '<div class="caixa"><p class="vazio">Nenhuma foto ainda. Envie as primeiras acima — sem fotos, os perfis do app usam o mochi com uma cor 🌸</p></div>';
+
+    $$('[data-aativo]').forEach((b) => (b.onclick = async () => {
+      const a = lista.find((x) => x.id == b.dataset.aativo);
+      if (!erro((await sb.from('avatares').update({ ativo: !a.ativo }).eq('id', a.id)).error)) carregar();
+    }));
+    $$('[data-adel]').forEach((b) => (b.onclick = async () => {
+      const a = lista.find((x) => x.id == b.dataset.adel);
+      if (!confirm(usos[a.id] ? `${usos[a.id]} perfil(is) usam esta foto. Apagar mesmo assim? Eles voltam para o mochi.` : 'Apagar esta foto?')) return;
+      if (!erro((await sb.from('avatares').delete().eq('id', a.id)).error)) { apagarArquivos([a.url]).catch(() => {}); toast('Foto apagada'); carregar(); }
+    }));
+    $$('[data-gativo]').forEach((b) => (b.onclick = async () => {
+      const g = b.dataset.gativo, itens = lista.filter((a) => a.colecao === g), ligar = itens.every((a) => !a.ativo);
+      if (!erro((await sb.from('avatares').update({ ativo: ligar }).eq('colecao', g)).error)) { toast(ligar ? 'Coleção aparecendo no app' : 'Coleção escondida'); carregar(); }
+    }));
+    $$('[data-gren]').forEach((b) => (b.onclick = async () => {
+      const g = b.dataset.gren, novo = prompt('Novo nome da coleção:', g)?.trim();
+      if (!novo || novo === g) return;
+      if (!erro((await sb.from('avatares').update({ colecao: novo.slice(0, 40) }).eq('colecao', g)).error)) { toast('Coleção renomeada'); carregar(); }
+    }));
+    $$('[data-gdel]').forEach((b) => (b.onclick = async () => {
+      const g = b.dataset.gdel, itens = lista.filter((a) => a.colecao === g);
+      if (!confirm(`Apagar a coleção "${g}" com ${itens.length} foto(s)? Perfis que usam essas fotos voltam para o mochi.`)) return;
+      if (!erro((await sb.from('avatares').delete().eq('colecao', g)).error)) { apagarArquivos(itens.map((a) => a.url)).catch(() => {}); toast('Coleção apagada'); carregar(); }
+    }));
+  }
   carregar();
 }
 

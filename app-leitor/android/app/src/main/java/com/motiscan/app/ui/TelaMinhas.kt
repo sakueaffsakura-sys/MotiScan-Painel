@@ -1,6 +1,7 @@
 package com.motiscan.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,7 +126,17 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
     }
 
     Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
-        Text(stringResource(R.string.minhas_titulo), Modifier.padding(start = 15.dp, top = 12.dp, bottom = 14.dp), fontSize = 19.5.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 12.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.minhas_titulo), Modifier.weight(1f), fontSize = 19.5.sp, fontWeight = FontWeight.SemiBold)
+            val perfilAtual = Estado.perfilAtual
+            if (Estado.logado && perfilAtual != null) Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1C1520)).toque { Estado.escolherPerfil = true }.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AvatarPerfil(perfilAtual, 26.dp)
+                Text(perfilAtual.nome, Modifier.padding(start = 7.dp).widthIn(max = 120.dp), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 15.dp)) {
             ABAS_MINHAS.forEach { (k, n) ->
                 val sel = aba == k

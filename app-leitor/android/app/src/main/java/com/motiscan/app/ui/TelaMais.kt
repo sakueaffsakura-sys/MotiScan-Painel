@@ -98,14 +98,19 @@ fun TelaMais(nav: NavController) {
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 15.dp)) {
             // perfil
+            val perfilAtual = Estado.perfilAtual
             Row(
-                Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 23.dp).toque { if (s == null) Estado.pedirLogin("entrar") },
+                Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 23.dp).toque { if (s == null) Estado.pedirLogin("entrar") else Estado.escolherPerfil = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFF3E3EC)), contentAlignment = Alignment.Center) {
+                if (s != null && perfilAtual != null) AvatarPerfil(perfilAtual, 46.dp, borda = 2.dp)
+                else Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFF3E3EC)), contentAlignment = Alignment.Center) {
                     MochiLogo(Modifier.size(36.dp), piscando = false)
                 }
                 Column(Modifier.padding(start = 15.dp).weight(1f)) {
+                    if (s != null && perfilAtual != null) Text(
+                        perfilAtual.nome, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         if (s != null) s.email ?: Estado.perfil?.nome ?: "" else "Entrar ou criar conta",
                         fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -120,6 +125,11 @@ fun TelaMais(nav: NavController) {
                         fontSize = 11.sp, lineHeight = 14.sp, color = Color(0xFF8C8892),
                     )
                 }
+                if (s != null) Text(
+                    if (Estado.perfis.size > 1) "Trocar perfil" else "Perfis",
+                    Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                )
             }
 
             // cartão "Membership"
