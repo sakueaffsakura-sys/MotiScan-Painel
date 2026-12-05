@@ -215,6 +215,8 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
             }, aoSinopse = { folha = "sinopse" }) }
             // 1: abas
             item { AbasObra(aba, vm.caps.size, trocarAba) }
+            // previsão do próximo capítulo (pelo ritmo de lançamento da obra)
+            if (aba != "previa" && o.status == "em_andamento") previsaoCapitulo(vm.caps)?.let { pv -> item(key = "previsao") { CartaoPrevisao(pv) } }
 
             if (aba == "previa") {
                 item {
@@ -476,7 +478,9 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
                 "Capítulo ${num(c.numero)}" + (c.titulo?.let { " — $it" } ?: ""),
                 fontSize = 15.sp, color = if (lido) Color(0xFF8A7F88) else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(dataCurta(c.created_at), fontSize = 10.5.sp, color = Color(0xFF8D8290))
+            // data + tempo estimado de leitura (páginas × média real de segundos por página)
+            val minutos = if (c.qtd_paginas > 0) kotlin.math.max(1, kotlin.math.round(c.qtd_paginas * Estado.segundosPorPagina / 60.0).toInt()) else 0
+            Text(dataCurta(c.created_at) + if (minutos > 0) "  ·  ~$minutos min" else "", fontSize = 10.5.sp, color = Color(0xFF8D8290))
             Spacer(Modifier.height(9.dp))
             when {
                 else -> SeloPreco(c, lido)

@@ -500,3 +500,72 @@ private fun DetalheMedalha(m: com.motiscan.app.dados.Medalha, resp: com.motiscan
         }
     }
 }
+
+// ======================= PREVISÃO DO PRÓXIMO CAPÍTULO =======================
+
+/** Ritmo de lançamento da obra: intervalo típico (mediana), se é regular e a data provável do próximo. */
+data class Previsao(val proximo: java.time.LocalDate, val intervalo: Int, val regular: Boolean, val diaSemana: java.time.DayOfWeek?, val ultimo: java.time.LocalDate)
+
+private val ZONA_BR: java.time.ZoneId = java.time.ZoneId.of("America/Sao_Paulo")
+
+/**
+ * Olha os dias em que saíram os últimos capítulos (capítulos do mesmo dia contam como 1 lançamento),
+ * pega a mediana dos intervalos e vê se a obra é regular (desvio pequeno). Obras importadas de uma vez só
+ * não têm ritmo e ficam sem previsão.
+ */
+fun previsaoCapitulo(caps: List<com.motiscan.app.dados.Capitulo>): Previsao? {
+    val dias = caps.mapNotNull { com.motiscan.app.dados.instante(it.created_at)?.atZone(ZONA_BR)?.toLocalDate() }.distinct().sorted()
+    if (dias.size < 4) return null
+    val ultimos = dias.takeLast(13)
+    val intervalos = ultimos.zipWithNext { a, b -> java.time.temporal.ChronoUnit.DAYS.between(a, b).toInt() }.filter { it in 1..120 }
+    if (intervalos.size < 3) return null
+    fun mediana(l: List<Int>): Int = l.sorted().let { s -> if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2 }
+    val med = mediana(intervalos).coerceAtLeast(1)
+    val desvio = mediana(intervalos.map { kotlin.math.abs(it - med) })
+    val regular = desvio <= kotlin.math.max(1, med / 4)
+    // dia da semana preferido: quando o ritmo é semanal (7, 14…) e a maioria saiu no mesmo dia
+    val semanas = ultimos.takeLast(8).groupingBy { it.dayOfWeek }.eachCount()
+    val (diaTop, qtdTop) = semanas.maxByOrNull { it.value }?.toPair() ?: (null to 0)
+    val diaSemana = if (med % 7 == 0 && qtdTop >= kotlin.math.max(3, ultimos.takeLast(8).size * 6 / 10)) diaTop else null
+    var proximo = ultimos.last().plusDays(med.toLong())
+    if (diaSemana != null) while (proximo.dayOfWeek != diaSemana) proximo = proximo.plusDays(1)
+    return Previsao(proximo, med, regular, diaSemana, ultimos.last())
+}
+
+private val NOMES_DIA = mapOf(
+    java.time.DayOfWeek.MONDAY to "segunda", java.time.DayOfWeek.TUESDAY to "terça", java.time.DayOfWeek.WEDNESDAY to "quarta",
+    java.time.DayOfWeek.THURSDAY to "quinta", java.time.DayOfWeek.FRIDAY to "sexta", java.time.DayOfWeek.SATURDAY to "sábado", java.time.DayOfWeek.SUNDAY to "domingo",
+)
+
+@Composable
+fun CartaoPrevisao(p: Previsao) {
+    val hoje = java.time.LocalDate.now(ZONA_BR)
+    val faltam = java.time.temporal.ChronoUnit.DAYS.between(hoje, p.proximo).toInt()
+    val semNovo = java.time.temporal.ChronoUnit.DAYS.between(p.ultimo, hoje).toInt()
+    val ritmo = when {
+        p.diaSemana != null && p.intervalo == 7 -> "Costuma sair toda ${NOMES_DIA[p.diaSemana]}"
+        p.intervalo == 1 -> "Costuma sair todo dia"
+        else -> "Costuma sair a cada ~${p.intervalo} dias"
+    }
+    val (titulo, cor) = when {
+        semNovo > p.intervalo * 3 && semNovo > 14 -> "Sem capítulo novo há $semNovo dias" to Color(0xFFFFB067)
+        faltam <= 0 -> "Capítulo novo pode sair hoje!" to Verde
+        faltam == 1 -> "Próximo capítulo previsto: amanhã" to Color.White
+        faltam < 7 -> "Próximo capítulo previsto: ${NOMES_DIA[p.proximo.dayOfWeek]} (em ~$faltam dias)" to Color.White
+        else -> "Próximo capítulo previsto em ~$faltam dias" to Color.White
+    }
+    Row(
+        Modifier.padding(horizontal = 15.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF15121A))
+            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("📅", fontSize = 20.sp)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(titulo, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = cor)
+            Text(
+                ritmo + if (p.regular) "" else " (ritmo irregular, é só uma estimativa)",
+                fontSize = 11.5.sp, color = Mudo,
+            )
+        }
+    }
+}

@@ -54,6 +54,8 @@ data class Capitulo(
     val obra_id: Long = 0,
     /** preço em gemas (0 = grátis) */
     val preco: Int = 0,
+    /** quantas páginas tem (para o tempo estimado de leitura) */
+    val qtd_paginas: Int = 0,
     /** capa escolhida pelo algoritmo (melhor pedaço do capítulo) */
     val capitulo_miniaturas: MiniCap? = null,
 )

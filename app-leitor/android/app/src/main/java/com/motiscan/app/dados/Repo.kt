@@ -57,7 +57,7 @@ object Repo {
     suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
 
     suspend fun capitulos(obraId: Long): List<Capitulo> =
-        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,capitulo_miniaturas(url,y)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,qtd_paginas,capitulo_miniaturas(url,y)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
 
     /** Capítulo com as páginas. As páginas vêm da função do banco, que barra capítulo pago não desbloqueado ("BLOQUEADO"). */
     suspend fun capituloMeta(id: Long): Capitulo? =
@@ -315,6 +315,8 @@ object Estado {
     val perfis = mutableStateListOf<PerfilLeitor>()
     var perfilAtual by mutableStateOf<PerfilLeitor?>(null)
     var medalhas by mutableStateOf<RespMedalhas?>(null)
+    /** média real de segundos por página (das sessões de leitura); usada no "~N min" de cada capítulo */
+    var segundosPorPagina by mutableStateOf(6.0)
     var contagemGeneros by mutableStateOf<Map<Long, Int>>(emptyMap())   // obras por gênero (some o gênero sem obra)
     var versaoFiltro by mutableStateOf(0)            // muda quando liga/desliga as obras +18 (as listas recarregam)
     var escolherPerfil by mutableStateOf(false)      // mostra a tela "Quem vai ler hoje?"
@@ -332,6 +334,7 @@ object Estado {
     suspend fun carregarTudo() = coroutineScope {
         launch { runCatching { categorias = Repo.categorias() } }
         launch { runCatching { config = Repo.config() } }
+        launch { runCatching { segundosPorPagina = Api.rpcTexto("segundos_por_pagina", buildJsonObject { }).trim().toDouble() } }
         if (Api.sessao != null) launch { carregarConta() }
     }
 

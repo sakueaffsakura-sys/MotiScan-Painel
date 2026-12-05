@@ -43,7 +43,7 @@ const MENU = [
   ['obras', 'Obras', 'book-open', 'Conteúdo'], ['categorias', 'Categorias', 'tag', 'Conteúdo'], ['vitrine', 'Vitrine', 'gallery-horizontal', 'Conteúdo'],
   ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['avatares', 'Fotos de perfil', 'circle-user-round', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'], ['medalhas', 'Medalhas', 'medal', 'Leitores'],
   ['anuncios', 'Anúncios', 'megaphone', 'Divulgação'], ['ads', 'Ads Unity', 'box', 'Divulgação'],
-  ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['equipe', 'Equipe', 'users-round', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
+  ['analises', 'Análises', 'activity', 'Equipe'], ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['equipe', 'Equipe', 'users-round', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
   ['apk', 'Baixar APK', 'smartphone', 'App'],
 ];
 let pendentesMod = 0;
@@ -405,7 +405,7 @@ new MutationObserver((ms) => { if (ms.some((m) => m.addedNodes.length || m.type 
 // ================= Navegação =================
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
-  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine, medalhas: paginaMedalhas,
+  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine, medalhas: paginaMedalhas, analises: paginaAnalises,
   moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios, equipe: paginaEquipe, apk: paginaApk, avatares: paginaAvatares,
 };
 let navId = 0;
@@ -718,6 +718,68 @@ function formSlide(v, obras, slides) {
       toast('Vitrine atualizada! O app mostra na próxima abertura 🌸'); recarregar();
     },
   });
+}
+
+// ================= ANÁLISES (algoritmos para a equipe) =================
+const TIPOS_SAUDE = {
+  faltando: ['🕳️', 'Capítulos faltando'], salto: ['🔢', 'Numeração estranha'], duplicado: ['👯', 'Número repetido'],
+  poucas: ['📄', 'Poucas páginas'], repetida: ['🔁', 'Página repetida'], sem_capa: ['🖼️', 'Sem capa'],
+  sem_capitulo: ['📭', 'Sem capítulos'], sem_genero: ['🏷️', 'Sem gênero'], sem_sinopse: ['📝', 'Sem sinopse'], parada: ['⏸️', 'Parada'],
+};
+const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DIAS_EXTENSO = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+async function paginaAnalises() {
+  const vivo = navAtual();
+  $('#pagina').innerHTML = `${cabecalho('Análises', 'Algoritmos que olham o site por você: problemas nas obras para corrigir e o melhor horário para postar capítulo.', '<button class="btn" id="an-atualizar"><i data-lucide="refresh-cw"></i> Atualizar</button>', 'activity')}
+    <div class="an-grade">
+      <div class="caixa an-horario"><h3><i data-lucide="clock"></i> Melhor horário para postar</h3>
+        <p class="dica">Quando as leitoras mais leem e comentam (horário de Brasília). Poste uns 30–60 min antes do pico.</p>
+        <div class="an-periodo">${[7, 30, 90].map((d) => `<button type="button" class="chip-per ${d === 30 ? 'sel' : ''}" data-dias="${d}">${d} dias</button>`).join('')}</div>
+        <div id="an-melhores" class="an-melhores"></div><div id="an-mapa" class="an-mapa"><div class="esqueleto"><i></i><i></i></div></div></div>
+      <div class="caixa an-saude"><h3><i data-lucide="heart-pulse"></i> Saúde das obras</h3>
+        <p class="dica">Problemas encontrados nas obras publicadas, dos mais urgentes para os menos. Toque para abrir a obra.</p>
+        <div id="an-tipos" class="an-tipos"></div><div id="an-lista" class="an-lista"><div class="esqueleto"><i></i><i></i><i></i></div></div></div>
+    </div>`;
+  $('#an-atualizar').onclick = () => recarregar();
+  let filtroTipo = '';
+  const carregarHorario = async (dias) => {
+    $$('.chip-per').forEach((b) => b.classList.toggle('sel', Number(b.dataset.dias) === dias));
+    const { data: h, error } = await sb.rpc('horarios_leitura', { p_dias: dias });
+    if (!vivo()) return;
+    if (error) return ($('#an-mapa').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    const mapa = {}; let maior = 1;
+    (h.grade || []).forEach((g) => { mapa[`${g.dia}-${g.hora}`] = g.n; maior = Math.max(maior, g.n); });
+    $('#an-melhores').innerHTML = h.total ? (h.melhores || []).map((m, i) => {
+      const postar = (m.hora + 23) % 24;
+      return `<div class="an-melhor"><b>${['🥇', '🥈', '🥉'][i]} ${DIAS_EXTENSO[m.dia]}, ${m.hora}h–${(m.hora + 2) % 24}h</b><small>poste ~${postar}h30 · ${m.n} atividade(s)</small></div>`;
+    }).join('') : '<p class="vazio">Ainda não há leituras suficientes nesse período.</p>';
+    let html = '<div class="an-linha an-cab"><span></span>' + Array.from({ length: 24 }, (_, hr) => `<span>${hr % 3 === 0 ? hr : ''}</span>`).join('') + '</div>';
+    for (let d = 0; d < 7; d++) {
+      html += `<div class="an-linha"><span class="an-dia">${DIAS_SEMANA[d]}</span>` + Array.from({ length: 24 }, (_, hr) => {
+        const n = mapa[`${d}-${hr}`] || 0; const f = n / maior;
+        return `<span class="an-cel" title="${DIAS_EXTENSO[d]} ${hr}h: ${n}" style="background:rgba(255,111,181,${n ? 0.12 + f * 0.88 : 0.04})"></span>`;
+      }).join('') + '</div>';
+    }
+    $('#an-mapa').innerHTML = html;
+  };
+  $$('.chip-per').forEach((b) => (b.onclick = () => carregarHorario(Number(b.dataset.dias))));
+  carregarHorario(30);
+
+  const { data: sd, error } = await sb.rpc('saude_obras');
+  if (!vivo()) return;
+  if (error) { $('#an-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`; return; }
+  const pintar = () => {
+    const itens = (sd.itens || []).filter((i) => !filtroTipo || i.tipo === filtroTipo);
+    $('#an-tipos').innerHTML = `<button type="button" class="chip-per ${filtroTipo ? '' : 'sel'}" data-tipo="">Tudo <b>${sd.total}</b></button>` +
+      Object.entries(sd.por_tipo || {}).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<button type="button" class="chip-per ${filtroTipo === t ? 'sel' : ''}" data-tipo="${t}">${(TIPOS_SAUDE[t] || ['•'])[0]} ${(TIPOS_SAUDE[t] || [, t])[1]} <b>${n}</b></button>`).join('');
+    $('#an-lista').innerHTML = itens.length ? itens.map((i) => `<a class="an-item" href="#obra/${i.id}">
+        <img src="${esc(i.capa_url || 'assets/moti.webp')}" loading="lazy" alt=""/>
+        <div><b>${esc(i.titulo)}</b><small>${(TIPOS_SAUDE[i.tipo] || ['•'])[0]} ${esc(i.detalhe)}</small></div>
+        <i data-lucide="chevron-right"></i></a>`).join('') : '<p class="vazio">Nenhum problema encontrado 🎉</p>';
+    $$('#an-tipos [data-tipo]').forEach((b) => (b.onclick = () => { filtroTipo = b.dataset.tipo; pintar(); }));
+    lucide.createIcons();
+  };
+  pintar();
 }
 
 // ================= MEDALHAS =================
