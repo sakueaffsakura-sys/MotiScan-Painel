@@ -319,7 +319,10 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                     LinhaCapitulo(o, c, lido = c.numero in lidos, atual = continuar?.id == c.id) { abrirCap(c) }
                 }
             }
-            if (vm.parecidas.isNotEmpty()) item(key = "parecidas") { ObrasParecidas(vm.parecidas) { nav.navigate("obra/$it") } }
+            if (vm.parecidas.isNotEmpty()) item(key = "parecidas") { ObrasParecidas(vm.parecidas) { id ->
+                // abre a outra obra NO LUGAR desta: o "voltar" vai para onde você estava antes (ex.: Início), não para a obra anterior
+                nav.navigate("obra/$id") { popUpTo("obra/{id}?aba={aba}") { inclusive = true }; launchSingleTop = true }
+            } }
             item { Spacer(Modifier.height(40.dp)); Spacer(Modifier.barraNavegacao()) }
         }
 
