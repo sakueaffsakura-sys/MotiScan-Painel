@@ -57,7 +57,7 @@ object Repo {
     suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
 
     suspend fun capitulos(obraId: Long): List<Capitulo> =
-        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,qtd_paginas,capitulo_miniaturas(url,y)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,qtd_paginas,capitulo_miniaturas(url,y,fx,fy,zoom)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
 
     /** Capítulo com as páginas. As páginas vêm da função do banco, que barra capítulo pago não desbloqueado ("BLOQUEADO"). */
     suspend fun capituloMeta(id: Long): Capitulo? =
@@ -173,13 +173,32 @@ object Repo {
     suspend fun capasMural(): List<String> =
         Api.lista<Obra>("obras", "select" to "id,capa_url", "capa_url" to "not.is.null", "order" to "visualizacoes.desc", "limit" to "18").mapNotNull { it.capa_url }
 
-    suspend fun anuncios(posicoes: List<String>): List<Anuncio> =
-        Api.lista<Anuncio>("anuncios", "select" to "id,titulo,link,imagem_url,posicao", "posicao" to "in.(${posicoes.joinToString(",")})", "order" to "created_at.desc", "limit" to "6")
+    /**
+     * Anúncios escolhidos pelo algoritmo do banco para esta pessoa (prioridade × cliques × gosto × cansaço,
+     * agenda e limite por dia em cada aparelho). Se a função falhar, cai na lista simples de antes.
+     */
+    suspend fun anuncios(posicoes: List<String>): List<Anuncio> = posicoes.flatMap { pos ->
+        runCatching {
+            val txt = Api.rpcTexto("anuncios_para", buildJsonObject {
+                put("p_posicao", pos); put("p_aparelho", Prefs.aparelho); put("p_qtd", 6)
+                Estado.perfilAtual?.let { put("p_perfil", it.id) }
+            })
+            Api.json.decodeFromString<List<Anuncio>>(txt)
+        }.getOrElse {
+            Api.lista<Anuncio>("anuncios", "select" to "id,titulo,link,imagem_url,posicao", "posicao" to "eq.$pos", "order" to "created_at.desc", "limit" to "6")
+        }
+    }
+
+    /** Conta visualização/clique do anúncio (o algoritmo usa para mostrar mais o que funciona). */
+    fun registrarAnuncio(id: Long?, tipo: String) {
+        if (id == null) return
+        Estado.rodar { Api.rpc("registrar_anuncio", buildJsonObject { put("p_id", id); put("p_tipo", tipo); put("p_aparelho", Prefs.aparelho) }) }
+    }
 
     /** Faixas promocionais. Posições do painel: topo = Início, lateral = Destaques, leitor = fim do capítulo. */
     suspend fun promos(posicao: String): List<Promo> {
         val lista = runCatching { anuncios(listOf(posicao)) }.getOrDefault(emptyList())
-            .map { Promo(it.titulo, null, it.imagem_url, it.link) }.toMutableList()
+            .map { Promo(it.titulo, null, it.imagem_url, it.link, it.id) }.toMutableList()
         Estado.config["discord"]?.takeIf { it.isNotBlank() }?.let { lista += Promo("Entre no Discord", "Converse com a equipe e outros leitores", null, it) }
         if (lista.isEmpty()) lista += Promo("Novos capítulos", "Veja o que saiu hoje na MotiScan", null, "#lista/novos")
         return lista
@@ -295,6 +314,8 @@ object Repo {
 /** Estado do app compartilhado entre as telas. */
 object Estado {
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** roda uma tarefa curta em segundo plano, sem travar a tela (erros são ignorados) */
+    fun rodar(bloco: suspend () -> Unit) { escopo.launch { runCatching { bloco() } } }
 
     var sessao by mutableStateOf<Sessao?>(null)
     var perfil by mutableStateOf<Perfil?>(null)

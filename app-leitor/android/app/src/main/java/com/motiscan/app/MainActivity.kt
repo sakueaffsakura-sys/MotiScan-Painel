@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.motiscan.app.dados.Estado
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 import com.motiscan.app.ui.AppMoti
 import com.motiscan.app.ui.MotiTema
 
@@ -91,6 +92,10 @@ class MainActivity : ComponentActivity() {
     private fun lerIntent(i: Intent?) {
         val id = i?.getLongExtra("obra_id", 0L) ?: 0L
         if (id > 0) Estado.abrirObra = id
+        // veio de uma notificação inteligente: conta como aberta (o algoritmo aprende o que funciona)
+        if (id > 0 && i?.getBooleanExtra("sugestao", false) == true) lifecycleScope.launch {
+            runCatching { com.motiscan.app.dados.Api.rpc("notificacao_aberta", kotlinx.serialization.json.buildJsonObject { put("p_obra", id) }) }
+        }
         i?.getStringExtra("abrir")?.let { Estado.abrirTela = it }
     }
 }

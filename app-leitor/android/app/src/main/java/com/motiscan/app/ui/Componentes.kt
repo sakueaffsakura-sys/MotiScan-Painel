@@ -82,6 +82,7 @@ import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
 import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
+import com.motiscan.app.dados.Repo
 import com.motiscan.app.dados.Promo
 import com.motiscan.app.dados.recente
 import kotlinx.coroutines.delay
@@ -428,7 +429,9 @@ fun CarrosselPromo(promos: List<Promo>, modifier: Modifier = Modifier, aoTocar: 
     androidx.compose.foundation.pager.HorizontalPager(
         pager, modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 15.dp, end = 23.dp), pageSpacing = 8.dp,
-    ) { i -> FaixaPromo(promos[i], i) { aoTocar(promos[i]) } }
+    ) { i -> FaixaPromo(promos[i], i) { Repo.registrarAnuncio(promos[i].anuncio, "clique"); aoTocar(promos[i]) } }
+    // conta a visualização do anúncio que está na tela
+    LaunchedEffect(pager.currentPage, promos) { promos.getOrNull(pager.currentPage)?.let { Repo.registrarAnuncio(it.anuncio, "ver") } }
 }
 
 /**

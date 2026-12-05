@@ -82,7 +82,7 @@ data class RespMedalhas(val limite: Int = 0, val ganhas_mes: Int = 0, val mes: S
 
 /** Miniatura do capítulo: qual página e onde recortar (0 = topo, 1 = fim da página). */
 @Serializable
-data class MiniCap(val url: String, val y: Float)
+data class MiniCap(val url: String, val y: Float, val fx: Float = 0.5f, val fy: Float = 0.5f, val zoom: Float = 1f)
 
 @Serializable
 data class Carteira(val gemas: Int = 0)
@@ -201,7 +201,7 @@ data class Avatar(val id: Long, val url: String, val colecao: String = "MotiScan
 data class Avaliacao(val valor: Int = 0)
 
 /** Faixa colorida de anúncio/aviso que aparece no meio das listas. */
-data class Promo(val titulo: String, val sub: String? = null, val imagem: String? = null, val link: String? = null)
+data class Promo(val titulo: String, val sub: String? = null, val imagem: String? = null, val link: String? = null, val anuncio: Long? = null)
 
 // ===================== Preferências do aparelho =====================
 
@@ -231,6 +231,13 @@ object Prefs {
         get() = p.getLong("ultima_checagem", 0L)
         set(v) { p.edit().putLong("ultima_checagem", v).apply() }
 
+    /** Sugestões por notificação (obra parada com capítulo novo, recomendação, em alta). */
+    var sugestoes: Boolean
+        get() = ::p.isInitialized && p.getBoolean("sugestoes", true)
+        set(v) { p.edit().putBoolean("sugestoes", v).apply() }
+    /** Identificador anônimo do aparelho (limite de anúncios por dia e números de visualização). */
+    val aparelho: String
+        get() = p.getString("aparelho", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("aparelho", it).apply() }
     /** Esconde as obras +18 de todas as listas (Mais › Mostrar obras +18). */
     var ocultar18: Boolean
         get() = ::p.isInitialized && p.getBoolean("ocultar18", false)

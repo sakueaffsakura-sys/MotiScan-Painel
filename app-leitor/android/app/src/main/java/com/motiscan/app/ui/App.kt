@@ -316,9 +316,10 @@ private fun Popups(nav: NavController) {
                     }
                 }
             }
+            // o banco já respeita o limite por dia; aqui segura 1 pop-up por dia no aparelho
             promo = runCatching { Repo.anuncios(listOf("popup")).firstOrNull() }.getOrNull()
                 ?.takeIf { Prefs.texto("popup_${it.id}") != hoje }
-                ?.also { Prefs.texto("popup_${it.id}", hoje) }
+                ?.also { Prefs.texto("popup_${it.id}", hoje); Repo.registrarAnuncio(it.id, "ver") }
         }
     }
     if (sino) {
@@ -363,7 +364,7 @@ private fun Popups(nav: NavController) {
                     }
                     if (!p.link.isNullOrBlank()) {
                         Box(
-                            Modifier.fillMaxWidth().height(46.dp).background(Color(0xFFDE7AA6)).toque { promo = null; abrirLink(ctx, nav, p.link) },
+                            Modifier.fillMaxWidth().height(46.dp).background(Color(0xFFDE7AA6)).toque { promo = null; Repo.registrarAnuncio(p.id, "clique"); abrirLink(ctx, nav, p.link) },
                             contentAlignment = Alignment.Center,
                         ) { Text(stringResource(R.string.ler_agora), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
                     }

@@ -12,6 +12,7 @@ import coil.size.Dimension
 import coil.size.Size
 import com.motiscan.app.dados.Api
 import com.motiscan.app.dados.Capitulo
+import com.motiscan.app.dados.DetectorRostos
 import com.motiscan.app.dados.MiniCap
 import com.motiscan.app.dados.Repo
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,11 @@ object Miniaturas {
     val calculando = mutableStateMapOf<Long, Boolean>()
     private val tentadas = mutableSetOf<Long>()
     private val fila = Semaphore(2)
-    private const val LARGURA = 96
+    /** largura usada na análise: dá para achar rostos de ~15% da largura da página */
+    private const val LARGURA = 300
+
+    /** Resultado da análise de uma página. y = topo do quadrado; fx/fy = centro do rosto no quadrado; zoom = parte da largura mostrada. */
+    private class Escolha(val url: String, val y: Float, val fx: Float, val fy: Float, val zoom: Float, val rosto: Boolean, val nota: Double)
 
     suspend fun calcular(ctx: Context, c: Capitulo, picante: Boolean) {
         synchronized(tentadas) { if (!tentadas.add(c.id)) return }
@@ -52,16 +57,19 @@ object Miniaturas {
             fila.withPermit {
                 val pags = runCatching { Repo.capitulo(c.id)?.paginas }.getOrNull().orEmpty()
                 if (pags.isEmpty()) return@withPermit
-                var melhor: Triple<String, Float, Double>? = null
+                withContext(Dispatchers.IO) { DetectorRostos.carregar(ctx) }
+                var melhor: Escolha? = null
                 for (i in candidatas(pags.size, picante)) {
-                    val url = pags[i]
-                    val (y, nota) = analisar(ctx, url) ?: continue
-                    if (melhor == null || nota > melhor.third) melhor = Triple(url, y, nota)
+                    val e = analisar(ctx, pags[i]) ?: continue
+                    if (melhor == null || e.nota > melhor.nota) melhor = e
                 }
                 val m = melhor ?: return@withPermit
-                prontas[c.id] = MiniCap(m.first, m.second)
+                prontas[c.id] = MiniCap(m.url, m.y, m.fx, m.fy, m.zoom)
                 runCatching {
-                    Api.rpc("definir_miniatura", buildJsonObject { put("p_cap", c.id); put("p_url", m.first); put("p_y", m.second) })
+                    Api.rpc("definir_miniatura", buildJsonObject {
+                        put("p_cap", c.id); put("p_url", m.url); put("p_y", m.y)
+                        put("p_fx", m.fx); put("p_fy", m.fy); put("p_zoom", m.zoom); put("p_rosto", m.rosto)
+                    })
                 }
             }
         } finally {
@@ -69,17 +77,15 @@ object Miniaturas {
         }
     }
 
-    /** Quais páginas olhar: pula a 1ª e a última (créditos/avisos); +18 fica no começo. */
+    /** Quais páginas olhar: pula a 1ª e a última (créditos/avisos). */
     private fun candidatas(n: Int, picante: Boolean): List<Int> {
         if (n <= 2) return listOf(0)
-        // mesmo critério para todas as obras (picante só fica registrado para ajustes futuros)
         @Suppress("UNUSED_VARIABLE") val p = picante
         val fr = listOf(0.12, 0.25, 0.4, 0.55)
         return fr.map { (n * it).toInt().coerceIn(1, n - 2) }.distinct()
     }
 
-    /** Baixa a página pequena e devolve (onde recortar 0..1, nota do melhor quadrado). */
-    private suspend fun analisar(ctx: Context, url: String): Pair<Float, Double>? {
+    private suspend fun analisar(ctx: Context, url: String): Escolha? {
         val req = ImageRequest.Builder(ctx).data(url)
             .size(Size(Dimension(LARGURA), Dimension.Undefined))
             .allowHardware(false).bitmapConfig(Bitmap.Config.ARGB_8888)
@@ -87,16 +93,39 @@ object Miniaturas {
             .build()
         val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null
         val bmp = (res.drawable as? BitmapDrawable)?.bitmap ?: return null
-        return withContext(Dispatchers.Default) { melhorQuadrado(bmp) }
+        return withContext(Dispatchers.Default) { escolher(url, bmp) }
     }
 
-    private fun melhorQuadrado(bmp: Bitmap): Pair<Float, Double>? {
-        val w = bmp.width
-        val h = bmp.height
-        if (w < 8 || h < 8) return null
-        if (h <= w) return 0.5f to nota(bmp, 0, h)
+    /**
+     * 1º tenta achar ROSTOS (detector de rostos de anime): escolhe o rosto mais nítido e expressivo
+     * (maior, com mais traços — olhos, boca, rubor) e centraliza a capa nele, com zoom.
+     * Sem rosto na página, usa a busca antiga por pele + contornos.
+     */
+    private fun escolher(url: String, bmp0: Bitmap): Escolha? {
+        // páginas gigantes: limita a altura analisada (rostos muito abaixo raramente são a melhor capa)
+        val bmp = if (bmp0.height > bmp0.width * 22) Bitmap.createBitmap(bmp0, 0, 0, bmp0.width, bmp0.width * 22) else bmp0
+        val w = bmp.width; val h = bmp.height
+        if (w < 24 || h < 24) return null
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
+        if (h > w) {
+            val cinza = IntArray(px.size) { i -> val p = px[i]; (((p shr 16) and 255) * 299 + ((p shr 8) and 255) * 587 + (p and 255) * 114) / 1000 }
+            val rostos = DetectorRostos.detectar(cinza, w, h, ladoMin = max(24, (w * 0.15f).toInt()))
+            val melhor = rostos.maxByOrNull { r -> notaRosto(cinza, w, r) }
+            if (melhor != null) {
+                val cx = melhor.x + melhor.lado / 2f
+                val cy = melhor.y + melhor.lado * 0.55f          // um pouco abaixo do centro: pega boca/queixo (a expressão)
+                val topo = (cy - w / 2f).coerceIn(0f, (h - w).toFloat())
+                val lado = (melhor.lado * 1.9f).coerceIn(w * 0.3f, w.toFloat())
+                return Escolha(
+                    url, y = topo / (h - w).coerceAtLeast(1), fx = (cx / w).coerceIn(0f, 1f), fy = ((cy - topo) / w).coerceIn(0f, 1f),
+                    zoom = (lado / w).coerceIn(0.3f, 1f), rosto = true,
+                    nota = 10.0 + notaRosto(cinza, w, melhor) + melhor.lado.toDouble() / w * 4,
+                )
+            }
+        }
+        // sem rosto: busca por pele + contornos (quadrado da largura toda)
+        if (h <= w) return Escolha(url, 0.5f, 0.5f, 0.5f, 1f, false, notaPx(px, w, 0, h))
         var melhorTopo = 0
         var melhorNota = Double.NEGATIVE_INFINITY
         val passo = max(1, w / 4)
@@ -106,8 +135,25 @@ object Miniaturas {
             if (n > melhorNota) { melhorNota = n; melhorTopo = topo }
             topo += passo
         }
-        val y = melhorTopo.toFloat() / (h - w).coerceAtLeast(1)
-        return y.coerceIn(0f, 1f) to melhorNota
+        return Escolha(url, (melhorTopo.toFloat() / (h - w).coerceAtLeast(1)).coerceIn(0f, 1f), 0.5f, 0.5f, 1f, false, melhorNota)
+    }
+
+    /** Quanto o rosto "diz": traços fortes (olhos, boca, sobrancelhas) na metade de baixo e de cima do rosto. */
+    private fun notaRosto(cinza: IntArray, w: Int, r: DetectorRostos.Rosto): Double {
+        val s = max(1, r.lado / 24)
+        var soma = 0.0; var n = 0
+        var y = r.y
+        while (y < r.y + r.lado - s && (y + s) * w < cinza.size) {
+            var x = r.x
+            while (x < r.x + r.lado - s && x + s < w) {
+                val l = cinza[y * w + x]
+                soma += abs(l - cinza[y * w + x + s]) + abs(l - cinza[(y + s) * w + x]); n++
+                x += s
+            }
+            y += s
+        }
+        val detalhe = if (n > 0) soma / n / 40.0 else 0.0
+        return detalhe + r.vizinhos * 0.05
     }
 
     private fun nota(bmp: Bitmap, topo: Int, lado: Int): Double {

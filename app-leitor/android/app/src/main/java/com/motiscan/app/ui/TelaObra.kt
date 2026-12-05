@@ -468,7 +468,16 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
                 Miniaturas.calcular(ctxMini, c, picante = o.classificacao == "18")
             }
             when {
-                mini != null -> Imagem(mini.url, Modifier.fillMaxSize(), alinhamento = androidx.compose.ui.BiasAlignment(0f, mini.y * 2f - 1f))
+                // com rosto: aproxima no rosto (zoom em volta do ponto do rosto); sem rosto: só o recorte
+                mini != null -> Imagem(
+                    mini.url,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val z = 1f / mini.zoom.coerceIn(0.3f, 1f)
+                        scaleX = z; scaleY = z
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(mini.fx, mini.fy)
+                    },
+                    alinhamento = androidx.compose.ui.BiasAlignment(0f, mini.y * 2f - 1f),
+                )
                 Miniaturas.calculando[c.id] == true -> Box(Modifier.fillMaxSize().brilho())
                 else -> Imagem(c.miniatura ?: o.capa_url, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
             }

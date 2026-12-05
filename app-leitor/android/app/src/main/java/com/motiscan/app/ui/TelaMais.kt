@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.AutoStories
@@ -103,6 +104,7 @@ fun TelaMais(nav: NavController) {
     var texto by remember { mutableStateOf<Pair<String, String>?>(null) }
     var folhaGemas by remember { mutableStateOf(false) }
     var mostrar18 by remember { mutableStateOf(!Prefs.ocultar18) }
+    var sugestoes by remember { mutableStateOf(Prefs.sugestoes) }
     var perguntar18 by remember { mutableStateOf(false) }
     val trocar18: (Boolean) -> Unit = { v -> mostrar18 = v; Prefs.ocultar18 = !v; Estado.versaoFiltro++ }
     val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -253,6 +255,7 @@ fun TelaMais(nav: NavController) {
                     if (novo && Build.VERSION.SDK_INT >= 33) permissao.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else { alertas = novo; Prefs.alertas = novo }
                 }
+                Linha("Sugestões por notificação", Icons.Outlined.AutoAwesome, chave = sugestoes) { sugestoes = !sugestoes; Prefs.sugestoes = sugestoes }
                 Linha("Mostrar obras +18", Icons.Outlined.Explicit, chave = mostrar18) {
                     if (!mostrar18 && !Prefs.confirmou18) perguntar18 = true else trocar18(!mostrar18)
                 }

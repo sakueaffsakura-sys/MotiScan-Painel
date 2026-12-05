@@ -498,7 +498,8 @@ private fun FimCapitulo(
         Text("Voltar para a obra", Modifier.padding(top = 14.dp).toque(aoVoltar).padding(8.dp), fontSize = 14.sp, color = Color(0xFFB9B4BC))
         if (promo != null) {
             Spacer(Modifier.height(14.dp))
-            FaixaPromo(promo, 0) { abrirLink(ctx, nav, promo.link) }
+            LaunchedEffect(promo) { Repo.registrarAnuncio(promo.anuncio, "ver") }
+            FaixaPromo(promo, 0) { Repo.registrarAnuncio(promo.anuncio, "clique"); abrirLink(ctx, nav, promo.link) }
         }
         // reações e comentários do capítulo
         ReacoesCapitulo(c.id)

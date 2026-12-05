@@ -135,6 +135,11 @@ function campoHtml(c, v) {
     case 'imagem': return `<label>${c.l}<div class="up"><img class="prev" src="${esc(val)}" ${val ? '' : 'hidden'}/>
       <input type="file" accept="image/*" data-img="${c.k}"/><input name="${c.k}" value="${esc(val)}" placeholder="ou cole uma URL"/></div></label>`;
     case 'numero': return `<label>${c.l}<input type="number" step="any" name="${c.k}" value="${esc(val)}" ${c.req ? 'required' : ''}/></label>`;
+    case 'datahora': {
+      const d = val ? new Date(val) : null;
+      const local = d && !isNaN(d) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+      return `<label>${c.l}<input type="datetime-local" name="${c.k}" value="${local}"/></label>`;
+    }
     case 'nota': return `<p class="nota">${c.l}</p>`;
     default: return `<label>${c.l}<input name="${c.k}" value="${esc(val)}" ${c.req ? 'required' : ''}/></label>`;
   }
@@ -166,6 +171,7 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
         if (c.t === 'bool') dados[c.k] = el.checked;
         else if (c.t === 'categoria') dados[c.k] = el.value ? Number(el.value) : null;
         else if (c.t === 'numero') dados[c.k] = el.value === '' ? null : Number(el.value);
+        else if (c.t === 'datahora') dados[c.k] = el.value ? new Date(el.value).toISOString() : null;
         else if (c.t === 'imagem') {
           const arq = f.querySelector(`[data-img="${c.k}"]`).files[0];
           dados[c.k] = arq ? await upload(arq, pasta) : el.value.trim() || null;
@@ -2250,13 +2256,16 @@ async function formAnuncio(a = null) {
   const { data: obras } = await sb.from('obras').select('id, titulo, capa_url, tipo').order('titulo').limit(2000);
   const obraAtual = (a?.link || '').match(/^#obra\/(\d+)/)?.[1] || '';
   formulario({
-    titulo: a ? 'Editar anúncio' : 'Novo anúncio', valores: { ...(a || {}), obra: obraAtual, link: obraAtual ? '' : a?.link }, pasta: 'anuncios',
+    titulo: a ? 'Editar anúncio' : 'Novo anúncio', valores: { prioridade: '3', limite_dia: 3, ...(a || {}), prioridade: String(a?.prioridade ?? 3), obra: obraAtual, link: obraAtual ? '' : a?.link }, pasta: 'anuncios',
     campos: [
       { k: 'obra', l: 'Obra que o anúncio abre no app', t: 'select', op: [['', '— Nenhuma (usar o link abaixo) —'], ...(obras || []).map((o) => [String(o.id), `${o.titulo} (${(o.tipo || '').toUpperCase()})`])] },
       { k: 'titulo', l: 'Título (vazio usa o nome da obra)' },
       { k: 'link', l: 'Ou link de site (só quando não escolher obra)' },
       { k: 'imagem_url', l: 'Imagem / banner (vazio usa a capa da obra)', t: 'imagem' },
       { k: 'posicao', l: 'Onde aparece', t: 'select', op: POSICOES }, { k: 'ativo', l: 'Ativo', t: 'bool' },
+      { k: 'prioridade', l: 'Prioridade (o algoritmo mostra mais os de prioridade alta)', t: 'select', op: [['1', '1 — baixa'], ['2', '2'], ['3', '3 — normal'], ['4', '4'], ['5', '5 — máxima']] },
+      { k: 'limite_dia', l: 'Máximo de vezes por dia para a mesma pessoa', t: 'numero' },
+      { k: 'inicio', l: 'Começa em (opcional)', t: 'datahora' }, { k: 'fim', l: 'Termina em (opcional)', t: 'datahora' },
       { t: 'nota', l: `<b>Como fica no app:</b><br>• <b>Faixas</b> (Início, Destaques e fim do capítulo): faixa colorida com o título em letras grandes e a imagem pequena à direita.<br>
         • <b>Pop-up</b>: imagem em pé (proporção 4:5) com o título por cima e o botão <i>LER AGORA</i>, que abre a obra escolhida.<br>
         • Escolhendo uma obra, tocar no anúncio abre a página dela dentro do app.` },
@@ -2269,6 +2278,9 @@ async function formAnuncio(a = null) {
         if (!d.imagem_url) d.imagem_url = o.capa_url;
       }
       delete d.obra;
+      d.prioridade = Number(d.prioridade) || 3;
+      d.limite_dia = Math.max(1, Math.min(50, Math.round(Number(d.limite_dia) || (d.posicao === 'popup' ? 1 : 3))));
+      if (d.inicio && d.fim && d.fim <= d.inicio) { toast('O fim precisa ser depois do começo.'); return false; }
       if (!d.titulo) { toast('Escolha uma obra ou escreva um título.'); return false; }
       const { error } = a ? await sb.from('anuncios').update(d).eq('id', a.id) : await sb.from('anuncios').insert(d);
       if (erro(error)) return false;
@@ -2277,18 +2289,27 @@ async function formAnuncio(a = null) {
   });
 }
 async function paginaAnuncios() {
-  $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Faixas e pop-ups exibidos no app Android.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
+  $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Faixas e pop-ups do app. O algoritmo escolhe o que mostrar para cada pessoa: prioridade, taxa de cliques, gosto da leitora e cansaço (não repete demais).', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
     <div id="ans" class="grade-anuncios"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
   $('#novo').onclick = () => formAnuncio();
   const vivo = navAtual();
-  const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
+  const [{ data: ans }, { data: nums }] = await Promise.all([
+    sb.from('anuncios').select('*').order('created_at', { ascending: false }),
+    sb.rpc('anuncios_numeros', { p_dias: 30 }),
+  ]);
+  const agora = new Date();
+  const situacao = (a) => (a.fim && new Date(a.fim) < agora ? '⌛ terminou' : a.inicio && new Date(a.inicio) > agora ? `⏰ começa ${dataHora(a.inicio)}` : '');
   const idsObra = [...new Set((ans || []).map((x) => (x.link || '').match(/^#obra\/(\d+)/)?.[1]).filter(Boolean))];
   const { data: obrasAn } = idsObra.length ? await sb.from('obras').select('id, titulo').in('id', idsObra) : { data: [] };
   if (!vivo()) return;
   const nomeObra = (l) => { const id = (l || '').match(/^#obra\/(\d+)/)?.[1]; return id ? (obrasAn || []).find((o) => String(o.id) === id)?.titulo || `obra ${id}` : null; };
   $('#ans').innerHTML = ans?.length ? ans.map((a) => `<div class="caixa anuncio ${a.ativo ? '' : 'off'}">
       ${a.imagem_url ? `<img src="${esc(a.imagem_url)}"/>` : '<div class="sem-img"><i data-lucide="megaphone"></i></div>'}
-      <b>${esc(a.titulo)}</b><small>${esc(POSICOES.find((p) => p[0] === a.posicao)?.[1] || a.posicao)} · ${nomeObra(a.link) ? `abre <a href="${esc(a.link)}">📖 ${esc(nomeObra(a.link))}</a>` : a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>` : 'sem link'}</small>
+      <b>${esc(a.titulo)}</b>${(() => {
+        const n = (nums || {})[a.id] || { vistas: 0, cliques: 0, pessoas: 0 };
+        const ctr = n.vistas ? ((n.cliques / n.vistas) * 100).toFixed(1).replace('.', ',') : '0';
+        return `<div class="an-nums"><span title="Vezes que apareceu (30 dias)">👁️ ${n.vistas}</span><span title="Toques">👆 ${n.cliques}</span><span title="Taxa de cliques">📈 ${ctr}%</span><span title="Prioridade">⭐ ${a.prioridade ?? 3}</span>${situacao(a) ? `<span>${situacao(a)}</span>` : ''}</div>`;
+      })()}<small>${esc(POSICOES.find((p) => p[0] === a.posicao)?.[1] || a.posicao)} · ${nomeObra(a.link) ? `abre <a href="${esc(a.link)}">📖 ${esc(nomeObra(a.link))}</a>` : a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>` : 'sem link'}</small>
       <div class="mini"><label class="chave-rot"><span class="chave"><input type="checkbox" data-on="${a.id}" ${a.ativo ? 'checked' : ''}/><span></span></span> ${a.ativo ? 'Ativo' : 'Desligado'}</label>
       <span><button class="btn" data-ed="${a.id}">Editar</button><button class="btn btn-perigo" data-del="${a.id}"><i data-lucide="trash-2"></i></button></span></div></div>`).join('')
     : '<div class="caixa"><p class="vazio">Nenhum anúncio ainda 🌸</p></div>';
@@ -3020,6 +3041,8 @@ const CONFIGS = [
   { k: 'app_versao', l: 'Versão mais nova do app — quem tiver uma versão menor vê “Atualização disponível” (use o botão no Painel)', t: 'numero' },
   { k: 'app_link', l: 'Link para baixar o APK', padrao: APK_URL },
   { k: 'app_obrigatoria', l: 'Atualização obrigatória — quem estiver com versão antiga fica bloqueado numa tela “Atualização obrigatória” até instalar a nova', t: 'bool', padrao: true },
+  { k: 'notif_sugestoes_ativo', l: 'Notificações inteligentes — sugerem obra parada com capítulo novo, recomendações e o que está em alta (1 por dia, no horário em que cada pessoa costuma ler)', t: 'bool', padrao: true },
+  { k: 'notif_sugestoes_semana', l: 'Máximo de notificações inteligentes por semana para cada pessoa', t: 'numero', padrao: 4 },
   { k: 'superchat_preco', l: 'Preço do Super chat (gemas) — comentário em destaque no fim do capítulo', t: 'numero', padrao: 50 },
   { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false, perigo: true },
 ];
