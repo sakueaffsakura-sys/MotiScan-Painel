@@ -2308,8 +2308,11 @@ document.addEventListener('error', (e) => {
 // botão "voltar ao topo" nas páginas compridas
 document.body.insertAdjacentHTML('beforeend', '<button type="button" class="ao-topo" id="ao-topo" aria-label="Voltar ao topo"><i data-lucide="arrow-up"></i></button>');
 $('#ao-topo').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
-let topoMostrando = false;
+let topoMostrando = false, topoRolado = false;
 window.addEventListener('scroll', () => {
+  // barra do topo ganha fundo quando a página rola por baixo dela
+  const rolado = scrollY > 12;
+  if (rolado !== topoRolado) { topoRolado = rolado; document.body.classList.toggle('rolou', rolado); }
   const mostrar = scrollY > 900;
   if (mostrar !== topoMostrando) { topoMostrando = mostrar; $('#ao-topo').classList.toggle('mostrar', mostrar); }
 }, { passive: true });
