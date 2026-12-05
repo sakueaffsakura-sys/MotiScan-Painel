@@ -22,8 +22,20 @@ let categorias = [];
 let usuarioAtual = null;
 let cargoAtual = null;
 // Moderador só envia obras: vê apenas Obras, Nova Obra e Editar Obra (apaga só as dele, pela lixeira)
-const ROTAS_MODERADOR = ['obras', 'obra', 'comentarios'];
+const ROTAS_MODERADOR = ['obras', 'obra', 'comentarios', 'apk'];
 const ehAdmin = () => cargoAtual === 'admin';
+// acesso de cada moderador (o admin liga/desliga na página Equipe; o banco também confere)
+const PERMISSOES = [
+  ['publicar_direto', 'Publicar sem aprovação', 'Obras, capítulos e edições entram direto no app, sem passar pelo Moderado', false, 'zap'],
+  ['apagar_obras', 'Apagar as próprias obras', 'Mandar para a lixeira as obras que enviou (e restaurar)', true, 'trash-2'],
+  ['comentarios', 'Comentários', 'Ver e apagar comentários das obras que enviou', true, 'message-circle'],
+  ['importar', 'Importar do AniList', 'Puxar capa, sinopse e dados de obras do AniList', true, 'download'],
+  ['apk', 'Baixar o APK', 'Ver a página Baixar APK com o app mais recente', true, 'smartphone'],
+];
+let permissoesAtuais = {};
+const pode = (k) => ehAdmin() || (permissoesAtuais[k] ?? PERMISSOES.find((x) => x[0] === k)?.[3] ?? false);
+const semAprovacao = () => pode('publicar_direto');
+const rotasModerador = () => ROTAS_MODERADOR.filter((r) => (r !== 'comentarios' || pode('comentarios')) && (r !== 'apk' || pode('apk')));
 
 // [rota, nome, ícone, seção do menu]
 const MENU = [
@@ -31,7 +43,8 @@ const MENU = [
   ['obras', 'Obras', 'book-open', 'Conteúdo'], ['categorias', 'Categorias', 'tag', 'Conteúdo'], ['vitrine', 'Vitrine', 'gallery-horizontal', 'Conteúdo'],
   ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
   ['anuncios', 'Anúncios', 'megaphone', 'Divulgação'], ['ads', 'Ads Unity', 'box', 'Divulgação'],
-  ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
+  ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['equipe', 'Equipe', 'users-round', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
+  ['apk', 'Baixar APK', 'smartphone', 'App'],
 ];
 let pendentesMod = 0;
 let comNovos = 0; // comentários novos desde a última visita à página Comentários
@@ -279,14 +292,18 @@ async function abrirLixeira(aoMudar) {
 async function checarSessao() {
   let { data: { session } } = await sb.auth.getSession();
   if (!session) return mostrarLogin();
-  const { data: perfil } = await sb.from('perfis').select('nome, cargo, banido').eq('id', session.user.id).maybeSingle();
+  const { data: perfil } = await sb.from('perfis').select('nome, cargo, banido, permissoes').eq('id', session.user.id).maybeSingle();
   if (!perfil || !['admin', 'moderador'].includes(perfil.cargo) || perfil.banido) {
     await sb.auth.signOut();
     return mostrarLogin(perfil?.banido ? 'Esta conta está banida.' : 'Esta conta não tem permissão para entrar no painel.');
   }
   usuarioAtual = session.user;
   cargoAtual = perfil.cargo;
+  permissoesAtuais = perfil.permissoes || {};
   document.body.classList.toggle('papel-moderador', cargoAtual !== 'admin');
+  document.body.classList.toggle('sem-apagar', !pode('apagar_obras'));
+  document.body.classList.toggle('sem-importar', !pode('importar'));
+  document.body.classList.toggle('sem-comentarios', !pode('comentarios'));
   $('.user-txt small').textContent = cargoAtual === 'admin' ? 'Administrador' : 'Moderador';
   $('#user-nome').textContent = perfil.nome || session.user.email;
   $('#avatar').textContent = (perfil.nome || session.user.email)[0].toUpperCase();
@@ -302,25 +319,10 @@ function mostrarLogin(msg = '') {
   avisoLogin(msg);
 }
 // ---------- Tela de login ----------
-let modoLogin = 'entrar';
 const guardar = (tipo, k, v) => { try { v === null ? window[tipo].removeItem(k) : window[tipo].setItem(k, v); } catch (_) {} };
 const ler = (tipo, k) => { try { return window[tipo].getItem(k); } catch (_) { return null; } };
 function avisoLogin(msg, ok = false) { const p = $('#login-erro'); p.textContent = msg; p.classList.toggle('ok', ok); }
-function trocarModo(m) {
-  modoLogin = m;
-  const criar = m === 'criar';
-  $$('.login-aba').forEach((b) => b.classList.toggle('ativa', b.dataset.modo === m));
-  $$('.modo-criar').forEach((el) => el.classList.toggle('hidden', !criar));
-  $$('.modo-entrar').forEach((el) => el.classList.toggle('hidden', criar));
-  $('#login-titulo').textContent = criar ? 'Crie sua conta' : 'Bem-vindo de volta!';
-  $('#login-sub').textContent = criar ? 'Cadastre-se para salvar seus favoritos.' : 'Acesse sua conta para continuar lendo.';
-  $('#btn-entrar').innerHTML = `<i data-lucide="${criar ? 'user-plus' : 'log-in'}"></i> <span>${criar ? 'Criar conta' : 'Entrar'}</span>`;
-  $('#trocar-modo').innerHTML = `<i data-lucide="${criar ? 'log-in' : 'user-plus'}"></i> <span>${criar ? 'Já tenho uma conta' : 'Criar uma conta'}</span>`;
-  $('#login-senha').autocomplete = criar ? 'new-password' : 'current-password';
-  avisoLogin('');
-}
-$$('.login-aba').forEach((b) => (b.onclick = () => trocarModo(b.dataset.modo)));
-$('#trocar-modo').onclick = () => trocarModo(modoLogin === 'entrar' ? 'criar' : 'entrar');
+// o painel é só da equipe: não tem cadastro aqui (leitores criam conta no app)
 $('#ver-senha').onclick = () => {
   const inp = $('#login-senha'); const ver = inp.type === 'password';
   inp.type = ver ? 'text' : 'password';
@@ -343,17 +345,7 @@ $('#form-login').addEventListener('submit', async (e) => {
   if (!email || !senha) return avisoLogin('Preencha e-mail e senha.');
   if (senha.length < 6) return avisoLogin('A senha precisa ter pelo menos 6 caracteres.');
   const btn = $('#btn-entrar'); const txt = btn.innerHTML; btn.disabled = true;
-  btn.querySelector('span').textContent = modoLogin === 'criar' ? 'Criando…' : 'Entrando…';
-  if (modoLogin === 'criar') {
-    const nome = $('#login-nome').value.trim();
-    const { data: d, error } = await sb.auth.signUp({ email, password: senha, options: { data: { nome } } });
-    btn.disabled = false; btn.innerHTML = txt;
-    if (error) return avisoLogin(error.message.includes('registered') ? 'Este e-mail já tem conta.' : 'Erro: ' + error.message);
-    if (d.session) await sb.auth.signOut();
-    trocarModo('entrar');
-    return avisoLogin(d.session ? 'Conta criada! Um administrador precisa liberar seu acesso ao painel.'
-      : 'Conta criada! Confirme pelo link enviado ao seu e-mail.', true);
-  }
+  btn.querySelector('span').textContent = 'Entrando…';
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
   btn.disabled = false; btn.innerHTML = txt;
   if (error) return avisoLogin(/confirm/i.test(error.message) ? 'Confirme seu e-mail antes de entrar.' : 'E-mail ou senha incorretos.');
@@ -369,7 +361,7 @@ async function carregarCategorias() {
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
   categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine,
-  moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios,
+  moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios, equipe: paginaEquipe, apk: paginaApk,
 };
 let navId = 0;
 const navAtual = () => { const n = navId; return () => n === navId; };
@@ -378,14 +370,14 @@ function navegar() {
   const pg = $('#pagina'); pg.classList.remove('entrando'); void pg.offsetWidth; pg.classList.add('entrando');
   window.scrollTo(0, 0);
   let [rota, param, extra] = (location.hash.slice(1) || (ehAdmin() ? 'painel' : 'obras')).split('/');
-  if (!ehAdmin() && !ROTAS_MODERADOR.includes(rota)) {
+  if (!ehAdmin() && !rotasModerador().includes(rota)) {
     if (location.hash !== '#obras') { location.replace('#obras'); return; }
     rota = 'obras';
   }
   const menuAtivo = rota === 'obra' ? 'obras' : rota;
   document.body.dataset.rota = PAGINAS[rota] ? rota : 'painel';
   let secao = '';
-  $('#menu').innerHTML = MENU.filter(([id]) => ehAdmin() || ROTAS_MODERADOR.includes(id)).map(([id, n, ic, sec]) => {
+  $('#menu').innerHTML = MENU.filter(([id]) => ehAdmin() || rotasModerador().includes(id)).map(([id, n, ic, sec]) => {
     const titulo = ehAdmin() && sec && sec !== secao ? `<span class="menu-secao">${sec}</span>` : '';
     secao = sec;
     const nb = id === 'moderado' ? pendentesMod : id === 'comentarios' ? comNovos : 0;
@@ -842,7 +834,7 @@ const nomesCats = (ids) => (ids || []).map((id) => categorias.find((c) => c.id =
 async function paginaObras() {
   const vivo = navAtual();
   let pagina = 1;
-  $('#pagina').innerHTML = `${cabecalho(ehAdmin() ? 'Obras' : 'Minhas obras', ehAdmin() ? 'Gerencie, adicione e edite as obras do site.' : 'Aqui ficam só as obras que você enviou. Obras novas e mudanças passam pela aprovação de um admin.', ehAdmin() ? '<button class="btn" id="exp-obras"><i data-lucide="download"></i> Exportar</button>' : '', 'book-open')}
+  $('#pagina').innerHTML = `${cabecalho(ehAdmin() ? 'Obras' : 'Minhas obras', ehAdmin() ? 'Gerencie, adicione e edite as obras do site.' : (semAprovacao() ? 'Aqui ficam só as obras que você enviou. Você publica direto, sem esperar aprovação ✨' : 'Aqui ficam só as obras que você enviou. Obras novas e mudanças passam pela aprovação de um admin.'), ehAdmin() ? '<button class="btn" id="exp-obras"><i data-lucide="download"></i> Exportar</button>' : '', 'book-open')}
     <div class="filtros">
       <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar obra por título…"/></div>
       <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
@@ -1478,7 +1470,7 @@ async function paginaObra(id, abaInicial = 'info') {
       <div class="caixa editor-rodape">
         <a href="#obras" class="btn"><i data-lucide="arrow-left"></i> Voltar</a>
         <span class="barra-topo" style="margin:0">
-          ${nova ? '' : `<a class="btn" href="#comentarios/${o.id}"><i data-lucide="message-circle"></i> Comentários</a>`}
+          ${nova ? '' : `<a class="btn link-com" href="#comentarios/${o.id}"><i data-lucide="message-circle"></i> Comentários</a>`}
           ${nova ? '' : '<button type="button" class="btn btn-excluir" id="excluir-obra"><i data-lucide="trash-2"></i> Apagar Obra</button>'}
           <button class="btn btn-primario" id="salvar-obra"><i data-lucide="save"></i> ${nova ? 'Criar Obra' : 'Salvar Alterações'}</button></span>
       </div>
@@ -1561,11 +1553,11 @@ async function paginaObra(id, abaInicial = 'info') {
         const { data: criada, error } = await sb.from('obras').insert(d).select('id').single();
         if (erro(error)) return;
         sujo = false;
-        toast(ehAdmin() ? 'Obra criada! 🌸' : 'Obra enviada para aprovação 🌸'); location.hash = `obra/${criada.id}/capitulos`;
+        toast(semAprovacao() ? 'Obra criada! 🌸' : 'Obra enviada para aprovação 🌸'); location.hash = `obra/${criada.id}/capitulos`;
       } else {
         if (erro((await sb.from('obras').update(d).eq('id', o.id)).error)) return;
         arq.capa = arq.banner = null; sujo = false;
-        if (ehAdmin()) { Object.assign(o, d); toast('Alterações salvas! 🌸'); } else toast('Enviado para aprovação de um admin 🌸');
+        if (semAprovacao()) { Object.assign(o, d); toast('Alterações salvas! 🌸'); } else toast('Enviado para aprovação de um admin 🌸');
       }
     } catch (e2) { toast('Erro: ' + e2.message); } finally { btn.disabled = false; }
   };
@@ -1678,7 +1670,7 @@ function prepararFormCapitulo(o) {
       if (agendar && agendar > new Date()) { d.publicar_em = agendar.toISOString(); d.publicado = false; }
       const { error } = capEditando ? await sb.from('capitulos').update(d).eq('id', capEditando.id) : await sb.from('capitulos').insert(d);
       if (error) throw error;
-      toast(!ehAdmin() ? `Capítulo ${numero} enviado para aprovação 🌸` : d.publicar_em ? `Capítulo ${numero} agendado para ${dataHora(d.publicar_em)} ⏰` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
+      toast(!semAprovacao() ? `Capítulo ${numero} enviado para aprovação 🌸` : d.publicar_em ? `Capítulo ${numero} agendado para ${dataHora(d.publicar_em)} ⏰` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
       enviadas = [];
       await carregarCapitulos(o); limpar();
     } catch (e) { avisar('Erro: ' + e.message); if (enviadas.length) apagarArquivos(enviadas).catch(() => {}); }
@@ -1770,8 +1762,8 @@ function abrirEditarCapitulo(o, c) {
       enviadas = [];
       // admin: as páginas que foram removidas saem também do armazenamento
       // (moderador não: a mudança ainda vai para aprovação e o capítulo continua usando as antigas)
-      if (ehAdmin()) apagarArquivos((c.paginas || []).filter((u) => !lista.includes(u))).catch(() => {});
-      fecharModal(); toast(ehAdmin() ? 'Capítulo salvo! 🌸' : 'Alteração enviada para aprovação 🌸'); carregarCapitulos(o);
+      if (semAprovacao()) apagarArquivos((c.paginas || []).filter((u) => !lista.includes(u))).catch(() => {});
+      fecharModal(); toast(semAprovacao() ? 'Capítulo salvo! 🌸' : 'Alteração enviada para aprovação 🌸'); carregarCapitulos(o);
     } catch (e) { avisar('Erro: ' + e.message); if (enviadas.length) apagarArquivos(enviadas).catch(() => {}); }
     btn.disabled = false;
   };
@@ -1809,7 +1801,7 @@ async function carregarCapitulos(o) {
   $$('#caps [data-pub]').forEach((c) => (c.onchange = async () => {
     const { error } = await sb.from('capitulos').update({ publicado: c.checked }).eq('id', c.dataset.pub);
     if (erro(error)) { c.checked = !c.checked; return; }
-    if (!ehAdmin()) { toast('Pedido enviado para aprovação 🌸'); return carregarCapitulos(o); }
+    if (!semAprovacao()) { toast('Pedido enviado para aprovação 🌸'); return carregarCapitulos(o); }
     c.closest('.cap-item').classList.toggle('off', !c.checked); toast(c.checked ? 'Capítulo publicado' : 'Capítulo ocultado');
   }));
   $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b.dataset.ver))));
@@ -2300,6 +2292,145 @@ async function paginaComentarios(obraParam) {
   $('#exp-com').onclick = () => exportarTudo('comentarios', 'autor_nome, texto, created_at, obra_id, capitulo_id', 'comentarios-motiscan',
     (q) => (adm ? q : q.in('obra_id', minhas)).order('created_at', { ascending: false }));
   carregar();
+}
+
+// ================= Equipe: acesso dos moderadores =================
+async function paginaEquipe() {
+  const vivo = navAtual();
+  $('#pagina').innerHTML = `${cabecalho('Equipe', 'Quem tem acesso ao painel e o que cada moderador pode fazer. As mudanças valem na hora no banco; o painel do moderador se ajusta quando ele recarregar.', '', 'users-round')}
+    <div class="caixa add-mod">
+      <div class="add-mod-txt"><b><i data-lucide="user-plus"></i> Dar acesso de moderador</b><small>A pessoa precisa ter criado conta no app. Digite o e-mail dela.</small></div>
+      <form class="add-mod-form" id="form-add-mod">
+        <div class="campo-ic"><i data-lucide="mail"></i><input type="email" id="add-mod-email" placeholder="email@exemplo.com" required/></div>
+        <button class="btn btn-rosa" type="submit"><i data-lucide="shield-plus"></i> Tornar moderador</button>
+      </form>
+    </div>
+    <div id="equipe-lista" class="equipe-lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
+
+  $('#form-add-mod').onsubmit = async (e) => {
+    e.preventDefault();
+    const email = $('#add-mod-email').value.trim().toLowerCase(); if (!email) return;
+    const { data: u, error } = await sb.from('perfis').select('id, nome, email, cargo, banido').ilike('email', email).maybeSingle();
+    if (erro(error)) return;
+    if (!u) return toast('Nenhuma conta com esse e-mail. A pessoa precisa criar a conta no app primeiro.');
+    if (u.cargo === 'admin') return toast(`${u.nome || u.email} já é admin.`);
+    if (u.cargo === 'moderador') return toast(`${u.nome || u.email} já é moderador.`);
+    if (u.banido && !confirm(`${u.nome || u.email} está BANIDO. Tornar moderador mesmo assim? (o ban continua até você tirar na página Usuários)`)) return;
+    if (!confirm(`Dar acesso de moderador para ${u.nome || u.email}?\n\nEla vai poder entrar no painel e enviar obras e capítulos.`)) return;
+    if (erro((await sb.from('perfis').update({ cargo: 'moderador', permissoes: {} }).eq('id', u.id)).error)) return;
+    $('#add-mod-email').value = ''; toast('Novo moderador na equipe! 🌸'); carregar();
+  };
+
+  async function carregar() {
+    const { data, error } = await sb.rpc('equipe_resumo');
+    if (!vivo()) return;
+    if (error) return ($('#equipe-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    const lista = data || [];
+    const mods = lista.filter((p) => p.cargo === 'moderador');
+    $('#equipe-lista').innerHTML = lista.map((p) => {
+      const adm = p.cargo === 'admin', perm = p.permissoes || {};
+      const nome = esc(p.nome || p.email || 'Sem nome');
+      return `<div class="caixa membro ${adm ? 'membro-admin' : ''} ${p.banido ? 'membro-banido' : ''}" data-membro="${p.id}">
+        <div class="membro-topo">
+          <span class="membro-av" style="--h:${[...(p.email || p.id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360}">${nome[0]?.toUpperCase() || '?'}</span>
+          <div class="membro-nome"><b>${nome}${p.id === usuarioAtual.id ? ' <small>(você)</small>' : ''}</b><small>${esc(p.email || '')}</small></div>
+          <span class="membro-cargo ${adm ? 'c-admin' : 'c-mod'}"><i data-lucide="${adm ? 'crown' : 'shield'}"></i> ${adm ? 'Admin' : 'Moderador'}</span>
+          ${p.banido ? '<span class="membro-cargo c-ban"><i data-lucide="ban"></i> Banido</span>' : ''}
+        </div>
+        <div class="membro-nums">
+          <span><b>${p.obras}</b>obras</span><span><b>${p.capitulos}</b>capítulos</span>
+          <span class="${p.pendentes ? 'tem-pend' : ''}"><b>${p.pendentes}</b>esperando aprovação</span>
+          <span><b>${p.ultimo_envio ? atras(p.ultimo_envio) : '—'}</b>último envio</span>
+        </div>
+        ${adm ? '<p class="membro-nota"><i data-lucide="sparkles"></i> Admin pode tudo: não precisa de permissões.</p>' : `
+        <div class="opcoes membro-perms">${PERMISSOES.map(([k, l, d, padrao, ic]) => `<label class="opcao ${k === 'publicar_direto' ? 'perigo' : ''}">
+          <span class="chave"><input type="checkbox" data-perm="${k}" data-quem="${p.id}" ${(perm[k] ?? padrao) ? 'checked' : ''}/><span></span></span>
+          <span class="opcao-txt"><span class="rot-tit"><i data-lucide="${ic}"></i> ${l}</span><small class="rot-dica">${d}</small></span></label>`).join('')}</div>
+        <div class="membro-acoes">
+          ${p.pendentes ? '<a class="btn" href="#moderado"><i data-lucide="shield-check"></i> Ver o que está esperando</a>' : ''}
+          <button class="btn btn-perigo" data-tirar="${p.id}"><i data-lucide="user-minus"></i> Tirar acesso</button></div>`}
+      </div>`;
+    }).join('') + (mods.length ? '' : '<p class="vazio">Ainda não tem moderadores. Use o campo acima para dar acesso a alguém 🌸</p>');
+
+    $$('[data-perm]').forEach((c) => (c.onchange = async () => {
+      const m = lista.find((p) => p.id === c.dataset.quem);
+      const nova = { ...(m.permissoes || {}), [c.dataset.perm]: c.checked };
+      if (c.dataset.perm === 'publicar_direto' && c.checked && !confirm(`Deixar ${m.nome || m.email} publicar SEM aprovação?\n\nObras, capítulos e edições dela vão direto para o app.`)) { c.checked = false; return; }
+      const { error: e2 } = await sb.from('perfis').update({ permissoes: nova }).eq('id', m.id);
+      if (erro(e2)) { c.checked = !c.checked; return; }
+      m.permissoes = nova; toast('Acesso atualizado ✨');
+    }));
+    $$('[data-tirar]').forEach((b) => (b.onclick = async () => {
+      const m = lista.find((p) => p.id === b.dataset.tirar);
+      if (!confirm(`Tirar o acesso de ${m.nome || m.email} ao painel?\n\nA conta continua existindo como leitor. As obras que ela enviou continuam no site.`)) return;
+      if (erro((await sb.from('perfis').update({ cargo: 'leitor' }).eq('id', m.id)).error)) return;
+      toast('Acesso removido'); carregar();
+    }));
+  }
+  carregar();
+}
+
+// ================= Baixar APK =================
+const APK_REPO = 'sakueaffsakura-sys/motiscan-painel';
+const APK_TAG = 'app-leitor';
+const APK_LINK = `https://github.com/${APK_REPO}/releases/download/${APK_TAG}/MotiScan.apk`;
+async function paginaApk() {
+  const vivo = navAtual();
+  $('#pagina').innerHTML = `${cabecalho('Baixar APK', 'O app MotiScan para Android, sempre na versão mais nova. Baixe aqui ou aponte a câmera do celular para o QR code.', '', 'smartphone')}
+    <div class="apk-grade">
+      <div class="caixa apk-card">
+        <div class="apk-ic"><img src="assets/moti.webp" alt=""/></div>
+        <div class="apk-info">
+          <h2>MotiScan <small>para Android</small></h2>
+          <div class="apk-chips" id="apk-chips"><span class="chip-apk carregando">Buscando a versão…</span></div>
+          <div class="apk-botoes">
+            <a class="btn btn-rosa btn-grande" id="apk-baixar" href="${APK_LINK}" download><i data-lucide="download"></i> Baixar APK</a>
+            <button class="btn" id="apk-copiar"><i data-lucide="link"></i> Copiar link</button>
+            <a class="btn" href="https://github.com/${APK_REPO}/releases/tag/${APK_TAG}" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Página da versão</a>
+          </div>
+          <p class="apk-nota" id="apk-nota"></p>
+        </div>
+      </div>
+      <div class="caixa apk-qr">
+        <b><i data-lucide="qr-code"></i> No celular</b>
+        <img id="apk-qr-img" alt="QR code para baixar o APK" src="https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=8&data=${encodeURIComponent(APK_LINK)}"/>
+        <small>Aponte a câmera e toque no link</small>
+      </div>
+    </div>
+    <div class="caixa apk-passos">
+      <h3><i data-lucide="list-checks"></i> Como instalar</h3>
+      <ol>
+        <li><b>Baixe o arquivo</b> MotiScan.apk pelo botão ou pelo QR code.</li>
+        <li><b>Abra o arquivo</b> nas notificações ou na pasta Downloads.</li>
+        <li>Se o Android pedir, toque em <b>Configurações</b> e ligue <b>“Permitir desta fonte”</b>.</li>
+        <li>Toque em <b>Instalar</b>. Para atualizar, é só instalar por cima: a leitura e os favoritos continuam.</li>
+      </ol>
+    </div>`;
+  $('#apk-copiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(APK_LINK); toast('Link copiado! 🌸'); } catch { prompt('Copie o link:', APK_LINK); }
+  };
+  $('#apk-qr-img').onerror = (e) => { e.target.closest('.apk-qr').classList.add('hidden'); };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${APK_REPO}/releases/tags/${APK_TAG}`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error(r.status);
+    const rel = await r.json();
+    if (!vivo()) return;
+    const apk = (rel.assets || []).find((a) => a.name.endsWith('.apk'));
+    const versao = (rel.body || '').match(/vers[aã]o\s+([\d.]+)/i)?.[1];
+    if (apk?.browser_download_url) $('#apk-baixar').href = apk.browser_download_url;
+    const mb = apk ? (apk.size / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' MB' : null;
+    const quando = apk?.updated_at || rel.published_at;
+    $('#apk-chips').innerHTML = [
+      versao && `<span class="chip-apk destaque"><i data-lucide="sparkles"></i> Versão ${esc(versao)}</span>`,
+      quando && `<span class="chip-apk"><i data-lucide="calendar"></i> ${data(quando)} · ${atras(quando)}</span>`,
+      mb && `<span class="chip-apk"><i data-lucide="hard-drive"></i> ${mb}</span>`,
+      apk && `<span class="chip-apk"><i data-lucide="download"></i> ${compacto(apk.download_count)} downloads</span>`,
+    ].filter(Boolean).join('');
+  } catch (e) {
+    if (!vivo()) return;
+    $('#apk-chips').innerHTML = '<span class="chip-apk">Versão mais recente</span>';
+    $('#apk-nota').textContent = 'Não deu para ler os detalhes da versão agora, mas o botão de baixar funciona normalmente.';
+  }
 }
 
 // ================= 8. CONFIGURAÇÃO =================

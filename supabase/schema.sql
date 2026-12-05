@@ -186,3 +186,4 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 
 -- Lixeira de obras (apagar → lixeira por 30 dias, restaurar, admin apaga de vez): ver supabase/lixeira_obras.sql
 -- Comentários para a equipe (contagem por obra e novos; moderador só as obras dele): ver supabase/comentarios_moderador.sql
+-- Acesso por moderador (perfis.permissoes, mod_pode, sem_aprovacao, equipe_resumo): ver supabase/permissoes_moderador.sql

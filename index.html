@@ -7,7 +7,7 @@
   <link rel="icon" href="assets/moti.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=1796700000" />
+  <link rel="stylesheet" href="css/style.css?v=1796710000" />
 </head>
 <body>
   <div id="carregando" aria-hidden="true"></div>
@@ -40,14 +40,10 @@
       <div class="login-card">
         <img src="assets/galho.webp" class="card-galho" alt=""/>
         <div class="ondas card-ondas" aria-hidden="true"></div>
-        <div class="login-abas">
-          <button type="button" class="login-aba ativa" data-modo="entrar"><i data-lucide="log-in"></i> Entrar</button>
-          <button type="button" class="login-aba" data-modo="criar"><i data-lucide="user-plus"></i> Criar conta</button>
-        </div>
+        <div class="login-selo"><i data-lucide="shield-check"></i> Acesso da equipe</div>
         <h2 id="login-titulo">Bem-vindo de volta!</h2>
-        <p class="login-sub" id="login-sub">Acesse sua conta para continuar lendo.</p>
+        <p class="login-sub" id="login-sub">Entre com a conta de admin ou moderador.</p>
         <form id="form-login" novalidate>
-          <div class="campo-login modo-criar hidden"><i data-lucide="user"></i><input id="login-nome" placeholder="Nome" autocomplete="nickname"/></div>
           <div class="campo-login"><i data-lucide="mail"></i><input type="email" id="login-email" placeholder="E-mail" required autocomplete="username"/></div>
           <div class="campo-login"><i data-lucide="lock"></i><input type="password" id="login-senha" placeholder="Senha" required minlength="6" autocomplete="current-password"/>
             <button type="button" class="olho" id="ver-senha" aria-label="Mostrar senha"><i data-lucide="eye-off"></i></button></div>
@@ -57,8 +53,7 @@
           </div>
           <button type="submit" class="btn-login" id="btn-entrar"><i data-lucide="log-in"></i> <span>Entrar</span></button>
           <p id="login-erro" class="erro"></p>
-          <div class="ou"><span>Ou</span></div>
-          <button type="button" class="btn-login-2" id="trocar-modo"><i data-lucide="user-plus"></i> <span>Criar uma conta</span></button>
+          <p class="login-dica"><i data-lucide="info"></i> Não tem acesso? Peça a um admin para liberar sua conta como moderador.</p>
         </form>
       </div>
     </div>
@@ -110,7 +105,7 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="js/config.js?v=1796700000"></script>
-  <script defer src="js/app.js?v=1796700000"></script>
+  <script defer src="js/config.js?v=1796710000"></script>
+  <script defer src="js/app.js?v=1796710000"></script>
 </body>
 </html>
