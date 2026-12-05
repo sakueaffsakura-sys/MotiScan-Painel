@@ -796,7 +796,7 @@ async function paginaObras() {
         return `<tr><td class="col-sel"><input type="checkbox" data-sel="${o.id}"/></td>
           <td><img class="capa-mini" src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/></td>
           <td><a class="titulo-obra" href="#obra/${o.id}">${esc(o.titulo)}</a>
-            <div class="selos"><span class="selo-tipo">${TIPOS_OBRA[o.tipo] || 'Manhwa'}</span>${o.publico === 'yaoi' ? '<span class="selo-yaoi">💙 Yaoi</span>' : ''}${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
+            <div class="selos">${o.publico === 'yaoi' ? '<span class="selo-yaoi">💙 Yaoi</span>' : '<span class="selo-tipo">🌸 Shoujo</span>'}${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
           <td><div class="cats-mini">${cats.length ? cats.slice(0, 2).map((n) => `<span class="pilula">${esc(n)}</span>`).join('') + (cats.length > 2 ? `<span class="pilula pilula-mais" title="${esc(cats.slice(2).join(', '))}">+${cats.length - 2}</span>` : '') : '<small class="mudo">—</small>'}</div></td>
           <td class="nowrap"><i data-lucide="layers"></i> ${o.capitulos?.[0]?.count ?? 0}</td>
           <td class="nowrap"><i data-lucide="eye"></i> ${compacto(o.visualizacoes)}</td>
@@ -1265,15 +1265,12 @@ async function paginaObra(id, abaInicial = 'info') {
           <div class="grade-campos">
             <label>Título da Obra <em>*</em><input name="titulo" required value="${esc(o.titulo)}"/></label>
             <label>Título Alternativo<input name="titulo_original" value="${esc(o.titulo_original)}"/></label>
-            <label>Tipo <em>*</em><div class="campo-ic"><i data-lucide="book-open"></i>${sel('tipo', TIPOS_OBRA, o.tipo)}</div></label>
+            <label>Tipo <em>*</em><div class="campo-ic"><i data-lucide="heart"></i>${sel('publico', { shoujo: '🌸 Shoujo', yaoi: '💙 Yaoi' }, o.publico || 'shoujo')}</div></label>
             <label>Status <em>*</em><div class="campo-ic"><i class="ponto ${PUBLICACAO[o.publicacao]?.[1] || 'verde'}" id="ponto-pub"></i>${sel('publicacao', PUBLICACAO, o.publicacao)}</div></label>
           </div>
           <div class="grade-campos cats-linha">
             <div><span class="rot">Categorias <em>*</em></span><div class="chips-cat" id="chips-cat"></div></div>
-            <div class="cats-lado">
-              <label>Público<div class="campo-ic">${sel('publico', { shoujo: '🌸 Shoujo', yaoi: '💙 Yaoi (BL)' }, o.publico || 'shoujo')}</div></label>
-              <label>Classificação<div class="campo-ic">${sel('classificacao', CLASSIFICACAO, o.classificacao)}</div></label>
-            </div>
+            <label>Classificação<div class="campo-ic">${sel('classificacao', CLASSIFICACAO, o.classificacao)}</div></label>
           </div>
           <label>Sinopse <em>*</em><div class="contador-wrap"><textarea name="descricao" rows="5" maxlength="2000" id="sinopse">${esc(o.descricao)}</textarea><small id="contador"></small></div></label>
         </div>
@@ -1416,7 +1413,7 @@ async function paginaObra(id, abaInicial = 'info') {
       const val = (k) => f.elements[k].value.trim() || null;
       const num = (k) => (f.elements[k].value === '' ? null : Number(f.elements[k].value));
       const d = {
-        titulo: val('titulo'), titulo_original: val('titulo_original'), tipo: val('tipo'), publicacao: val('publicacao'),
+        titulo: val('titulo'), titulo_original: val('titulo_original'), publicacao: val('publicacao'),
         classificacao: val('classificacao'), publico: val('publico') || 'shoujo', descricao: val('descricao'), autor: val('autor'), artista: val('artista'),
         status: val('status'), ano: num('ano'), nota: num('nota'), visualizacoes: num('visualizacoes') || 0,
         destaque: f.elements.destaque.checked, comentarios: f.elements.comentarios.checked,
@@ -2029,7 +2026,7 @@ async function paginaModerado() {
 const NOMES_CAMPOS = {
   titulo: 'Título', titulo_original: 'Título alternativo', descricao: 'Sinopse', capa_url: 'Capa', banner_url: 'Banner',
   autor: 'Autor', artista: 'Artista', tipo: 'Tipo', status: 'Situação', classificacao: 'Classificação', publicacao: 'Publicação',
-  categoria_ids: 'Categorias', categoria_id: 'Categoria principal', generos: 'Gêneros', publico: 'Público', destaque: 'Destaque',
+  categoria_ids: 'Categorias', categoria_id: 'Categoria principal', generos: 'Gêneros', publico: 'Tipo', destaque: 'Destaque',
   comentarios: 'Comentários', ano: 'Ano', nota: 'Nota', slug: 'Endereço (slug)', numero: 'Número', paginas: 'Páginas',
   publicado: 'Publicado', preco: 'Preço (gemas)', miniatura: 'Miniatura',
 };
@@ -2043,9 +2040,9 @@ async function verModeracao(m, decidir) {
     const c = c0 ? { ...c0, paginas: pags || [] } : null;
     corpo = c ? `<p class="desc">${c.paginas.length} páginas</p><div class="leitor">${c.paginas.map((p) => `<img src="${esc(p)}" loading="lazy"/>`).join('')}</div>` : '<p class="vazio">Capítulo não encontrado.</p>';
   } else if (m.tipo === 'obra' && m.obra_id) {
-    const { data: o } = await sb.from('obras').select('titulo, titulo_original, descricao, capa_url, autor, tipo').eq('id', m.obra_id).maybeSingle();
+    const { data: o } = await sb.from('obras').select('titulo, titulo_original, descricao, capa_url, autor, publico').eq('id', m.obra_id).maybeSingle();
     corpo = o ? `<div class="mod-obra"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/><div><b>${esc(o.titulo)}</b><small>${esc(o.titulo_original || '')}</small>
-      <small>${esc(TIPOS_OBRA[o.tipo] || '')} · ${esc(o.autor || 'autor desconhecido')}</small><p>${curto(o.descricao, 400)}</p>
+      <small>${o.publico === 'yaoi' ? '💙 Yaoi' : '🌸 Shoujo'} · ${esc(o.autor || 'autor desconhecido')}</small><p>${curto(o.descricao, 400)}</p>
       <a class="btn" href="#obra/${m.obra_id}"><i data-lucide="square-pen"></i> Abrir obra</a></div></div>` : '<p class="vazio">Obra não encontrada.</p>';
   } else if (m.dados) {
     const img = (v) => (typeof v === 'string' && /^https?:\/\/.*\.(jpe?g|png|webp|gif|avif)/i.test(v) ? `<img src="${esc(v)}"/>` : '');

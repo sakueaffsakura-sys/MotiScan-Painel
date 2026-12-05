@@ -1634,3 +1634,5 @@ body.rolou .topo { background: linear-gradient(180deg, #2a0d2b 0%, rgba(42,13,43
 .conteudo { overflow: visible; overflow-x: clip; }
 /* moderador não tem o botão Better Mangá: os 2 botões que sobram dividem a linha no celular */
 @media (max-width: 820px) { body.papel-moderador .filtros:not(.filtros-mod) .btn { grid-column: span 3; } }
+.cats-linha { grid-template-columns: minmax(0, 1fr) minmax(0, 260px); }
+@media (max-width: 820px) { .cats-linha { grid-template-columns: minmax(0, 1fr); } }
