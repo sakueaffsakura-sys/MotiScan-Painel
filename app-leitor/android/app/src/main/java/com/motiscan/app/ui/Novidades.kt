@@ -177,6 +177,55 @@ fun ContarTempoLeitura(capId: Long) {
     }
 }
 
+// ======================= GÊNEROS (cartões da busca) =======================
+
+private val CORES_GENERO = listOf(
+    0xFFE8457C, 0xFF7D5CF2, 0xFF1E9E8F, 0xFFE37A2F, 0xFF3D7BE0, 0xFFB04EE0, 0xFFD94C6A, 0xFF2F9E5B,
+).map { Color(it) }
+
+/** 8 cartões coloridos (2 por linha) com a capa inclinada no canto, como nos apps de música; o último leva a "Ver todos". */
+@Composable
+fun CartoesGeneros(lista: List<com.motiscan.app.dados.GeneroDestaque>, aoAbrir: (Long) -> Unit, aoVerTodos: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        if (lista.isEmpty()) {
+            repeat(3) {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    repeat(2) { Box(Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(10.dp)).brilho()) }
+                }
+            }
+            return@Column
+        }
+        lista.chunked(2).forEachIndexed { linha, par ->
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                par.forEachIndexed { j, g ->
+                    val cor = CORES_GENERO[(linha * 2 + j) % CORES_GENERO.size]
+                    Box(
+                        Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(10.dp))
+                            .background(Brush.linearGradient(listOf(cor, cor.copy(alpha = 0.72f))))
+                            .apertar(0.96f) { aoAbrir(g.cat.id) },
+                    ) {
+                        if (g.capa != null) Imagem(
+                            g.capa,
+                            Modifier.align(Alignment.BottomEnd).padding(end = 0.dp).size(width = 50.dp, height = 70.dp)
+                                .graphicsLayer { rotationZ = 20f; translationX = 14.dp.toPx(); translationY = 12.dp.toPx() }
+                                .clip(RoundedCornerShape(4.dp)),
+                        )
+                        Column(Modifier.padding(start = 12.dp, top = 10.dp, end = 46.dp)) {
+                            Text(g.cat.nome, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${g.qtd} obra${if (g.qtd == 1) "" else "s"}", fontSize = 11.sp, color = Color(0xD9FFFFFF))
+                        }
+                    }
+                }
+                if (par.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF1C1B20)).apertar(0.97f, aoVerTodos),
+            contentAlignment = Alignment.Center,
+        ) { Text("Ver todos os gêneros", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White) }
+    }
+}
+
 // ============================ CONQUISTAS ============================
 
 data class Conquista(val emoji: String, val titulo: String, val descricao: String, val atual: Int, val meta: Int) {

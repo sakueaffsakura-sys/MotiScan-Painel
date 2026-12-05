@@ -38,6 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import com.motiscan.app.dados.TIPOS
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -84,6 +86,11 @@ class BuscaVM : ViewModel() {
     var top by mutableStateOf<List<Obra>>(emptyList()); private set
     private var tarefa: Job? = null
     var recentes by mutableStateOf(Prefs.buscasRecentes); private set
+    var generos by mutableStateOf<List<com.motiscan.app.dados.GeneroDestaque>>(emptyList()); private set
+    fun carregarGeneros() {
+        if (Estado.categorias.isEmpty()) return
+        viewModelScope.launch { runCatching { Repo.generosPopulares() }.getOrNull()?.let { generos = it } }
+    }
 
     /** Guarda o termo em "Pesquisas recentes" (o mais novo primeiro, até 10). */
     fun lembrar(t: String = termo) {
@@ -111,6 +118,9 @@ class BuscaVM : ViewModel() {
 @Composable
 fun TelaBusca(nav: NavController) {
     val vm: BuscaVM = viewModel()
+    var todosGeneros by remember { mutableStateOf(false) }
+    LaunchedEffect(Estado.categorias.size, Estado.versaoFiltro) { vm.carregarGeneros() }
+    if (todosGeneros) FolhaGeneros(nav) { todosGeneros = false }
     Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 10.dp, bottom = 6.dp).height(48.dp)
@@ -141,11 +151,12 @@ fun TelaBusca(nav: NavController) {
                     BuscasRecentes(vm.recentes, aoTocar = { vm.mudar(it) }, aoRemover = { vm.esquecer(it) }, aoLimpar = { vm.esquecer(null) })
                 }
                 item {
-                    Text(stringResource(R.string.categorias), Modifier.padding(start = 15.dp, top = 10.dp, bottom = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        Modifier.padding(horizontal = 15.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) { Estado.categorias.forEach { c -> Chip(c.nome) { nav.navigate("genero/${c.id}") } } }
+                    // no lugar do paredão de categorias: 8 cartões dos gêneros mais lidos + "Ver todos" (lista com busca)
+                    Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Explorar gêneros", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Ver todos ›", Modifier.toque { todosGeneros = true }.padding(4.dp), fontSize = 13.5.sp, color = Rosa)
+                    }
+                    CartoesGeneros(vm.generos, aoAbrir = { nav.navigate("genero/$it") }, aoVerTodos = { todosGeneros = true })
                     Text(stringResource(R.string.em_alta_buscas), Modifier.padding(start = 15.dp, top = 30.dp, bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 itemsIndexed(vm.top) { i, o -> LinhaRanking(i + 1, o) { nav.navigate("obra/${o.id}") } }

@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -288,18 +289,54 @@ private fun iconeGenero(nome: String): ImageVector {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolhaGeneros(nav: NavController, fechar: () -> Unit) {
-    val cats = Estado.categorias.filter { it.nome.isNotBlank() && !it.nome.equals("teste", true) }.sortedBy { it.nome.lowercase() }
+    var filtro by remember { mutableStateOf("") }
+    val contagem = Estado.contagemGeneros
+    // sem gêneros vazios (quando já sabemos a contagem), sem "teste"; busca ignora acento
+    fun semAcento(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+    val cats = Estado.categorias
+        .filter { it.nome.isNotBlank() && !it.nome.equals("teste", true) && (contagem.isEmpty() || (contagem[it.id] ?: 0) > 0) }
+        .filter { filtro.isBlank() || semAcento(it.nome).contains(semAcento(filtro.trim())) }
+        .sortedBy { semAcento(it.nome) }
     ModalBottomSheet(onDismissRequest = fechar, containerColor = FundoFolha, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        Text("Gêneros", Modifier.padding(start = 15.dp, bottom = 12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        if (cats.isEmpty()) Vazio(Icons.Outlined.Explore, "Nenhum gênero ainda", "Os gêneros aparecem aqui quando a equipe cadastrar.")
-        LazyColumn(Modifier.fillMaxWidth().barraNavegacao().padding(bottom = 8.dp)) {
-            items(cats, key = { it.id }) { c ->
-                Row(
-                    Modifier.fillMaxWidth().height(37.5.dp).toque { fechar(); nav.navigate("genero/${c.id}") }.padding(horizontal = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(iconeGenero(c.nome), null, Modifier.size(21.dp), tint = Color.White)
-                    Text(c.nome, Modifier.padding(start = 13.dp), fontSize = 15.5.sp, color = Color.White)
+        Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gêneros", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text("${cats.size}", fontSize = 13.sp, color = Color(0xFF8E8A93))
+        }
+        // campo de busca dentro da lista
+        Row(
+            Modifier.padding(horizontal = 15.dp).fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0xFF2A2830)).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(19.dp), tint = Color(0xFFB9B4BC))
+            Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                if (filtro.isEmpty()) Text("Procurar gênero", fontSize = 14.sp, color = Color(0xFF8E8A93))
+                androidx.compose.foundation.text.BasicTextField(
+                    filtro, { filtro = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, fontFamily = Poppins),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Rosa),
+                )
+            }
+        }
+        if (cats.isEmpty()) Vazio(Icons.Outlined.Explore, if (filtro.isBlank()) "Nenhum gênero ainda" else "Nenhum gênero com esse nome", "Tente outra palavra.")
+        LazyColumn(Modifier.fillMaxWidth().height(460.dp).barraNavegacao().padding(top = 6.dp, bottom = 8.dp)) {
+            var letraAnterior = ""
+            cats.forEach { c ->
+                val letra = semAcento(c.nome).take(1).uppercase()
+                if (letra != letraAnterior && filtro.isBlank()) {
+                    letraAnterior = letra
+                    item(key = "letra-$letra") {
+                        Text(letra, Modifier.padding(start = 15.dp, top = 12.dp, bottom = 4.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Rosa)
+                    }
+                }
+                item(key = c.id) {
+                    Row(
+                        Modifier.fillMaxWidth().height(42.dp).toque { fechar(); nav.navigate("genero/${c.id}") }.padding(horizontal = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(iconeGenero(c.nome), null, Modifier.size(21.dp), tint = Color.White)
+                        Text(c.nome, Modifier.padding(start = 13.dp).weight(1f), fontSize = 15.sp, color = Color.White)
+                        contagem[c.id]?.let { Text("$it", fontSize = 12.5.sp, color = Color(0xFF8E8A93)) }
+                    }
                 }
             }
         }

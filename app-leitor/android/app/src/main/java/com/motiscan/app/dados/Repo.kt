@@ -176,6 +176,31 @@ object Repo {
         return lista
     }
 
+    /**
+     * Gêneros mais usados (para os cartões da busca). Conta as obras de cada gênero; os cartões usam só obras não +18,
+     * para não aparecerem tags explícitas em destaque. Também guarda a contagem de todos os gêneros (a lista completa esconde os vazios).
+     */
+    suspend fun generosPopulares(qtd: Int = 8): List<GeneroDestaque> {
+        val obras = Api.lista<ObraLeve>("obras", "select" to "id,capa_url,categoria_ids,classificacao", "order" to "visualizacoes.desc", "limit" to "600")
+        val todas = mutableMapOf<Long, Int>()
+        obras.forEach { o -> o.categoria_ids.distinct().forEach { todas[it] = (todas[it] ?: 0) + 1 } }
+        Estado.contagemGeneros = todas
+        val livres = obras.filter { it.classificacao != "18" }
+        val contagem = mutableMapOf<Long, Int>()
+        livres.forEach { o -> o.categoria_ids.distinct().forEach { contagem[it] = (contagem[it] ?: 0) + 1 } }
+        val usadas = mutableSetOf<String>()
+        return contagem.entries.sortedByDescending { it.value }
+            .mapNotNull { e -> Estado.categorias.firstOrNull { it.id == e.key }?.let { it to e.value } }
+            .filterNot { (c, _) -> c.nome.isBlank() || c.nome.equals("teste", true) }
+            .take(qtd)
+            .map { (c, n) ->
+                // capa: a obra mais vista do gênero que ainda não foi usada em outro cartão
+                val capa = livres.firstOrNull { c.id in it.categoria_ids && it.capa_url != null && it.capa_url !in usadas }?.capa_url
+                capa?.let { usadas += it }
+                GeneroDestaque(c, n, capa)
+            }
+    }
+
     suspend fun categorias(): List<Categoria> = Api.lista<Categoria>("categorias", "select" to "id,nome", "order" to "nome.asc")
     suspend fun config(): Map<String, String> = Api.lista<Config>("configuracoes", "select" to "chave,valor").associate { it.chave to (it.valor ?: "") }
     suspend fun perfil(uid: String): Perfil? = Api.lista<Perfil>("perfis", "select" to "nome,cargo", "id" to "eq.$uid").firstOrNull()
@@ -270,6 +295,7 @@ object Estado {
     // perfis de leitura da conta
     val perfis = mutableStateListOf<PerfilLeitor>()
     var perfilAtual by mutableStateOf<PerfilLeitor?>(null)
+    var contagemGeneros by mutableStateOf<Map<Long, Int>>(emptyMap())   // obras por gênero (some o gênero sem obra)
     var versaoFiltro by mutableStateOf(0)            // muda quando liga/desliga as obras +18 (as listas recarregam)
     var escolherPerfil by mutableStateOf(false)      // mostra a tela "Quem vai ler hoje?"
     private var perguntouNestaAbertura = false

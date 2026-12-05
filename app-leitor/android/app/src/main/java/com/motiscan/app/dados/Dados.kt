@@ -113,6 +113,12 @@ data class Pacote(
 @Serializable
 data class Categoria(val id: Long, val nome: String = "")
 
+/** Gênero em destaque na busca: quantas obras tem e uma capa para o cartão. */
+data class GeneroDestaque(val cat: Categoria, val qtd: Int, val capa: String?)
+
+@Serializable
+data class ObraLeve(val id: Long, val capa_url: String? = null, val categoria_ids: List<Long> = emptyList(), val classificacao: String = "livre")
+
 @Serializable
 data class Anuncio(
     val id: Long,
