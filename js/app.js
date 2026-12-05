@@ -684,7 +684,7 @@ const nomesCats = (ids) => (ids || []).map((id) => categorias.find((c) => c.id =
 async function paginaObras() {
   const vivo = navAtual();
   let pagina = 1;
-  $('#pagina').innerHTML = `${cabecalho('Obras', 'Gerencie, adicione e edite as obras do site.', '', 'book-open')}
+  $('#pagina').innerHTML = `${cabecalho(ehAdmin() ? 'Obras' : 'Minhas obras', ehAdmin() ? 'Gerencie, adicione e edite as obras do site.' : 'Aqui ficam só as obras que você enviou. Obras novas e mudanças passam pela aprovação de um admin.', '', 'book-open')}
     <div class="filtros">
       <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar obra por título…"/></div>
       <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
@@ -730,6 +730,7 @@ async function paginaObras() {
     if (c) q = q.contains('categoria_ids', [Number(c)]);
     if (st) q = q.eq('publicacao', st);
     const pub = $('#f-publico').value; if (pub) q = q.eq('publico', pub);
+    if (!ehAdmin()) q = q.eq('criado_por', usuarioAtual.id); // moderador: só as próprias
     const { data: obras, count, error } = await q;
     if (!vivo()) return;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
@@ -1180,6 +1181,11 @@ async function paginaObra(id, abaInicial = 'info') {
   if (!nova) {
     const { data: d, error } = await sb.from('obras').select('*').eq('id', id).maybeSingle();
     if (error || !d) return ($('#pagina').innerHTML = '<p class="vazio">Obra não encontrada.</p>');
+    // moderador só entra nas obras que ele mesmo enviou (o banco também bloqueia)
+    if (!ehAdmin() && d.criado_por !== usuarioAtual.id) {
+      return ($('#pagina').innerHTML = `${cabecalho('Sem acesso', 'Esta obra foi enviada por outra pessoa da equipe.', '', 'lock')}
+        <div class="caixa"><p class="vazio">Você só pode ver e editar as obras que <b>você</b> enviou 🌸<br><br><a class="btn btn-primario" href="#obras">Ver minhas obras</a></p></div>`);
+    }
     o = d;
   }
   let cats = [...(o.categoria_ids || [])];
@@ -2105,7 +2111,8 @@ function abrirBuscaRapida() {
     if (t.length < 2) return;
     const minha = ++vez;
     const [{ data: obras }, { data: us }] = await Promise.all([
-      sb.from('obras').select('id, titulo, capa_url, publicacao, publico').or(`titulo.ilike.%${t}%,titulo_original.ilike.%${t}%`).order('visualizacoes', { ascending: false }).limit(8),
+      sb.from('obras').select('id, titulo, capa_url, publicacao, publico').or(`titulo.ilike.%${t}%,titulo_original.ilike.%${t}%`)
+        .match(ehAdmin() ? {} : { criado_por: usuarioAtual.id }).order('visualizacoes', { ascending: false }).limit(8),
       ehAdmin() ? sb.from('perfis').select('id, nome, email, cargo').or(`nome.ilike.%${t}%,email.ilike.%${t}%`).limit(5) : Promise.resolve({ data: [] }),
     ]);
     if (minha !== vez || !$('#br-res')) return; // chegou uma busca mais nova

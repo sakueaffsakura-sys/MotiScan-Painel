@@ -179,3 +179,5 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- Yaoi (04/12): coluna obras.publico ('shoujo' | 'yaoi') e categoria "Yaoi" (migration "obras_publico_shoujo_yaoi").
 -- Atividade (05/12): função painel_atividade(dias) para o gráfico do Painel e o resumo de Gemas
 -- + índices em created_at (migration "painel_atividade").
+-- Moderador (05/12): cada moderador só vê/edita as obras e capítulos que ele enviou; função pode_mexer_obra();
+-- caps_equipe, capitulo_paginas e estatisticas_obra respeitam o dono (migration "moderador_so_obras_proprias").

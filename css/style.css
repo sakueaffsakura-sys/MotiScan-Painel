@@ -1526,3 +1526,6 @@ td select { background-position: right 10px center !important; }
 /* botões de ação das tabelas com cor própria */
 .btn-ic[title="Editar"], .btn-ic[data-editar] { color: var(--fofo-ceu); }
 .btn-ic[title="Ver"], .btn-ic.ver { color: var(--fofo-menta); }
+
+/* moderador: no Better Mangá só importa (sincronizar e publicar obras dos outros é do admin) */
+body.papel-moderador #bm-sinc, body.papel-moderador #bm-auto, body.papel-moderador [data-bmsinc], body.papel-moderador [data-bmpub] { display: none !important; }
