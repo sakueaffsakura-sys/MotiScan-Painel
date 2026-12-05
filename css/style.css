@@ -1464,3 +1464,65 @@ label > .rot-dica + input, label > .rot-dica + textarea, label > .rot-dica + sel
 @media (max-width: 1150px) {
   .sidebar { border-radius: 0 26px 26px 0; }
 }
+
+/* ===== Layout v9: pequenos detalhes ===== */
+/* menu: só o coração no item ativo (sem a setinha) */
+#menu a.ativo::after { content: '♥'; right: 18px; font-size: .85rem; opacity: .9; transform: none; }
+
+/* categorias da tabela de obras em chips separados */
+.cats-mini { display: flex; flex-wrap: wrap; gap: 4px; max-width: 230px; }
+.cats-mini .pilula { padding: 3px 10px; font-size: .78rem; white-space: nowrap; border-style: solid; }
+.pilula-mais { background: rgba(255,160,215,.18); color: var(--fofo-rosa-claro); font-weight: 800; cursor: help; }
+
+/* esqueleto de carregamento (pulsa só enquanto carrega) */
+@keyframes esqueleto { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
+.esqueleto { display: grid; gap: 10px; padding: 8px 0; }
+.esqueleto i { display: block; height: 46px; border-radius: 14px; background: linear-gradient(90deg, rgba(255,170,220,.08), rgba(255,170,220,.16), rgba(255,170,220,.08)); animation: esqueleto 1.4s ease-in-out infinite; }
+.esqueleto i:nth-child(2) { width: 88%; animation-delay: .15s; } .esqueleto i:nth-child(3) { width: 70%; animation-delay: .3s; }
+.tabela-wrap > .esqueleto { padding: 14px; }
+@media (prefers-reduced-motion: reduce) { .esqueleto i { animation: none; } }
+
+/* troca de página suave */
+@keyframes entrar { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#pagina.entrando { animation: entrar .28s ease both; }
+@media (prefers-reduced-motion: reduce) { #pagina.entrando { animation: none; } }
+
+/* botão voltar ao topo */
+.ao-topo { position: fixed; right: 20px; bottom: 22px; z-index: 60; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 16px; cursor: pointer;
+  color: #fff; border: 1.5px solid rgba(255,225,244,.6); background: linear-gradient(135deg, #ff8fd0, #c25fe0); box-shadow: 0 5px 0 #8a2f8f, 0 10px 22px rgba(240,108,184,.35);
+  opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .25s, transform .25s; }
+.ao-topo.mostrar { opacity: 1; pointer-events: auto; transform: none; }
+.ao-topo:active { transform: translateY(3px); box-shadow: 0 2px 0 #8a2f8f; }
+.ao-topo svg { width: 22px; height: 22px; }
+body:has(#modal:not(.hidden)) .ao-topo, body:has(#tela-app.hidden) .ao-topo { display: none; }
+
+/* imagem que não carregou vira o mochi */
+img.img-caiu { object-fit: contain !important; background: rgba(255,160,215,.1); padding: 4px; }
+
+/* campos de número sem as setinhas do navegador; setas dos seletores em rosa */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff9ad5' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-size: 16px !important; background-position: right 14px center !important; }
+td select { background-position: right 10px center !important; }
+
+/* rodapé de tabela vazio não ocupa espaço */
+.rodape-tab:has(> span:empty):has(.paginacao:empty) { display: none; }
+
+/* links dentro do texto */
+.desc a, .nota a, .rot-dica a { color: var(--fofo-rosa); text-underline-offset: 3px; }
+
+/* janela vira "gaveta" que sobe de baixo no celular */
+@media (max-width: 600px) {
+  .modal { align-items: flex-end; padding: 0; }
+  .modal-box { width: 100% !important; max-width: none !important; max-height: 92vh; border-radius: 26px 26px 0 0 !important; margin: 0 !important; padding-top: 26px; }
+  .modal-box::before { content: ''; position: absolute; top: 9px; left: 50%; width: 46px; height: 5px; margin-left: -23px; border-radius: 3px; background: rgba(255,200,235,.35); }
+  .modal:not(.hidden) .modal-box { animation: subir .28s ease both; }
+  .modal-box.modal-busca { margin: 0 !important; }
+  .ao-topo { right: 14px; bottom: 16px; width: 44px; height: 44px; }
+}
+@keyframes subir { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+
+/* botões de ação das tabelas com cor própria */
+.btn-ic[title="Editar"], .btn-ic[data-editar] { color: var(--fofo-ceu); }
+.btn-ic[title="Ver"], .btn-ic.ver { color: var(--fofo-menta); }

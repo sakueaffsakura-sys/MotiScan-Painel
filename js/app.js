@@ -270,6 +270,8 @@ let navId = 0;
 const navAtual = () => { const n = navId; return () => n === navId; };
 function navegar() {
   navId++;
+  const pg = $('#pagina'); pg.classList.remove('entrando'); void pg.offsetWidth; pg.classList.add('entrando');
+  window.scrollTo(0, 0);
   let [rota, param, extra] = (location.hash.slice(1) || (ehAdmin() ? 'painel' : 'obras')).split('/');
   if (!ehAdmin() && !ROTAS_MODERADOR.includes(rota)) {
     if (location.hash !== '#obras') { location.replace('#obras'); return; }
@@ -338,10 +340,10 @@ async function paginaPainel() {
       </div></div>
     <div class="caixa caixa-ativ" id="caixa-ativ"><h2><i data-lucide="chart-column"></i> Atividade dos últimos 14 dias</h2>
       <div class="ativ-abas">${SERIES_ATIV.map(([k, n, ic], i) => `<button type="button" class="ativ-aba ${i ? '' : 'ativa'}" data-ativ="${k}"><i data-lucide="${ic}"></i>${n}<b id="t-${k}">…</b></button>`).join('')}</div>
-      <div class="grafico" id="grafico"><p class="vazio">Carregando…</p></div></div>
+      <div class="grafico" id="grafico"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
     <div class="duas">
-      <div class="caixa"><h2><i data-lucide="sparkles"></i> Últimas obras</h2><div id="ultimas" class="lista"><p class="vazio">Carregando…</p></div></div>
-      <div class="caixa"><h2><i data-lucide="shield-alert"></i> Aguardando moderação</h2><div id="pendentes" class="lista"><p class="vazio">Carregando…</p></div></div>
+      <div class="caixa"><h2><i data-lucide="sparkles"></i> Últimas obras</h2><div id="ultimas" class="lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
+      <div class="caixa"><h2><i data-lucide="shield-alert"></i> Aguardando moderação</h2><div id="pendentes" class="lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
     </div>
     ${caixaApp()}`;
   carregarCaixaApp();
@@ -483,7 +485,7 @@ async function carregarCaixaApp() {
 async function paginaVitrine() {
   $('#pagina').innerHTML = `${cabecalho('Vitrine', 'O slide grande do Início e de Destaques no app. Escolha as obras, a ordem e envie o título em PNG (fundo transparente) para ficar igual aos títulos desenhados do modelo.', '<button class="btn btn-primario" id="novo-slide">+ Adicionar obra</button>', 'gallery-horizontal')}
     <p class="nota">No Início, cada aba (MANHWA, MANGÁ, MANHUA) mostra só os slides de obras daquele tipo. Sem nenhum slide, o app usa as obras marcadas como Destaque. Dica para o PNG: largura ~900px, fundo transparente, título alinhado à esquerda.</p>
-    <div id="slides" class="grade-slides"><p class="vazio">Carregando…</p></div>`;
+    <div id="slides" class="grade-slides"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
   const [{ data: slides, error }, { data: obras }] = await Promise.all([
     sb.from('vitrine').select('*, obras(id, titulo, capa_url, banner_url, tipo, descricao)').order('ordem').order('id'),
     sb.from('obras').select('id, titulo, tipo').order('titulo').limit(2000),
@@ -567,7 +569,7 @@ async function paginaGemas() {
         <button class="btn btn-rosa btn-largo" id="g-dar"><i data-lucide="gem"></i> Confirmar</button>
         <p class="nota">Quando um leitor comprar um pacote pelo link (Pix, Ko-fi…), confira o pagamento e credite as gemas aqui. Elas aparecem no app na hora.</p>
       </div>
-      <div class="caixa"><h2><i data-lucide="wallet"></i> Saldos</h2><div id="g-saldos" class="lista"><p class="vazio">Carregando…</p></div></div>
+      <div class="caixa"><h2><i data-lucide="wallet"></i> Saldos</h2><div id="g-saldos" class="lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
     </div>
     <div class="caixa caixa-app"><h2><i data-lucide="calendar-check"></i> Check-in diário</h2>
       <p class="desc">No app, o check-in aparece sozinho a cada 24 horas. A pessoa só coleta de novo 24h depois da última coleta; se ficar mais de 48h sem coletar, a sequência volta para o Dia 1. Depois do Dia 7 começa outra rodada.</p>
@@ -575,8 +577,8 @@ async function paginaGemas() {
       <div class="ck-dias">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label class="ck-dia ${d === 7 ? 'ck-coroa' : ''}"><span class="ck-rot">${d === 7 ? '👑 Dia 7' : 'Dia ' + d}</span><span class="ck-gema">${d === 7 ? '🎁' : '💎'}</span><input type="number" min="0" step="1" data-ck="${d}" aria-label="Gemas do dia ${d}"/></label>`).join('')}</div>
       <div class="ck-rodape"><button class="btn btn-rosa" id="ck-salvar"><i data-lucide="save"></i> Salvar check-in</button><small id="ck-info"></small></div>
     </div>
-    <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><p class="vazio">Carregando…</p></div></div>
-    <div class="caixa caixa-app"><h2><i data-lucide="history"></i> Últimas movimentações</h2><div id="g-trans" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
+    <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
+    <div class="caixa caixa-app"><h2><i data-lucide="history"></i> Últimas movimentações</h2><div id="g-trans" class="tabela-wrap"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>`;
   $('#novo-pacote').onclick = () => formPacote();
   const [{ data: carts }, { data: trans }, { data: pacs }] = await Promise.all([
     sb.from('carteiras').select('*').order('gemas', { ascending: false }).limit(200),
@@ -696,7 +698,7 @@ async function paginaObras() {
       <div class="lote hidden" id="lote"><span id="lote-n"></span>
         <button class="btn" data-lote="publicado">Publicar</button><button class="btn" data-lote="rascunho">Rascunho</button>
         <button class="btn btn-perigo" data-lote="excluir"><i data-lucide="trash-2"></i> Excluir</button></div>
-      <div class="tabela-wrap" id="tab"><p class="vazio">Carregando…</p></div>
+      <div class="tabela-wrap" id="tab"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>
       <div class="rodape-tab"><span id="mostrando"></span><div class="paginacao" id="pag"></div></div>
     </div>`;
   $('#nova').onclick = () => formObra();
@@ -741,7 +743,7 @@ async function paginaObras() {
           <td><img class="capa-mini" src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/></td>
           <td><a class="titulo-obra" href="#obra/${o.id}">${esc(o.titulo)}</a>
             <div class="selos"><span class="selo-tipo">${TIPOS_OBRA[o.tipo] || 'Manhwa'}</span>${o.publico === 'yaoi' ? '<span class="selo-yaoi">💙 Yaoi</span>' : ''}${o.classificacao === '18' ? '<span class="selo-18">+18</span>' : ''}</div></td>
-          <td>${cats.length ? `<span class="pilula">${esc(cats.slice(0, 3).join(', '))}${cats.length > 3 ? '…' : ''}</span>` : '<small class="mudo">—</small>'}</td>
+          <td><div class="cats-mini">${cats.length ? cats.slice(0, 2).map((n) => `<span class="pilula">${esc(n)}</span>`).join('') + (cats.length > 2 ? `<span class="pilula pilula-mais" title="${esc(cats.slice(2).join(', '))}">+${cats.length - 2}</span>` : '') : '<small class="mudo">—</small>'}</div></td>
           <td class="nowrap"><i data-lucide="layers"></i> ${o.capitulos?.[0]?.count ?? 0}</td>
           <td class="nowrap"><i data-lucide="eye"></i> ${compacto(o.visualizacoes)}</td>
           <td><span class="status-pub ${cor}"><i class="ponto"></i>${pub}</span></td>
@@ -1278,7 +1280,7 @@ async function paginaObra(id, abaInicial = 'info') {
             ${campoHtml({ k: 'destaque', t: 'bool', l: '⭐ Destaque — aparece na vitrine do Início e em Destaques no app' }, !!o.destaque)}
             ${campoHtml({ k: 'comentarios', t: 'bool', l: '💬 Permitir comentários — leitores podem comentar nos capítulos' }, o.comentarios !== false)}
           </div>
-          ${nova ? '' : '<div class="obra-app" id="obra-app"><b><i data-lucide="smartphone"></i> Esta obra no app</b><div class="obra-app-grade"><p class="vazio">Carregando…</p></div></div>'}
+          ${nova ? '' : '<div class="obra-app" id="obra-app"><b><i data-lucide="smartphone"></i> Esta obra no app</b><div class="obra-app-grade"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>'}
         </div>
       </section>
 
@@ -1587,7 +1589,7 @@ function abrirEditarCapitulo(o, c) {
 }
 
 async function carregarCapitulos(o) {
-  $('#caps').innerHTML = '<p class="vazio">Carregando…</p>';
+  $('#caps').innerHTML = '<div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div>';
   const { data: caps, error: eCaps } = await sb.rpc('caps_equipe', { p_obra: o.id });
   if (eCaps) { $('#caps').innerHTML = `<p class="vazio">Erro: ${esc(eCaps.message)}</p>`; return; }
   capsAtuais = caps || [];
@@ -1647,7 +1649,7 @@ async function paginaUsuarios() {
     <div class="caixa"><div class="barra-topo">
       <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar por nome ou e-mail…"/></div>
       <select id="f-cargo"><option value="">Todos os cargos</option><option value="admin">Admin</option><option value="moderador">Moderador</option><option value="leitor">Leitor</option></select>
-    </div><div id="tab" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
+    </div><div id="tab" class="tabela-wrap"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>`;
   // contagem por cargo (os cartões também filtram a lista)
   const contaCargo = (k) => {
     let q = sb.from('perfis').select('id', { count: 'exact', head: true });
@@ -1726,7 +1728,7 @@ function formCategoria(c = null) {
 }
 async function paginaCategorias() {
   $('#pagina').innerHTML = `${cabecalho('Categorias', 'Gêneros usados para organizar as obras.', '<button class="btn btn-primario" id="nova">+ Nova categoria</button>', 'tag')}
-    <div class="caixa"><div id="cats" class="chips"><p class="vazio">Carregando…</p></div></div>`;
+    <div class="caixa"><div id="cats" class="chips"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>`;
   $('#nova').onclick = () => formCategoria();
   await carregarCategorias();
   const vivo = navAtual();
@@ -1778,7 +1780,7 @@ async function formAnuncio(a = null) {
 }
 async function paginaAnuncios() {
   $('#pagina').innerHTML = `${cabecalho('Anúncios', 'Faixas e pop-ups exibidos no app Android.', '<button class="btn btn-primario" id="novo">+ Novo anúncio</button>', 'megaphone')}
-    <div id="ans" class="grade-anuncios"><p class="vazio">Carregando…</p></div>`;
+    <div id="ans" class="grade-anuncios"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
   $('#novo').onclick = () => formAnuncio();
   const vivo = navAtual();
   const { data: ans } = await sb.from('anuncios').select('*').order('created_at', { ascending: false });
@@ -1803,7 +1805,7 @@ async function paginaAnuncios() {
 const TIPOS_AD = [['banner', 'Banner'], ['interstitial', 'Intersticial'], ['rewarded', 'Recompensado']];
 async function paginaAds() {
   $('#pagina').innerHTML = `${cabecalho('Ads Unity', 'Game IDs e placements do Unity Ads. O app nativo ainda não mostra Unity Ads — fica guardado para quando entrar.', '<button class="btn btn-primario" id="novo">+ Novo placement</button>', 'box')}
-    <div class="caixa"><div id="tab" class="tabela-wrap"><p class="vazio">Carregando…</p></div></div>`;
+    <div class="caixa"><div id="tab" class="tabela-wrap"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>`;
   const form = (a = null) => formulario({
     titulo: a ? 'Editar placement' : 'Novo placement', valores: a || {},
     campos: [
@@ -1866,7 +1868,7 @@ async function paginaModerado() {
       <div class="lote hidden" id="m-lote"><span id="m-lote-n"></span>
         <button class="btn btn-aprovar" data-lote="aprovar"><i data-lucide="check"></i> Aprovar</button>
         <button class="btn btn-perigo" data-lote="rejeitar"><i data-lucide="x"></i> Rejeitar</button></div>
-      <div class="tabela-wrap" id="m-tab"><p class="vazio">Carregando…</p></div>
+      <div class="tabela-wrap" id="m-tab"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>
       <div class="rodape-tab"><span id="m-mostrando"></span><div class="paginacao" id="m-pag"></div></div>
     </div>`;
 
@@ -2016,7 +2018,7 @@ const CONFIGS = [
   { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false, perigo: true },
 ];
 async function paginaConfig() {
-  $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais e do app Android.', '', 'settings')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
+  $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais e do app Android.', '', 'settings')}<div class="caixa" id="cfg"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
   const vivo = navAtual();
   const { data: linhas } = await sb.from('configuracoes').select('*');
   if (!vivo()) return;
@@ -2126,6 +2128,21 @@ $('#busca-rapida').onclick = abrirBuscaRapida;
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('#tela-app').classList.contains('hidden')) { e.preventDefault(); abrirBuscaRapida(); }
 });
+
+// ================= Detalhes gerais =================
+// imagem quebrada (capa apagada, link fora do ar): mostra o mochi no lugar do ícone de erro
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName === 'IMG' && !img.dataset.caiu && !img.closest('#tela-login')) { img.dataset.caiu = '1'; img.src = 'assets/moti.webp'; img.classList.add('img-caiu'); }
+}, true);
+// botão "voltar ao topo" nas páginas compridas
+document.body.insertAdjacentHTML('beforeend', '<button type="button" class="ao-topo" id="ao-topo" aria-label="Voltar ao topo"><i data-lucide="arrow-up"></i></button>');
+$('#ao-topo').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+let topoMostrando = false;
+window.addEventListener('scroll', () => {
+  const mostrar = scrollY > 900;
+  if (mostrar !== topoMostrando) { topoMostrando = mostrar; $('#ao-topo').classList.toggle('mostrar', mostrar); }
+}, { passive: true });
 
 // ================= Início =================
 petalas();
