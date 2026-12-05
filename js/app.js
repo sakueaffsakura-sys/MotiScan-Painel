@@ -770,7 +770,7 @@ async function paginaAnalises() {
   if (error) { $('#an-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`; return; }
   const pintar = () => {
     const itens = (sd.itens || []).filter((i) => !filtroTipo || i.tipo === filtroTipo);
-    $('#an-tipos').innerHTML = `<button type="button" class="chip-per ${filtroTipo ? '' : 'sel'}" data-tipo="">Tudo <b>${sd.total}</b></button>` +
+    $('#an-tipos').innerHTML = `<button type="button" class="chip-per ${filtroTipo ? '' : 'sel'}" data-tipo="">Tudo <b>${sd.total ?? 0}</b></button>` +
       Object.entries(sd.por_tipo || {}).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<button type="button" class="chip-per ${filtroTipo === t ? 'sel' : ''}" data-tipo="${t}">${(TIPOS_SAUDE[t] || ['•'])[0]} ${(TIPOS_SAUDE[t] || [, t])[1]} <b>${n}</b></button>`).join('');
     $('#an-lista').innerHTML = itens.length ? itens.map((i) => `<a class="an-item" href="#obra/${i.id}">
         <img src="${esc(i.capa_url || 'assets/moti.webp')}" loading="lazy" alt=""/>

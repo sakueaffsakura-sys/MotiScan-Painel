@@ -1976,3 +1976,4 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .an-item svg { width: 16px; height: 16px; opacity: .6; }
 @media (max-width: 980px) { .an-grade { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .an-melhores { grid-template-columns: 1fr; } }
+.an-melhores > .vazio { grid-column: 1 / -1; }
