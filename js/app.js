@@ -41,7 +41,7 @@ const rotasModerador = () => ROTAS_MODERADOR.filter((r) => (r !== 'comentarios' 
 const MENU = [
   ['painel', 'Painel', 'house', ''],
   ['obras', 'Obras', 'book-open', 'Conteúdo'], ['categorias', 'Categorias', 'tag', 'Conteúdo'], ['vitrine', 'Vitrine', 'gallery-horizontal', 'Conteúdo'],
-  ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['avatares', 'Fotos de perfil', 'circle-user-round', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
+  ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['avatares', 'Fotos de perfil', 'circle-user-round', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'], ['medalhas', 'Medalhas', 'medal', 'Leitores'],
   ['anuncios', 'Anúncios', 'megaphone', 'Divulgação'], ['ads', 'Ads Unity', 'box', 'Divulgação'],
   ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['equipe', 'Equipe', 'users-round', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
   ['apk', 'Baixar APK', 'smartphone', 'App'],
@@ -363,7 +363,7 @@ async function carregarCategorias() {
 // ================= Navegação =================
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
-  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine,
+  categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine, medalhas: paginaMedalhas,
   moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios, equipe: paginaEquipe, apk: paginaApk, avatares: paginaAvatares,
 };
 let navId = 0;
@@ -674,6 +674,111 @@ function formSlide(v, obras, slides) {
       const { error } = v ? await sb.from('vitrine').update(d).eq('id', v.id) : await sb.from('vitrine').insert(d);
       if (erro(error)) return false;
       toast('Vitrine atualizada! O app mostra na próxima abertura 🌸'); recarregar();
+    },
+  });
+}
+
+// ================= MEDALHAS =================
+const CRITERIOS_MEDALHA = {
+  capitulos: ['📖', 'capítulos lidos', [100, 400, 1500]], obras: ['🧭', 'obras começadas', [25, 60, 150]],
+  lista: ['📚', 'obras na lista', [30, 80, 200]], checkin: ['💎', 'check-ins seguidos', [14, 30, 90]],
+  desbloqueios: ['🔓', 'capítulos desbloqueados com gemas', [10, 40, 120]], comentarios: ['💬', 'comentários', [50, 200, 600]],
+};
+// dificuldade pela meta (os números são as faixas de "difícil", "muito difícil" e "lendária")
+function dificuldadeMedalha(m) {
+  const f = CRITERIOS_MEDALHA[m.criterio]?.[2] || [1, 2, 3];
+  if (m.meta >= f[2]) return ['Lendária', 'lendaria'];
+  if (m.meta >= f[1]) return ['Muito difícil', 'muito'];
+  if (m.meta >= f[0]) return ['Difícil', 'dificil'];
+  return ['Fácil', 'facil'];
+}
+const nomeMesMedalha = (mes) => { if (!mes) return ''; const [a, m] = mes.split('-'); return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m) - 1] || m}/${a}`; };
+
+async function paginaMedalhas() {
+  const vivo = navAtual();
+  $('#pagina').innerHTML = `${cabecalho('Medalhas', 'Conquistas que as leitoras ganham no app. Envie o PNG de cada medalha, escolha a meta e quantas medalhas cada leitora pode ganhar por mês.', '<button class="btn btn-primario" id="nova-medalha">+ Nova medalha</button>', 'medal')}
+    <div class="med-topo">
+      <div class="caixa med-limite">
+        <div class="med-limite-ic"><i data-lucide="calendar-range"></i></div>
+        <div class="med-limite-txt"><b>Medalhas por mês</b><small>Quantas medalhas cada leitora pode ganhar no mesmo mês. Quem alcançar mais metas recebe as outras no mês seguinte.</small></div>
+        <div class="med-limite-campo"><input type="number" min="0" max="50" step="1" id="med-limite" value="2"/><button class="btn btn-primario" id="med-limite-salvar">Salvar</button></div>
+      </div>
+      <div class="med-nums" id="med-nums"></div>
+    </div>
+    <div id="medalhas" class="grade-medalhas"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
+  const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
+  const [{ data: meds, error }, { data: cfg }, { data: ganhas }] = await Promise.all([
+    sb.from('medalhas').select('*').order('ordem').order('id'),
+    sb.from('configuracoes').select('valor').eq('chave', 'medalhas_por_mes').maybeSingle(),
+    sb.from('medalhas_ganhas').select('medalha_id, ganha_em').limit(10000),
+  ]);
+  if (!vivo() || erro(error)) return;
+  $('#med-limite').value = cfg?.valor ?? 2;
+  $('#med-limite-salvar').onclick = async () => {
+    const v = Math.max(0, Math.min(50, parseInt($('#med-limite').value, 10) || 0));
+    if (erro((await sb.from('configuracoes').upsert({ chave: 'medalhas_por_mes', valor: String(v) })).error)) return;
+    toast(v ? `Pronto! Até ${v} medalha(s) por mês 🏅` : 'Medalhas pausadas: ninguém ganha neste mês');
+  };
+  const porMedalha = {}; let doMes = 0;
+  (ganhas || []).forEach((g) => { porMedalha[g.medalha_id] = (porMedalha[g.medalha_id] || 0) + 1; if (new Date(g.ganha_em) >= inicioMes) doMes++; });
+  const lista = meds || [];
+  $('#med-nums').innerHTML = [
+    ['medal', 'Medalhas', lista.filter((m) => m.ativa).length, `${lista.length} no total`],
+    ['sparkles', 'Entregues', (ganhas || []).length, `${doMes} neste mês`],
+    ['image', 'Com PNG', lista.filter((m) => m.imagem_url).length, 'as outras usam emoji'],
+  ].map(([ic, n, v, sub]) => `<div class="app-num"><i data-lucide="${ic}"></i><div><b>${Number(v).toLocaleString('pt-BR')}</b><span>${n}</span><small>${sub}</small></div></div>`).join('');
+  $('#nova-medalha').onclick = () => formMedalha(null, lista);
+  if (!lista.length) { $('#medalhas').innerHTML = '<p class="vazio">Nenhuma medalha ainda. Toque em “+ Nova medalha”.</p>'; lucide.createIcons(); return; }
+  $('#medalhas').innerHTML = lista.map((m) => {
+    const [ic, nomeCrit] = CRITERIOS_MEDALHA[m.criterio] || ['🏅', m.criterio];
+    const [dif, cls] = dificuldadeMedalha(m);
+    return `<div class="medalha ${m.ativa ? '' : 'off'}">
+      <div class="medalha-img">${m.imagem_url ? `<img src="${esc(m.imagem_url)}" alt="" loading="lazy"/>` : `<span class="medalha-emoji">${esc(m.emoji || '🏅')}</span><em class="medalha-semimg">sem PNG</em>`}</div>
+      <div class="medalha-info">
+        <b>${esc(m.nome)}</b>
+        <small>${esc(m.descricao || '')}</small>
+        <div class="medalha-selos">
+          <span class="selo-meta">${ic} ${Number(m.meta).toLocaleString('pt-BR')} ${nomeCrit}</span>
+          <span class="selo-dif ${cls}">${dif}</span>
+          ${m.mes ? `<span class="selo-mes">📅 só em ${nomeMesMedalha(m.mes)}</span>` : ''}
+          ${m.ativa ? '' : '<span class="selo-off">desligada</span>'}
+        </div>
+        <small class="medalha-ganhas"><i data-lucide="users"></i> ${porMedalha[m.id] || 0} leitora(s) ganharam</small>
+      </div>
+      <div class="medalha-acoes">
+        <button class="btn" data-ed="${m.id}">Editar</button>
+        <button class="btn btn-perigo" data-del="${m.id}" title="Excluir"><i data-lucide="trash-2"></i></button>
+      </div>
+    </div>`;
+  }).join('');
+  $$('#medalhas [data-ed]').forEach((b) => (b.onclick = () => formMedalha(lista.find((m) => m.id == b.dataset.ed), lista)));
+  $$('#medalhas [data-del]').forEach((b) => (b.onclick = () => excluir('medalhas', 'id', b.dataset.del, recarregar, 'Excluir esta medalha? Quem já ganhou perde a medalha.')));
+  lucide.createIcons();
+}
+function formMedalha(m, lista) {
+  formulario({
+    titulo: m ? 'Editar medalha' : 'Nova medalha',
+    valores: m ? { ...m } : { ativa: true, emoji: '🏅', criterio: 'capitulos', meta: 500, ordem: lista.length ? Math.max(...lista.map((x) => x.ordem)) + 1 : 0 },
+    campos: [
+      { k: 'imagem_url', l: 'Imagem da medalha (PNG com fundo transparente, quadrada, ~512×512)', t: 'imagem' },
+      { k: 'nome', l: 'Nome', req: true },
+      { k: 'descricao', l: 'Descrição (o que precisa fazer — aparece no app)', req: true },
+      { k: 'criterio', l: 'O que conta', t: 'select', req: true, op: Object.entries(CRITERIOS_MEDALHA).map(([k, [ic, n]]) => [k, `${ic} ${n[0].toUpperCase() + n.slice(1)}`]) },
+      { k: 'meta', l: 'Meta (quanto precisa juntar) — quanto maior, mais difícil', t: 'numero', req: true },
+      { k: 'mes', l: 'Só em um mês (opcional, formato AAAA-MM, ex.: 2026-12). Vazio = vale sempre' },
+      { k: 'emoji', l: 'Emoji de reserva (aparece enquanto não houver PNG)' },
+      { k: 'ordem', l: 'Ordem (menor aparece primeiro)', t: 'numero' },
+      { k: 'ativa', l: 'Aparecer no app', t: 'bool' },
+    ],
+    aoSalvar: async (d) => {
+      d.meta = Math.max(1, Math.round(Number(d.meta) || 1));
+      d.mes = (d.mes || '').trim() || null;
+      if (d.mes && !/^\d{4}-\d{2}$/.test(d.mes)) { toast('Mês no formato AAAA-MM (ex.: 2026-12)'); return false; }
+      for (const k of ['imagem_url', 'emoji']) if (!d[k]) d[k] = null;
+      d.ordem = Number(d.ordem) || 0;
+      const { error } = m ? await sb.from('medalhas').update(d).eq('id', m.id) : await sb.from('medalhas').insert(d);
+      if (erro(error)) return false;
+      toast('Medalha salva! Aparece no app na próxima vez que abrirem as conquistas 🏅'); recarregar();
     },
   });
 }
@@ -1892,7 +1997,7 @@ async function escolherCapaCapitulo(c) {
     <div class="modal-acoes">
       <button class="btn" id="cc-auto" title="Apaga a escolha; o app calcula de novo">Usar automática</button>
       <button class="btn" id="cancelar">Cancelar</button>
-      <button class="btn primario" id="cc-salvar">Salvar capa</button>
+      <button class="btn btn-primario" id="cc-salvar">Salvar capa</button>
     </div>`;
   $('#modal').classList.remove('hidden');
   const desenhar = () => {

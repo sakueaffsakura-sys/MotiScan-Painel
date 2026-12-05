@@ -85,6 +85,8 @@ import com.motiscan.app.R
 import com.motiscan.app.dados.Downloads
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.Prefs
+import com.motiscan.app.dados.Repo
+import androidx.compose.runtime.LaunchedEffect
 
 // cores da tela "More" do modelo
 private val BarraTopo = Color(0xFF16151A)
@@ -235,8 +237,9 @@ fun TelaMais(nav: NavController) {
             Grupo {
                 val ck = Estado.checkin
                 Linha("Check-in diário", Icons.Outlined.EventAvailable, valor = if (ck?.pode == true && ck.ativo) "Disponível 💎" else null) { nav.navigate("checkin") }
-                val conquistas = listaConquistas()
-                Linha("Minhas conquistas", Icons.Outlined.EmojiEvents, valor = "${conquistas.count { it.feita }}/${conquistas.size} 🏅") { nav.navigate("conquistas") }
+                LaunchedEffect(Estado.perfilAtual?.id) { runCatching { Estado.medalhas = Repo.medalhas() } }
+                val md = Estado.medalhas?.medalhas.orEmpty()
+                Linha("Minhas conquistas", Icons.Outlined.EmojiEvents, valor = if (md.isEmpty()) null else "${md.count { it.ganha }}/${md.size} 🏅") { nav.navigate("conquistas") }
                 Linha("Continuar lendo", Icons.Outlined.AutoStories) { nav.navigate("minhas?aba=lendo") }
                 Linha("Minha lista", Icons.Outlined.BookmarkBorder) { nav.aba("minhas") }
                 Linha("Downloads", Icons.Outlined.FileDownload, valor = Downloads.itens.size.takeIf { it > 0 }?.toString(), ultima = true) { nav.navigate("minhas?aba=downloads") }

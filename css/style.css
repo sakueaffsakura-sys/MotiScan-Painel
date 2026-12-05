@@ -1893,3 +1893,51 @@ body.sem-comentarios .btn-com, body.sem-comentarios .link-com { display: none !i
 .capa-cap-lado input[type=range] { width: 100%; accent-color: var(--rosa, #ff6fb5); }
 .capa-cap-lado small { opacity: .7; font-size: 12px; }
 @media (max-width: 720px) { .capa-cap { grid-template-columns: 1fr; } .capa-cap-lado { order: -1; } .capa-cap-previa { max-width: 220px; margin: 0 auto; } }
+
+/* ===== Medalhas ===== */
+.med-topo { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-bottom: 16px; align-items: stretch; }
+.med-limite { display: flex; align-items: center; gap: 14px; margin: 0; }
+.med-limite-ic { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; border-radius: 14px; background: linear-gradient(135deg, rgba(255,111,181,.25), rgba(176,78,224,.25)); color: var(--rosa2); }
+.med-limite-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.med-limite-txt small { color: var(--mudo); font-size: .8rem; line-height: 1.4; }
+.med-limite-campo { display: flex; gap: 8px; align-items: center; }
+.med-limite-campo input { width: 76px; text-align: center; font-size: 1.15rem; font-weight: 700; }
+.med-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.grade-medalhas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.medalha { display: grid; grid-template-columns: 96px 1fr; grid-template-rows: 1fr auto; gap: 4px 14px; padding: 14px; border-radius: 18px;
+  background: linear-gradient(160deg, rgba(255,111,181,.08), rgba(255,255,255,.03) 45%); border: 1px solid rgba(255,160,215,.18);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; animation: entrar-cartao .35s ease both; }
+.medalha:hover { transform: translateY(-3px); border-color: rgba(255,160,215,.45); box-shadow: 0 12px 28px rgba(0,0,0,.35); }
+.medalha.off { opacity: .55; }
+.medalha-img { grid-row: span 2; position: relative; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,111,181,.28), rgba(255,111,181,0) 70%); }
+.medalha-img img { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
+.medalha-emoji { font-size: 44px; }
+.medalha-semimg { position: absolute; bottom: -2px; font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: rgba(0,0,0,.6); color: var(--mudo); }
+.medalha-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.medalha-info > b { font-size: 1.02rem; }
+.medalha-info > small { color: var(--mudo); font-size: .82rem; line-height: 1.35; }
+.medalha-selos { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.medalha-selos span { font-size: .72rem; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: rgba(255,255,255,.07); }
+.selo-dif.facil { background: rgba(78,224,139,.16); color: #7cf0ac; }
+.selo-dif.dificil { background: rgba(255,196,107,.16); color: #ffc46b; }
+.selo-dif.muito { background: rgba(255,111,181,.18); color: var(--rosa2); }
+.selo-dif.lendaria { background: linear-gradient(90deg, rgba(176,78,224,.35), rgba(255,111,181,.35)); color: #fff; }
+.selo-mes { background: rgba(125,122,242,.18) !important; color: #b4b2ff; }
+.selo-off { background: rgba(255,61,110,.15) !important; color: #ff8aa8; }
+.medalha-ganhas { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.medalha-ganhas svg { width: 14px; height: 14px; }
+.medalha-acoes { display: flex; gap: 8px; justify-content: flex-end; align-items: end; }
+@media (max-width: 860px) { .med-topo { grid-template-columns: 1fr; } .med-limite { flex-wrap: wrap; } .med-limite-campo { width: 100%; } }
+@media (max-width: 480px) { .med-nums { grid-template-columns: 1fr 1fr; } .grade-medalhas { grid-template-columns: 1fr; } .medalha { grid-template-columns: 72px 1fr; } .medalha-img { width: 72px; height: 72px; } .medalha-img img { width: 62px; height: 62px; } }
+
+/* ===== Acabamento geral do painel ===== */
+@keyframes entrar-cartao { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#pagina > * { animation: entrar-cartao .32s ease both; }
+#pagina > *:nth-child(2) { animation-delay: .04s; } #pagina > *:nth-child(3) { animation-delay: .08s; } #pagina > *:nth-child(4) { animation-delay: .12s; }
+.caixa, .slide, .app-num { transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.slide:hover, .app-num:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,0,0,.3); }
+.btn { transition: transform .12s ease, filter .15s ease, background .15s ease; }
+.btn:active:not(:disabled) { transform: scale(.96); }
+input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible { outline: 2px solid var(--rosa); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { #pagina > *, .medalha { animation: none !important; } }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -260,47 +261,21 @@ fun CartoesGeneros(lista: List<com.motiscan.app.dados.GeneroDestaque>, aoAbrir: 
 
 // ============================ CONQUISTAS ============================
 
-data class Conquista(val emoji: String, val titulo: String, val descricao: String, val atual: Int, val meta: Int) {
-    val feita: Boolean get() = atual >= meta
-    val fracao: Float get() = (atual.toFloat() / meta).coerceIn(0f, 1f)
-}
-
 private fun capitulosLidos(): Int = Estado.leituras.values.sumOf { it.lidos.size }
 private fun minutosLidos(): Int = (Prefs.segundosLidos(Estado.perfilAtual?.id) / 60).toInt()
 
-fun listaConquistas(): List<Conquista> {
-    val caps = capitulosLidos()
-    val obras = Estado.leituras.size
-    val lista = Estado.favoritos.size
-    val seq = Estado.checkin?.sequencia ?: 0
-    val min = minutosLidos()
-    val gemas = Estado.desbloqueados.size
-    return listOf(
-        Conquista("📖", "Primeira página", "Leia seu primeiro capítulo", caps, 1),
-        Conquista("🌸", "Leitora dedicada", "Leia 25 capítulos", caps, 25),
-        Conquista("🔥", "Maratonista", "Leia 100 capítulos", caps, 100),
-        Conquista("👑", "Lenda da MotiScan", "Leia 500 capítulos", caps, 500),
-        Conquista("🧭", "Exploradora", "Comece 10 obras diferentes", obras, 10),
-        Conquista("📚", "Colecionadora", "Salve 10 obras na sua lista", lista, 10),
-        Conquista("💎", "Fiel ao check-in", "Faça 7 check-ins seguidos", seq, 7),
-        Conquista("🔓", "Apoiadora", "Desbloqueie um capítulo com gemas", gemas, 1),
-        Conquista("⏰", "Uma hora lendo", "Passe 60 minutos no leitor", min, 60),
-        Conquista("🌙", "Coruja das histórias", "Passe 10 horas no leitor", min, 600),
-    )
-}
-
-/** Nível da leitora: sobe a cada 20 capítulos lidos. */
+/** Nível da leitora: sobe a cada 40 capítulos lidos (bem mais difícil que antes). */
 private fun nivel(caps: Int): Triple<Int, String, Float> {
-    val n = 1 + caps / 20
+    val n = 1 + caps / 40
     val nome = when {
-        n >= 25 -> "Lenda dos shoujos"
-        n >= 15 -> "Rainha das leituras"
-        n >= 8 -> "Leitora apaixonada"
-        n >= 4 -> "Leitora assídua"
+        n >= 40 -> "Lenda dos shoujos"
+        n >= 25 -> "Rainha das leituras"
+        n >= 12 -> "Leitora apaixonada"
+        n >= 5 -> "Leitora assídua"
         n >= 2 -> "Leitora curiosa"
         else -> "Leitora iniciante"
     }
-    return Triple(n, nome, (caps % 20) / 20f)
+    return Triple(n, nome, (caps % 40) / 40f)
 }
 
 private fun tempo(min: Int): String = when {
@@ -309,12 +284,21 @@ private fun tempo(min: Int): String = when {
     else -> "${min / 60}h ${min % 60}min"
 }
 
+private val MESES = listOf("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+private fun nomeMes(mes: String?): String = mes?.split('-')?.getOrNull(1)?.toIntOrNull()?.let { MESES.getOrNull(it - 1) } ?: ""
+
 @Composable
 fun TelaConquistas(nav: NavController) {
     val caps = capitulosLidos()
     val (nv, nomeNivel, progresso) = nivel(caps)
-    val conquistas = listaConquistas()
-    val feitas = conquistas.count { it.feita }
+    var carregando by remember { mutableStateOf(Estado.medalhas == null) }
+    LaunchedEffect(Estado.perfilAtual?.id, Estado.logado) {
+        runCatching { Estado.medalhas = Repo.medalhas() }
+        carregando = false
+    }
+    val resp = Estado.medalhas
+    val medalhas = resp?.medalhas.orEmpty()
+    val feitas = medalhas.count { it.ganha }
     var generos by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
     LaunchedEffect(Estado.leituras.size) {
         generos = runCatching {
@@ -324,6 +308,7 @@ fun TelaConquistas(nav: NavController) {
         }.getOrDefault(emptyList())
     }
     val barra by animateFloatAsState(progresso, tween(900), label = "nivel")
+    var aberta by remember { mutableStateOf<com.motiscan.app.dados.Medalha?>(null) }
 
     Column(Modifier.fillMaxSize().background(Fundo)) {
         Row(Modifier.fillMaxWidth().barraStatus().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,7 +316,7 @@ fun TelaConquistas(nav: NavController) {
                 Icon(painterResource(R.drawable.ic_voltar), "Voltar", Modifier.size(28.dp), tint = Color.White)
             }
             Text("Minhas conquistas", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text("$feitas/${conquistas.size}", Modifier.padding(end = 12.dp), fontSize = 13.sp, color = Rosa, fontWeight = FontWeight.SemiBold)
+            if (medalhas.isNotEmpty()) Text("$feitas/${medalhas.size}", Modifier.padding(end = 12.dp), fontSize = 13.sp, color = Rosa, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 15.dp)) {
             // cartão do nível
@@ -358,10 +343,7 @@ fun TelaConquistas(nav: NavController) {
                 Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x33FFFFFF))) {
                     Box(Modifier.fillMaxWidth(barra).height(7.dp).clip(RoundedCornerShape(4.dp)).background(GradienteHorizontal))
                 }
-                Text(
-                    "Faltam ${20 - caps % 20} capítulos para o nível ${nv + 1}",
-                    Modifier.padding(top = 7.dp), fontSize = 11.5.sp, color = MudoClaro,
-                )
+                Text("Faltam ${40 - caps % 40} capítulos para o nível ${nv + 1}", Modifier.padding(top = 7.dp), fontSize = 11.5.sp, color = MudoClaro)
             }
 
             // números
@@ -404,45 +386,117 @@ fun TelaConquistas(nav: NavController) {
                 }
             }
 
-            // medalhas
-            Text("Medalhas", Modifier.padding(top = 22.dp, bottom = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            conquistas.sortedByDescending { it.feita }.forEachIndexed { i, c -> LinhaConquista(c, i) }
+            // medalhas (criadas no painel, com PNG da equipe)
+            Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Medalhas", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (resp != null && resp.limite > 0 && Estado.logado) Text(
+                    "Este mês: ${resp.ganhas_mes}/${resp.limite}",
+                    Modifier.clip(RoundedCornerShape(50)).background(Color(0x26FF6FB5)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Rosa2,
+                )
+            }
+            if (resp != null && Estado.logado && resp.limite > 0 && resp.ganhas_mes >= resp.limite) Text(
+                "Você já ganhou todas as medalhas permitidas neste mês 🌙 As próximas são liberadas no dia 1º.",
+                Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF16131B)).padding(12.dp),
+                fontSize = 12.5.sp, lineHeight = 17.sp, color = MudoClaro,
+            )
+            when {
+                carregando && medalhas.isEmpty() -> repeat(3) { Box(Modifier.padding(bottom = 8.dp).fillMaxWidth().height(80.dp).clip(RoundedCornerShape(12.dp)).brilho()) }
+                medalhas.isEmpty() -> Text("Nenhuma medalha disponível ainda. A equipe cria novas medalhas pelo painel 🌸", fontSize = 13.sp, color = Mudo)
+                else -> {
+                    // grade de medalhas: 3 por linha; toque mostra os detalhes
+                    medalhas.chunked(3).forEachIndexed { l, linha ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            linha.forEachIndexed { j, m -> CartaoMedalha(m, l * 3 + j, Modifier.weight(1f)) { aberta = m } }
+                            repeat(3 - linha.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
             if (!Estado.logado) Text(
-                "Entre na conta para guardar seu progresso em todos os aparelhos.",
+                "Entre na conta para ganhar medalhas.",
                 Modifier.padding(top = 10.dp).toque { Estado.pedirLogin("entrar") }, fontSize = 12.5.sp, color = Rosa,
             )
             Spacer(Modifier.height(28.dp))
             Spacer(Modifier.barraNavegacao())
         }
     }
+    aberta?.let { m -> DetalheMedalha(m, resp) { aberta = null } }
+}
+
+/** Imagem da medalha (PNG da equipe). Sem PNG, usa o emoji. Bloqueada fica cinza e apagada. */
+@Composable
+private fun ImagemMedalha(m: com.motiscan.app.dados.Medalha, tamanho: androidx.compose.ui.unit.Dp) {
+    val cinza = remember { androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }) }
+    Box(Modifier.size(tamanho), contentAlignment = Alignment.Center) {
+        if (m.ganha) Box(Modifier.size(tamanho).background(Brush.radialGradient(listOf(Color(0x66FF6FB5), Color.Transparent)), CircleShape))
+        if (!m.imagem_url.isNullOrBlank()) coil.compose.AsyncImage(
+            model = m.imagem_url, contentDescription = m.nome,
+            modifier = Modifier.size(tamanho * 0.86f).graphicsLayer { alpha = if (m.ganha) 1f else 0.38f },
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            colorFilter = if (m.ganha) null else cinza,
+        ) else Text(
+            m.emoji ?: "🏅", Modifier.graphicsLayer { alpha = if (m.ganha) 1f else 0.35f },
+            fontSize = (tamanho.value * 0.48f).sp,
+        )
+        if (!m.ganha) Box(
+            Modifier.align(Alignment.BottomEnd).size(tamanho * 0.3f).clip(CircleShape).background(Color(0xFF26232B)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Lock, null, Modifier.size(tamanho * 0.17f), tint = Mudo) }
+    }
 }
 
 @Composable
-private fun LinhaConquista(c: Conquista, ordem: Int) {
-    // as medalhas entram uma depois da outra, subindo
+private fun CartaoMedalha(m: com.motiscan.app.dados.Medalha, ordem: Int, modifier: Modifier, onClick: () -> Unit) {
+    // entram uma depois da outra
     val entrada = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(45L * ordem); entrada.animateTo(1f, tween(380)) }
-    Row(
-        Modifier.graphicsLayer { alpha = entrada.value; translationY = (1f - entrada.value) * 40f }.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (c.feita) Color(0xFF1F1426) else Color(0xFF121115))
-            .border(1.dp, if (c.feita) Color(0x55FF6FB5) else Color(0x14FFFFFF), RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.graphicsLayer { alpha = entrada.value; translationY = (1f - entrada.value) * 40f }
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (m.ganha) Color(0xFF1F1426) else Color(0xFF121115))
+            .border(1.dp, if (m.ganha) Color(0x66FF6FB5) else Color(0x14FFFFFF), RoundedCornerShape(14.dp))
+            .apertar(0.95f, onClick).padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier.size(46.dp).clip(CircleShape).background(if (c.feita) Color(0xFF3A1E3F) else Color(0xFF1E1D23)),
-            contentAlignment = Alignment.Center,
-        ) { Text(c.emoji, fontSize = 22.sp, color = if (c.feita) Color.White else Color(0x66FFFFFF)) }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(c.titulo, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = if (c.feita) Color.White else Color(0xFFB0ACB5))
-            Text(c.descricao, fontSize = 11.5.sp, color = Mudo)
-            if (!c.feita) Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF26242C))) {
-                Box(Modifier.fillMaxWidth(c.fracao).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Rosa))
-            }
-        }
+        ImagemMedalha(m, 62.dp)
         Text(
-            if (c.feita) "✓" else "${minOf(c.atual, c.meta)}/${c.meta}",
-            Modifier.padding(start = 10.dp), fontSize = if (c.feita) 18.sp else 12.sp,
-            fontWeight = FontWeight.Bold, color = if (c.feita) Rosa else Mudo,
+            m.nome, Modifier.padding(top = 8.dp), fontSize = 12.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
+            color = if (m.ganha) Color.White else Color(0xFFB0ACB5), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+        if (m.ganha) Text("Conquistada", fontSize = 10.5.sp, color = Rosa)
+        else {
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF26242C))) {
+                Box(Modifier.fillMaxWidth(m.fracao).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Rosa))
+            }
+            Text("${milhar(minOf(m.atual, m.meta))}/${milhar(m.meta)}", Modifier.padding(top = 3.dp), fontSize = 10.sp, color = Mudo)
+        }
+        if (m.mes != null) Text("Só em ${nomeMes(m.mes)}", Modifier.padding(top = 3.dp), fontSize = 9.5.sp, color = Color(0xFFFFC46B))
+    }
+}
+
+@Composable
+private fun DetalheMedalha(m: com.motiscan.app.dados.Medalha, resp: com.motiscan.app.dados.RespMedalhas?, fechar: () -> Unit) {
+    Dialog(onDismissRequest = fechar) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF17151B))
+                .border(1.dp, if (m.ganha) Color(0x66FF6FB5) else Color(0x22FFFFFF), RoundedCornerShape(18.dp)).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ImagemMedalha(m, 120.dp)
+            Text(m.nome, Modifier.padding(top = 14.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+            Text(m.descricao, Modifier.padding(top = 6.dp), fontSize = 13.5.sp, lineHeight = 19.sp, color = MudoClaro, textAlign = TextAlign.Center)
+            val status = when {
+                m.ganha -> "Conquistada em ${com.motiscan.app.dados.dataCurta(m.ganha_em)} ✨"
+                m.atual >= m.meta && resp != null && resp.ganhas_mes >= resp.limite -> "Meta alcançada! Ela é liberada no próximo mês (limite de ${resp.limite} por mês)."
+                else -> "Progresso: ${milhar(minOf(m.atual, m.meta))} de ${milhar(m.meta)}"
+            }
+            Text(status, Modifier.padding(top = 14.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (m.ganha) Rosa else Color.White, textAlign = TextAlign.Center)
+            if (!m.ganha) Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF26242C))) {
+                Box(Modifier.fillMaxWidth(m.fracao).height(6.dp).clip(RoundedCornerShape(3.dp)).background(GradienteHorizontal))
+            }
+            if (m.mes != null) Text("Medalha especial: só pode ser ganha em ${nomeMes(m.mes)}.", Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Color(0xFFFFC46B), textAlign = TextAlign.Center)
+            Text("Fechar", Modifier.padding(top = 18.dp).toque(fechar).padding(8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Rosa)
+        }
     }
 }

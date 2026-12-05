@@ -176,6 +176,16 @@ object Repo {
         return lista
     }
 
+    /** Medalhas do perfil (o banco entrega as que a pessoa alcançou, respeitando o limite por mês). Sem conta: só o catálogo. */
+    suspend fun medalhas(): RespMedalhas {
+        val perfil = Estado.perfilAtual
+        if (Api.sessao == null || perfil == null) {
+            return RespMedalhas(medalhas = Api.lista<Medalha>("medalhas", "select" to "id,nome,descricao,imagem_url,emoji,meta,mes", "order" to "ordem.asc,id.asc"))
+        }
+        val txt = Api.rpcTexto("minhas_medalhas", buildJsonObject { put("p_perfil", perfil.id) })
+        return Api.json.decodeFromString<RespMedalhas>(txt)
+    }
+
     /**
      * Gêneros mais usados (para os cartões da busca). Conta as obras de cada gênero; os cartões usam só obras não +18,
      * para não aparecerem tags explícitas em destaque. Também guarda a contagem de todos os gêneros (a lista completa esconde os vazios).
@@ -295,6 +305,7 @@ object Estado {
     // perfis de leitura da conta
     val perfis = mutableStateListOf<PerfilLeitor>()
     var perfilAtual by mutableStateOf<PerfilLeitor?>(null)
+    var medalhas by mutableStateOf<RespMedalhas?>(null)
     var contagemGeneros by mutableStateOf<Map<Long, Int>>(emptyMap())   // obras por gênero (some o gênero sem obra)
     var versaoFiltro by mutableStateOf(0)            // muda quando liga/desliga as obras +18 (as listas recarregam)
     var escolherPerfil by mutableStateOf(false)      // mostra a tela "Quem vai ler hoje?"

@@ -58,6 +58,26 @@ data class Capitulo(
     val capitulo_miniaturas: MiniCap? = null,
 )
 
+/** Medalha criada no painel (imagem PNG da equipe). "atual" = progresso da pessoa; "ganha_em" = quando ganhou. */
+@Serializable
+data class Medalha(
+    val id: Long,
+    val nome: String = "",
+    val descricao: String = "",
+    val imagem_url: String? = null,
+    val emoji: String? = null,
+    val meta: Int = 1,
+    val atual: Int = 0,
+    val mes: String? = null,
+    val ganha_em: String? = null,
+) {
+    val ganha: Boolean get() = ganha_em != null
+    val fracao: Float get() = (atual.toFloat() / meta.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
+
+@Serializable
+data class RespMedalhas(val limite: Int = 0, val ganhas_mes: Int = 0, val mes: String = "", val medalhas: List<Medalha> = emptyList(), val erro: String? = null)
+
 /** Miniatura do capítulo: qual página e onde recortar (0 = topo, 1 = fim da página). */
 @Serializable
 data class MiniCap(val url: String, val y: Float)
