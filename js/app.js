@@ -1090,9 +1090,12 @@ function abrirAniList() {
 const bm = supabase.createClient(window.MOTI_CONFIG.BM_URL, window.MOTI_CONFIG.BM_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bm-leitura' }, global: { fetch: fetchContado } });
 // formatos do Better Mangá que a MotiScan puxa
 const BM_FORMATOS = { shoujo: ['Shoujo', 'Shoujo2'], yaoi: ['Yaoi'] };
-const PUBLICOS = { shoujo: ['Shoujo', '🌸'], yaoi: ['Yaoi', '💙'] };
-let bmFormato = 'shoujo', bm18 = false;
-const BM_CAMPOS = 'id, title, alt_titles, synopsis, cover_url, banner_url, author, artist, genres, status, age_rating, views, slug, chapter_count, anilist_id';
+const PUBLICOS = { shoujo: ['Shoujo', '🌸'], yaoi: ['Yaoi', '💙'], adulto: ['+18', '🔞'] };
+// classificação 18 no Better Mangá (aceita as grafias comuns)
+const BM_18 = ['18', '+18', '18+'];
+const eh18 = (a) => BM_18.includes(String(a ?? '').trim());
+let bmFormato = 'shoujo', bm18 = true;
+const BM_CAMPOS = 'id, kind, title, alt_titles, synopsis, cover_url, banner_url, author, artist, genres, status, age_rating, views, slug, chapter_count, anilist_id';
 let bmPagina = 1, bmLista = [];
 
 function statusBM(t) {
@@ -1101,7 +1104,10 @@ function statusBM(t) {
   if (/hiat|cancel|pausad/.test(s)) return 'hiato';
   return 'em_andamento';
 }
-function classifBM(a) { return { L: 'livre', '10': 'livre', '12': '12', '14': '14', '16': '16', '18': '18' }[a] || 'livre'; }
+function classifBM(a) {
+  const n = String(a ?? '').replace(/\D/g, '');
+  return { '10': 'livre', '12': '12', '14': '14', '16': '16', '18': '18' }[n] || 'livre';
+}
 
 // obras da MotiScan que vieram do Better Mangá: id do BM → { id, publicacao, caps }
 let bmAba = 'novas', bmMinhas = new Map();
@@ -1121,14 +1127,17 @@ async function buscarBM() {
   const semPublicar = idsBM((o) => o.publicacao !== 'publicado');
   const todas = [...bmMinhas.keys()];
   const base = (contar) => {
-    let q = bm.from('series').select(BM_CAMPOS, contar ? { count: 'exact', head: true } : { count: 'exact' }).in('kind', BM_FORMATOS[bmFormato]).eq('published', true);
+    let q = bm.from('series').select(BM_CAMPOS, contar ? { count: 'exact', head: true } : { count: 'exact' }).eq('published', true);
+    // "Todas +18": todas as obras com classificação 18, de qualquer formato
+    // (novels ficam de fora: o app lê páginas em imagem)
+    q = bmFormato === 'adulto' ? q.in('age_rating', BM_18).neq('kind', 'Novel') : q.in('kind', BM_FORMATOS[bmFormato]);
     if (termo) q = q.ilike('title', `%${termo}%`);
     return q;
   };
   const filtrar = (q, aba) => {
     if (aba === 'novas') {
-      // +18 só aparece quando a equipe pede (e entra como rascunho, para revisar antes de publicar)
-      if (!bm18) q = q.or('age_rating.is.null,age_rating.neq.18');
+      // "Incluir +18" desligado esconde as obras +18 do formato escolhido
+      if (!bm18 && bmFormato !== 'adulto') q = q.or(`age_rating.is.null,age_rating.not.in.(${BM_18.map((x) => `"${x}"`).join(',')})`);
       return todas.length ? q.not('id', 'in', listaIn(todas)) : q;
     }
     if (aba === 'publicadas') return publicadas.length ? q.in('id', publicadas) : null;
@@ -1159,7 +1168,7 @@ async function buscarBM() {
     return `<label class="ani-item ${naMoti ? 'na-moti' : ''}">
       ${naMoti ? '' : `<input type="checkbox" data-bm="${i}"/>`}
       <img src="${esc(m.cover_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
-      <div><b>${esc(m.title)}</b>${m.age_rating === '18' ? ' <span class="selo-18">+18</span>' : ''}
+      <div><b>${esc(m.title)}</b>${eh18(m.age_rating) ? ' <span class="selo-18">+18</span>' : ''}
         <small>${minha ? `MotiScan: ${minha.caps} cap. · Better Mangá: ${m.chapter_count || 0} cap.` : `${m.chapter_count || 0} capítulos`} · ${esc(m.status || '')}</small>
         <small>${esc((m.genres || []).slice(0, 4).join(', '))}</small>
         ${minha ? `<div class="bm-acoes">
@@ -1227,16 +1236,18 @@ async function importarBM(lista, avisar) {
   for (const m of lista) {
     avisar(`Importando ${feitas + 1} de ${lista.length}: ${m.title}…`);
     const ids = (m.genres || []).map((g) => categorias.find((c) => c.nome === g)?.id).filter(Boolean);
-    if (bmFormato === 'yaoi' && catYaoi && !ids.includes(catYaoi)) ids.unshift(catYaoi);
-    const mais18 = m.age_rating === '18';
+    // público da obra: no modo "Todas +18" segue o formato dela no Better Mangá
+    const publico = bmFormato === 'adulto' ? (BM_FORMATOS.yaoi.includes(m.kind) ? 'yaoi' : 'shoujo') : bmFormato;
+    if (publico === 'yaoi' && catYaoi && !ids.includes(catYaoi)) ids.unshift(catYaoi);
+    const mais18 = eh18(m.age_rating);
     if (mais18) revisar++;
     const { data: obra, error } = await sb.from('obras').upsert({
       bettermanga_id: m.id, titulo: m.title, titulo_original: m.alt_titles, descricao: m.synopsis,
       capa_url: m.cover_url, banner_url: m.banner_url, autor: m.author, artista: m.artist,
       generos: m.genres || [], categoria_ids: ids, categoria_id: ids[0] ?? null,
       status: statusBM(m.status), classificacao: classifBM(m.age_rating), visualizacoes: m.views || 0,
-      slug: m.slug, anilist_id: m.anilist_id || null, tipo: 'manhwa', publico: bmFormato,
-      publicacao: mais18 ? 'rascunho' : 'publicado',
+      slug: m.slug, anilist_id: m.anilist_id || null, tipo: 'manhwa', publico,
+      publicacao: 'publicado',
     }, { onConflict: 'bettermanga_id' }).select('id').single();
     if (error) throw error;
     caps += await copiarCapitulos(obra.id, m.id);
@@ -1263,6 +1274,7 @@ function abrirBetterManga() {
     <div class="publico-escolha" id="bm-publico">
       <button type="button" data-bmpublico="shoujo" class="ativo">🌸 Shoujo</button>
       <button type="button" data-bmpublico="yaoi">💙 Yaoi (BL)</button>
+      <button type="button" data-bmpublico="adulto">🔞 Todas +18</button>
     </div>
     <p class="desc" style="margin:0 0 14px" id="bm-explica"></p>
     <div class="sync-bm" id="bm-auto">
@@ -1277,7 +1289,7 @@ function abrirBetterManga() {
     </div>
     <div class="barra-topo">
       <input id="bm-busca" placeholder="Buscar pelo título…"/>
-      <label class="check" style="margin:0" title="Obras +18 entram como rascunho, para revisar antes de publicar"><input type="checkbox" id="bm-18"/> Mostrar +18</label>
+      <label class="check" style="margin:0" title="Inclui as obras +18 junto com as outras"><input type="checkbox" id="bm-18"/> Incluir +18</label>
       <select id="bm-ordem"><option value="vistas">Mais vistas</option><option value="caps">Mais capítulos</option><option value="az">A–Z</option></select>
       <button class="btn" id="bm-buscar"><i data-lucide="search"></i> Buscar</button>
       <button class="btn" id="bm-sinc" title="Puxa capítulos novos das obras já importadas"><i data-lucide="refresh-cw"></i> Sincronizar capítulos</button>
@@ -1313,7 +1325,7 @@ function abrirBetterManga() {
     ocupado(true);
     try {
       const r = await importarBM(sel, avisar); avisar('');
-      toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados! ${PUBLICOS[bmFormato][1]}${r.revisar ? ` · ${r.revisar} +18 ficaram em rascunho para revisar` : ''}`);
+      toast(`${r.feitas} obra(s) e ${r.caps} capítulo(s) importados! ${PUBLICOS[bmFormato][1]}${r.revisar ? ` · ${r.revisar} delas +18` : ''}`);
     }
     catch (e) { avisar('Erro: ' + e.message); }
     ocupado(false); await carregarMinhasBM(); buscarBM();
@@ -1345,12 +1357,14 @@ function abrirBetterManga() {
   };
   infoAuto();
   bmAba = 'novas';
-  const explicar = () => ($('#bm-explica').innerHTML = bmFormato === 'yaoi'
-    ? 'Obras do formato <b>Yaoi</b> (Boys\' Love) do Better Mangá. Entram com a categoria <b>Yaoi</b>; as +18 ficam escondidas aqui e, se importadas, entram como rascunho para revisar. A importação copia a obra e todos os capítulos.'
+  const explicar = () => ($('#bm-explica').innerHTML = bmFormato === 'adulto'
+    ? 'Todas as obras com classificação <b>+18</b> do Better Mangá, de qualquer formato. Entram publicadas, com o selo 18 no app; as Yaoi ganham a categoria Yaoi. A importação copia a obra e todos os capítulos.'
+    : bmFormato === 'yaoi'
+    ? 'Obras do formato <b>Yaoi</b> (Boys\' Love) do Better Mangá, com as +18 incluídas. Entram com a categoria <b>Yaoi</b>. A importação copia a obra e todos os capítulos.'
     : 'Obras do formato <b>Shoujo</b> do Better Mangá, separadas entre as que ainda não estão na MotiScan e as que já foram publicadas. A importação copia a obra e todos os capítulos.');
   $$('[data-bmpublico]').forEach((b) => (b.onclick = () => {
     bmFormato = b.dataset.bmpublico; $$('[data-bmpublico]').forEach((x) => x.classList.toggle('ativo', x === b));
-    $('#modal-box').classList.toggle('modo-yaoi', bmFormato === 'yaoi'); explicar(); nova();
+    $('#modal-box').classList.toggle('modo-yaoi', bmFormato === 'yaoi'); $('#bm-18').closest('label').hidden = bmFormato === 'adulto'; explicar(); nova();
   }));
   $('#bm-18').checked = bm18;
   $('#bm-18').onchange = (e) => { bm18 = e.target.checked; nova(); };
