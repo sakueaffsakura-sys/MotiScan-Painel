@@ -81,11 +81,14 @@ function cabecalho(titulo, desc, botao = '', icone = 'flower') {
     <div class="cab-ic"><i data-lucide="${icone}"></i></div>
     <div class="cab-txt"><h1>${titulo}</h1><p>${desc}</p></div>${botao ? `<div class="cab-acoes">${botao}</div>` : ''}</div>`;
 }
+// tipo do arquivo pelo nome (arquivos tirados de ZIP chegam sem tipo e iam todos como JPEG)
+const TIPOS_IMG = { png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+const tipoPorNome = (nome) => TIPOS_IMG[String(nome).split('.').pop().toLowerCase()] || 'image/jpeg';
 async function upload(arquivo, pasta) {
   const nome = `${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${arquivo.name.replace(/[^\w.-]/g, '_')}`;
   // até 3 tentativas: internet de celular costuma falhar no meio de capítulos grandes
   for (let tentativa = 1; ; tentativa++) {
-    const { error } = await sb.storage.from('midia').upload(nome, arquivo, { cacheControl: '31536000', contentType: arquivo.type || undefined });
+    const { error } = await sb.storage.from('midia').upload(nome, arquivo, { cacheControl: '31536000', contentType: arquivo.type || tipoPorNome(arquivo.name) });
     if (!error) break;
     if (tentativa >= 3 || /exists|duplicate|policy|row-level/i.test(error.message)) throw error;
     await new Promise((ok) => setTimeout(ok, 800 * tentativa));
@@ -1636,7 +1639,7 @@ async function extrairPaginas(arquivos, avisar) {
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       for (const z of itens) {
         const blob = await z.async('blob');
-        saida.push(new File([blob], z.name.split('/').pop(), { type: blob.type || 'image/jpeg' }));
+        saida.push(new File([blob], z.name.split('/').pop(), { type: blob.type || tipoPorNome(z.name) }));
       }
     } else if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
       avisar(`Abrindo ${f.name}…`);
