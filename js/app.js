@@ -2403,13 +2403,15 @@ async function paginaAvatares() {
     $('#av-enviar').disabled = !novos.length; $('#av-limpar').hidden = !novos.length;
     $('#av-prog').textContent = novos.length ? `${novos.length} foto(s) prontas para enviar` : '';
   };
+  const ehImagem = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(f.name);
   const adicionar = async (lista) => {
-    const imgs = [...lista].filter((f) => f.type.startsWith('image/'));
-    if (!imgs.length) return toast('Escolha arquivos de imagem.');
+    const imgs = [...lista].filter(ehImagem);
+    if (!imgs.length) return toast('Escolha arquivos de imagem (JPG, PNG, WebP…).');
     $('#av-prog').textContent = 'Preparando…';
     for (const f of imgs) {
+      // tenta cortar em círculo e reduzir; se o navegador não conseguir abrir o formato, envia a imagem como está
       try { const arq = await recortarAvatar(f); novos.push({ arq, url: URL.createObjectURL(arq) }); }
-      catch { toast(`Não deu para abrir ${f.name}`); }
+      catch { novos.push({ arq: f, url: URL.createObjectURL(f) }); }
     }
     mostrarPrevia();
   };
@@ -2424,19 +2426,20 @@ async function paginaAvatares() {
     for (const [i, link] of links.entries()) {
       $('#av-prog').textContent = `Conferindo link ${i + 1} de ${links.length}…`;
       try {
-        const r = await fetch(link, { mode: 'cors' });
+        const r = await fetch(link, { mode: 'cors', referrerPolicy: 'no-referrer' });
         if (!r.ok) throw new Error();
         const blob = await r.blob();
         if (!blob.type.startsWith('image/')) throw new Error();
         const arq = await recortarAvatar(new File([blob], 'link.' + (blob.type.split('/')[1] || 'jpg'), { type: blob.type }));
         novos.push({ arq, url: URL.createObjectURL(arq) });
       } catch {
-        try { await carregaImagem(link); novos.push({ link, url: link }); }
-        catch { ruins++; }
+        // o site não deixa baixar: usa o link direto (a prévia mostra se ele abre)
+        try { await carregaImagem(link); } catch { ruins++; }
+        novos.push({ link, url: link });
       }
     }
     btn.disabled = false;
-    if (ruins) toast(`${ruins} link(s) não abriram como imagem.`);
+    if (ruins) toast(`${ruins} link(s) não abriram aqui na prévia — confira se é o link da imagem (termina em .jpg, .png…) e não da página.`);
     $('#av-links').value = '';
     mostrarPrevia();
   };
@@ -2444,7 +2447,18 @@ async function paginaAvatares() {
   $('#av-arq').onchange = (e) => { adicionar(e.target.files); e.target.value = ''; };
   ['dragenter', 'dragover'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add('sobre'); }));
   ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove('sobre'); }));
-  zona.addEventListener('drop', (e) => adicionar(e.dataTransfer.files));
+  zona.addEventListener('drop', (e) => {
+    // imagem arrastada de outro site vem como link, não como arquivo
+    if (e.dataTransfer.files?.length) return adicionar(e.dataTransfer.files);
+    const link = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n')[0].trim();
+    if (/^https?:\/\//i.test(link)) { $('#av-links').value = link; $('#av-add-links').click(); }
+  });
+  // colar (Ctrl+V) uma imagem copiada também funciona
+  document.onpaste = (e) => {
+    if (!$('#av-zona')) { document.onpaste = null; return; }
+    const arqs = [...(e.clipboardData?.files || [])];
+    if (arqs.length) { e.preventDefault(); adicionar(arqs); }
+  };
   $('#av-limpar').onclick = () => { novos.forEach((n) => { if (!n.link) URL.revokeObjectURL(n.url); }); novos = []; mostrarPrevia(); };
   $('#av-enviar').onclick = async () => {
     const colecao = $('#av-colecao').value.trim() || 'MotiScan';
@@ -2463,7 +2477,7 @@ async function paginaAvatares() {
       }
       toast(`${ok} foto(s) enviadas! 🌸`);
       novos.forEach((n) => { if (!n.link) URL.revokeObjectURL(n.url); }); novos = []; mostrarPrevia(); carregar();
-    } catch (e) { toast('Erro: ' + e.message); novos = novos.slice(ok); mostrarPrevia(); if (ok) carregar(); }
+    } catch (e) { toast('Erro ao enviar: ' + (e.message || e)); $('#av-prog').textContent = 'Erro: ' + (e.message || e); novos = novos.slice(ok); mostrarPrevia(); if (ok) carregar(); }
     btn.disabled = !novos.length;
   };
 
