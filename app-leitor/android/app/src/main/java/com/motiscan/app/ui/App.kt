@@ -209,7 +209,9 @@ fun AppMoti() {
         // versão nova publicada e atualização obrigatória: bloqueia até instalar
         val versaoNova = if (pronto && atualizacaoObrigatoria()) versaoParaAtualizar(LocalContext.current) else null
         var maior by remember { mutableStateOf(Prefs.maiorIdade) }
+        val versaoOpcional = if (pronto && pedidoAtualizar) versaoParaAtualizar(LocalContext.current) else null
         if (versaoNova != null) TelaAtualizacaoObrigatoria(versaoNova)
+        else if (versaoOpcional != null) TelaAtualizacao(versaoOpcional, obrigatoria = false) { pedidoAtualizar = false }
         else if (pronto && !maior) TelaMaiorIdade { Prefs.maiorIdade = true; maior = true }
         else if (pronto && emManutencao()) TelaManutencao()
         else if (pronto && !mostrarEntrada && !Estado.escolherPerfil) Popups(nav)

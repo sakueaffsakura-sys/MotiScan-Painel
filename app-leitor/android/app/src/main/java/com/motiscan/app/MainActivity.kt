@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
     // ao voltar para o app, confere de novo as configurações (atualização obrigatória, manutenção, avisos)
     override fun onResume() {
         super.onResume()
+        // voltou da tela "Instalar apps desconhecidos": continua a atualização
+        com.motiscan.app.dados.Atualizador.aoVoltar(this)
         lifecycleScope.launch { runCatching { Estado.config = com.motiscan.app.dados.Repo.config() } }
     }
 

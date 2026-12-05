@@ -285,7 +285,7 @@ fun TelaMais(nav: NavController) {
                     texto = "Política de privacidade" to "Guardamos apenas o seu e-mail, as obras que você salva, o que você leu e suas curtidas, para o app funcionar. Nada é vendido ou compartilhado. Para apagar sua conta, fale com a equipe."
                 }
                 versaoParaAtualizar(ctx)?.let { v ->
-                    Linha("Atualizar o app (2.0.$v)", Icons.Outlined.SystemUpdate, destaque = true) { abrirExterno(ctx, cfg["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK) }
+                    Linha("Atualizar o app (2.0.$v)", Icons.Outlined.SystemUpdate, destaque = true) { pedidoAtualizar = true }
                 }
                 Linha("Versão", Icons.Outlined.Info, valor = versao, seta = false, ultima = true) { }
             }

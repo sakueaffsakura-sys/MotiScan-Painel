@@ -133,25 +133,33 @@ fun versaoParaAtualizar(ctx: Context): Long? {
 /** Atualização obrigatória (padrão). O painel pode desligar em Configuração › "Atualização obrigatória". */
 fun atualizacaoObrigatoria(): Boolean = Estado.config["app_obrigatoria"] != "false"
 
+/** Liga a tela de atualização por vontade própria (aviso opcional ou "Atualizar o app" em Mais). */
+var pedidoAtualizar by androidx.compose.runtime.mutableStateOf(false)
+
+/** Mantém o nome antigo: a obrigatória é a mesma tela sem o "Agora não". */
+@Composable
+fun TelaAtualizacaoObrigatoria(versao: Long) = TelaAtualizacao(versao, obrigatoria = true) { }
+
 /**
- * Tela que bloqueia o app até a pessoa instalar a versão nova.
- * Não fecha com "voltar" (voltar sai do app). Ao voltar para o app, ele confere de novo sozinho.
+ * Tela de atualização: baixa o APK novo DENTRO do app (com barra de progresso) e abre o instalador do Android.
+ * Obrigatória: não fecha com "voltar" (voltar sai do app) e confere de novo ao voltar para o app.
  */
 @Composable
-fun TelaAtualizacaoObrigatoria(versao: Long) {
+fun TelaAtualizacao(versao: Long, obrigatoria: Boolean, fechar: () -> Unit) {
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
     var verificando by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler { (ctx as? android.app.Activity)?.finish() }
+    val fase = com.motiscan.app.dados.Atualizador.fase
+    val link = Estado.config["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK
+    androidx.activity.compose.BackHandler { if (obrigatoria) (ctx as? android.app.Activity)?.finish() else fechar() }
     val anim = androidx.compose.animation.core.rememberInfiniteTransition(label = "atualizar")
     val pulo by anim.animateFloat(
         0f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
         label = "pulo",
     )
-    Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A0F2C), Color(0xFF0B0509), Fundo))).toque { },
-    ) {
+    val baixar: () -> Unit = { escopo.launch { com.motiscan.app.dados.Atualizador.atualizar(ctx, link, versao) } }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A0F2C), Color(0xFF0B0509), Fundo))).toque { }) {
         Column(
             Modifier.fillMaxSize().barraStatus().barraNavegacao().padding(horizontal = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -168,39 +176,61 @@ fun TelaAtualizacaoObrigatoria(versao: Long) {
                 Text("Versão 2.0.$versao", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Rosa2)
             }
             Spacer(Modifier.height(12.dp))
-            Text("Atualização obrigatória", fontSize = 23.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = Color.White)
+            Text(if (obrigatoria) "Atualização obrigatória" else "Atualização disponível", fontSize = 23.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = Color.White)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Para continuar lendo na MotiScan, instale a versão nova. Sua conta, sua lista e os capítulos baixados continuam iguais.",
+                "A atualização é baixada aqui mesmo, sem sair do app. Sua conta, sua lista e os capítulos baixados continuam iguais.",
                 fontSize = 14.sp, color = Color(0xFFD9CCD6), textAlign = TextAlign.Center, lineHeight = 20.sp,
             )
-            // passo a passo
-            Column(
-                Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1FFFFFFF)).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                listOf("Toque em Baixar atualização", "Abra o arquivo MotiScan.apk que baixou", "Toque em Atualizar / Instalar").forEachIndexed { i, t ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(GradienteHorizontal), contentAlignment = Alignment.Center) {
-                            Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                        Text(t, Modifier.padding(start = 12.dp), fontSize = 13.5.sp, color = Color.White)
+            Spacer(Modifier.height(26.dp))
+            when (fase) {
+                is com.motiscan.app.dados.Atualizador.Fase.Baixando -> {
+                    // barra de progresso do download
+                    val mb = { b: Long -> String.format(java.util.Locale("pt", "BR"), "%.1f", b / 1048576.0) }
+                    Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x33FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(fase.fracao).height(12.dp).clip(RoundedCornerShape(6.dp)).background(GradienteHorizontal))
                     }
+                    Text(
+                        if (fase.total > 0) "Baixando… ${(fase.fracao * 100).toInt()}%  ·  ${mb(fase.feito)} de ${mb(fase.total)} MB" else "Baixando… ${mb(fase.feito)} MB",
+                        Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Color.White,
+                    )
                 }
+                com.motiscan.app.dados.Atualizador.Fase.PedindoPermissao -> {
+                    Text(
+                        "Falta só um passo: na tela que abriu, ative \"Permitir desta fonte\" para a MotiScan e volte aqui. A instalação começa sozinha.",
+                        fontSize = 13.5.sp, lineHeight = 19.sp, color = Color(0xFFFFD9A8), textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    BotaoGradiente("Abrir permissão", altura = 50.dp) { com.motiscan.app.dados.Atualizador.instalar(ctx) }
+                }
+                com.motiscan.app.dados.Atualizador.Fase.Pronto -> {
+                    Text(
+                        "Toque em \"Atualizar\" na janela do Android. Se aparecer o Play Protect, toque em \"Verificar app\" ou \"Instalar sem análise\".",
+                        fontSize = 13.sp, lineHeight = 18.sp, color = MudoClaro, textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    BotaoGradiente("Abrir instalador de novo", altura = 50.dp) { com.motiscan.app.dados.Atualizador.instalar(ctx) }
+                }
+                is com.motiscan.app.dados.Atualizador.Fase.Erro -> {
+                    Text(fase.msg, fontSize = 13.sp, color = Color(0xFFFF8AA8), textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(14.dp))
+                    BotaoGradiente("Tentar de novo", altura = 50.dp, onClick = baixar)
+                    Text(
+                        "Baixar pelo navegador", Modifier.padding(top = 12.dp).toque { abrirExterno(ctx, link) }.padding(8.dp),
+                        fontSize = 13.sp, color = MudoClaro,
+                    )
+                }
+                else -> BotaoGradiente("Atualizar agora", altura = 50.dp, onClick = baixar)
             }
-            Spacer(Modifier.height(24.dp))
-            BotaoGradiente("Baixar atualização", altura = 50.dp) {
-                abrirExterno(ctx, Estado.config["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK)
-            }
-            Text(
+            if (obrigatoria) Text(
                 if (verificando) "Verificando…" else "Já instalei — verificar de novo",
-                Modifier.padding(top = 18.dp).toque {
+                Modifier.padding(top = 16.dp).toque {
                     if (verificando) return@toque
                     verificando = true
                     escopo.launch { runCatching { Estado.config = Repo.config() }; verificando = false }
                 }.padding(8.dp),
                 fontSize = 14.sp, color = MudoClaro,
-            )
+            ) else Text("Agora não", Modifier.padding(top = 16.dp).toque(fechar).padding(8.dp), fontSize = 14.sp, color = MudoClaro)
         }
     }
 }
@@ -227,7 +257,7 @@ fun DialogoAtualizar(versao: Long, fechar: () -> Unit) {
                 )
                 Spacer(Modifier.height(22.dp))
                 BotaoGradiente("Atualizar agora", altura = 47.dp) {
-                    abrirExterno(ctx, Estado.config["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK)
+                    pedidoAtualizar = true
                     fechar()
                 }
             }
