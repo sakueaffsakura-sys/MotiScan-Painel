@@ -22,10 +22,20 @@ CASCATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lbpcascade_a
 LARG = 300            # mesma largura de análise do app
 LIMITE_MIN = float(os.environ.get('CAPAS_MINUTOS', '40'))
 LOTE = int(os.environ.get('CAPAS_LOTE', '120'))
-PARALELO = int(os.environ.get('CAPAS_PARALELO', '10'))
+PARALELO = int(os.environ.get('CAPAS_PARALELO', '3'))
 
 sessao = requests.Session()
-sessao.headers['User-Agent'] = 'MotiScan-Capas/1.0 (+https://github.com/sakueaffsakura-sys/MotiScan-Painel)'
+# o CDN das páginas (Cloudflare) recusa robôs: pedimos como um navegador comum, devagar
+sessao.headers.update({
+    'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-A075F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+    'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+    'Accept-Language': 'pt-BR,pt;q=0.9',
+    'Referer': 'https://mediocrescan.com/',
+})
+
+
+class Bloqueado(Exception):
+    """O CDN recusou (403/429): não é defeito do capítulo, é só para tentar de novo mais tarde."""
 cascata = cv2.CascadeClassifier(CASCATA)
 if cascata.empty():
     sys.exit('não consegui abrir o classificador de rostos')
@@ -108,10 +118,20 @@ def nota_rosto(cinza, x, y, lado, vizinhos):
     return float((np.abs(a - d) + np.abs(a - b)).mean() / 40.0 + vizinhos * 0.05)
 
 
+def baixar(url):
+    for tentativa in range(3):
+        r = sessao.get(url, timeout=40)
+        if r.status_code in (403, 429, 503):
+            time.sleep(2 + tentativa * 3)
+            continue
+        r.raise_for_status()
+        return r.content
+    raise Bloqueado(f'{r.status_code} bloqueado pelo CDN')
+
+
 def analisar(url):
-    r = sessao.get(url, timeout=40)
-    r.raise_for_status()
-    img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
+    conteudo = baixar(url)
+    img = cv2.imdecode(np.frombuffer(conteudo, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError('imagem inválida')
     h0, w0 = img.shape[:2]
@@ -144,14 +164,18 @@ def analisar(url):
 
 
 def capitulo(c):
-    melhor, erros = None, []
+    melhor, erros, bloqueios = None, [], 0
     for url in c['paginas']:
         try:
             e = analisar(url)
             if melhor is None or e['nota'] > melhor['nota']: melhor = e
+        except Bloqueado:
+            bloqueios += 1
         except Exception as ex:  # página que não abre: tenta a próxima
             erros.append(str(ex)[:80])
     if melhor is None:
+        if bloqueios:  # só bloqueio do CDN: fica na fila para a próxima rodada
+            return None, ('bloqueado', c['id'])
         return None, {'id': c['id'], 'motivo': '; '.join(erros) or 'sem páginas'}
     melhor.pop('nota')
     item = {k: (float(v) if isinstance(v, (float, np.floating)) else v) for k, v in melhor.items()}
@@ -165,14 +189,19 @@ def main():
         caps = api({'acao': 'pendentes', 'qtd': LOTE}).get('capitulos', [])
         if not caps:
             break
-        itens, erros = [], []
+        itens, erros, adiados = [], [], []
         with cf.ThreadPoolExecutor(PARALELO) as pool:
             for item, erro in pool.map(capitulo, caps):
                 if item: itens.append(item)
-                if erro: erros.append(erro)
-        r = api({'acao': 'salvar', 'itens': itens, 'falhas': erros})
+                if isinstance(erro, tuple): adiados.append(erro[1])
+                elif erro: erros.append(erro)
+        bloqueados = len(adiados)
+        r = api({'acao': 'salvar', 'itens': itens, 'falhas': erros, 'adiados': adiados})
         total += len(itens); rostos += sum(1 for i in itens if i['rosto']); falhas += len(erros)
-        print(f'lote: {len(itens)} capas ({sum(1 for i in itens if i["rosto"])} com rosto), {len(erros)} falha(s) -> {r}', flush=True)
+        print(f'lote: {len(itens)} capas ({sum(1 for i in itens if i["rosto"])} com rosto), {len(erros)} falha(s), {bloqueados} bloqueado(s) -> {r}', flush=True)
+        if bloqueados > len(caps) * 0.6:
+            print('o CDN está bloqueando agora; paro e tento na próxima rodada', flush=True)
+            break
         if len(caps) < LOTE:
             break
     print(f'fim: {total} capa(s), {rostos} com rosto, {falhas} falha(s) em {round((time.time() - inicio) / 60, 1)} min')
