@@ -1090,7 +1090,7 @@ function abrirAniList() {
 const bm = supabase.createClient(window.MOTI_CONFIG.BM_URL, window.MOTI_CONFIG.BM_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bm-leitura' }, global: { fetch: fetchContado } });
 // formatos do Better Mangá que a MotiScan puxa
 const BM_FORMATOS = { shoujo: ['Shoujo', 'Shoujo2'], yaoi: ['Yaoi'] };
-const PUBLICOS = { shoujo: ['Shoujo', '🌸'], yaoi: ['Yaoi', '💙'], adulto: ['+18', '🔞'] };
+const PUBLICOS = { shoujo: ['Shoujo', '🌸'], yaoi: ['Yaoi', '💙'], adulto: ['Hentai', '🔞'] };
 // classificação 18 no Better Mangá (aceita as grafias comuns)
 const BM_18 = ['18', '+18', '18+'];
 const eh18 = (a) => BM_18.includes(String(a ?? '').trim());
@@ -1129,8 +1129,8 @@ async function buscarBM() {
   const base = (contar) => {
     let q = bm.from('series').select(BM_CAMPOS, contar ? { count: 'exact', head: true } : { count: 'exact' }).eq('published', true);
     // "Todas +18": todas as obras com classificação 18, de qualquer formato
-    // (novels ficam de fora: o app lê páginas em imagem)
-    q = bmFormato === 'adulto' ? q.in('age_rating', BM_18).neq('kind', 'Novel') : q.in('kind', BM_FORMATOS[bmFormato]);
+    // botão 🔞: só as obras do formato Hentai
+    q = bmFormato === 'adulto' ? q.eq('kind', 'Hentai') : q.in('kind', BM_FORMATOS[bmFormato]);
     if (termo) q = q.ilike('title', `%${termo}%`);
     return q;
   };
@@ -1274,7 +1274,7 @@ function abrirBetterManga() {
     <div class="publico-escolha" id="bm-publico">
       <button type="button" data-bmpublico="shoujo" class="ativo">🌸 Shoujo</button>
       <button type="button" data-bmpublico="yaoi">💙 Yaoi (BL)</button>
-      <button type="button" data-bmpublico="adulto">🔞 Todas +18</button>
+      <button type="button" data-bmpublico="adulto">🔞 Hentai</button>
     </div>
     <p class="desc" style="margin:0 0 14px" id="bm-explica"></p>
     <div class="sync-bm" id="bm-auto">
@@ -1358,7 +1358,7 @@ function abrirBetterManga() {
   infoAuto();
   bmAba = 'novas';
   const explicar = () => ($('#bm-explica').innerHTML = bmFormato === 'adulto'
-    ? 'Todas as obras com classificação <b>+18</b> do Better Mangá, de qualquer formato. Entram publicadas, com o selo 18 no app; as Yaoi ganham a categoria Yaoi. A importação copia a obra e todos os capítulos.'
+    ? 'Somente as obras do formato <b>Hentai</b> do Better Mangá. Entram publicadas, com o selo 18 no app. A importação copia a obra e todos os capítulos.'
     : bmFormato === 'yaoi'
     ? 'Obras do formato <b>Yaoi</b> (Boys\' Love) do Better Mangá, com as +18 incluídas. Entram com a categoria <b>Yaoi</b>. A importação copia a obra e todos os capítulos.'
     : 'Obras do formato <b>Shoujo</b> do Better Mangá, separadas entre as que ainda não estão na MotiScan e as que já foram publicadas. A importação copia a obra e todos os capítulos.');
