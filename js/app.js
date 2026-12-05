@@ -674,7 +674,7 @@ async function paginaGemas() {
   };
 }
 // ----- Gemas por leitura (painel) -----
-const minSeg = (s) => { s = Math.round(Number(s) || 0); return s >= 60 ? `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+const minSeg = (s) => { s = Math.round(Number(s) || 0); return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}min` : s >= 60 ? `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
 async function carregarGemasLeitura() {
   const chaves = { 'gl-qtd': ['leitura_gemas_qtd', 3], 'gl-min': ['leitura_caps_min', 3], 'gl-max': ['leitura_caps_max', 4], 'gl-limite': ['leitura_limite_dia', 30], 'gl-seg': ['leitura_seg_pagina', 1.5] };
   const [{ data: cfg }, { data: r, error }] = await Promise.all([
