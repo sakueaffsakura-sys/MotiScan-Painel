@@ -213,6 +213,10 @@ object Prefs {
     var ocultar18: Boolean
         get() = ::p.isInitialized && p.getBoolean("ocultar18", false)
         set(v) { p.edit().putBoolean("ocultar18", v).apply() }
+    /** Confirmou na primeira abertura que é maior de idade (o app é só para maiores). */
+    var maiorIdade: Boolean
+        get() = ::p.isInitialized && p.getBoolean("maior_idade", false)
+        set(v) { p.edit().putBoolean("maior_idade", v).putBoolean("confirmou18", v).apply() }
     /** A pessoa já confirmou que tem 18 anos ou mais. */
     var confirmou18: Boolean
         get() = p.getBoolean("confirmou18", false)

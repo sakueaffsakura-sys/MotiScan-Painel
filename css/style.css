@@ -1879,3 +1879,17 @@ body.sem-comentarios .btn-com, body.sem-comentarios .link-com { display: none !i
 .av-links textarea { width: 100%; min-height: 54px; resize: vertical; }
 .av-item.link { position: relative; }
 .av-link-ic { position: absolute; left: 4px; bottom: 4px; font-size: .75rem; background: rgba(0,0,0,.55); border-radius: 8px; padding: 0 4px; }
+
+/* ===== Capa do capítulo (escolha da equipe) ===== */
+.capa-cap { display: grid; grid-template-columns: 1fr 240px; gap: 18px; margin-top: 12px; }
+.capa-cap-paginas { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; max-height: 58vh; overflow: auto; padding-right: 4px; }
+.capa-cap-pag { position: relative; height: 120px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: #15121a; cursor: pointer; }
+.capa-cap-pag img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.capa-cap-pag span { position: absolute; left: 4px; bottom: 4px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.6); border-radius: 6px; padding: 1px 6px; }
+.capa-cap-pag.sel { border-color: var(--rosa, #ff6fb5); box-shadow: 0 0 0 3px rgba(255,111,181,.25); }
+.capa-cap-lado { display: flex; flex-direction: column; gap: 10px; }
+.capa-cap-previa { width: 100%; aspect-ratio: 1; border-radius: 10px; background-color: #15121a; background-repeat: no-repeat; background-size: 100% auto; border: 1px solid rgba(255,255,255,.12); }
+.capa-cap-lado label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.capa-cap-lado input[type=range] { width: 100%; accent-color: var(--rosa, #ff6fb5); }
+.capa-cap-lado small { opacity: .7; font-size: 12px; }
+@media (max-width: 720px) { .capa-cap { grid-template-columns: 1fr; } .capa-cap-lado { order: -1; } .capa-cap-previa { max-width: 220px; margin: 0 auto; } }

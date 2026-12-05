@@ -33,7 +33,7 @@ import kotlin.math.sqrt
  * tela preta e balão de texto valem menos) e recorta ali.
  *
  * A primeira pessoa que abrir a obra calcula e manda para o banco; todo mundo depois já recebe pronto.
- * Em obras +18 olha só o começo do capítulo (cenas mais leves para a lista).
+ * Se a equipe escolheu a capa no painel (botão 🖼 do capítulo), vale a escolha da equipe.
  */
 object Miniaturas {
     /** calculadas nesta sessão (aparecem na hora, sem esperar recarregar a lista) */
@@ -71,7 +71,9 @@ object Miniaturas {
     /** Quais páginas olhar: pula a 1ª e a última (créditos/avisos); +18 fica no começo. */
     private fun candidatas(n: Int, picante: Boolean): List<Int> {
         if (n <= 2) return listOf(0)
-        val fr = if (picante) listOf(0.10, 0.18, 0.26) else listOf(0.15, 0.33, 0.5)
+        // mesmo critério para todas as obras (picante só fica registrado para ajustes futuros)
+        @Suppress("UNUSED_VARIABLE") val p = picante
+        val fr = listOf(0.15, 0.33, 0.5)
         return fr.map { (n * it).toInt().coerceIn(1, n - 2) }.distinct()
     }
 

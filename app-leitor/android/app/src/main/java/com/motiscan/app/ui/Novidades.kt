@@ -107,6 +107,38 @@ fun Aviso18(aoConfirmar: () -> Unit, aoVoltar: () -> Unit) {
     }
 }
 
+/** Primeira abertura: o app é só para maiores de 18. Sem confirmar, não entra ("Sair" fecha o app). */
+@Composable
+fun TelaMaiorIdade(aoConfirmar: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.activity.compose.BackHandler { (ctx as? android.app.Activity)?.finish() }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A0F2C), Color(0xFF0B0509), Fundo))).toque { }) {
+        Column(
+            Modifier.fillMaxSize().barraStatus().barraNavegacao().padding(horizontal = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            MochiLogo(Modifier.size(110.dp))
+            Box(
+                Modifier.padding(top = 18.dp).size(70.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFF0364F), Color(0xFFB04EE0)))),
+                contentAlignment = Alignment.Center,
+            ) { Text("18+", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, color = Color.White) }
+            Text("Somente para maiores de 18 anos", Modifier.padding(top = 18.dp), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+            Text(
+                "A MotiScan tem obras com conteúdo adulto. Para entrar, confirme que você tem 18 anos ou mais.",
+                Modifier.padding(top = 8.dp), fontSize = 14.sp, lineHeight = 20.sp, color = MudoClaro, textAlign = TextAlign.Center,
+            )
+            Box(
+                Modifier.padding(top = 26.dp).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(GradienteHorizontal).apertar(0.97f, aoConfirmar),
+                contentAlignment = Alignment.Center,
+            ) { Text("Tenho 18 anos ou mais — entrar", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White) }
+            Text(
+                "Sou menor de idade — sair", Modifier.padding(top = 16.dp).toque { (ctx as? android.app.Activity)?.finish() }.padding(8.dp),
+                fontSize = 14.sp, color = Mudo,
+            )
+        }
+    }
+}
+
 /** Botão redondo que aparece depois de rolar bastante e leva de volta ao começo da grade. */
 @Composable
 fun BotaoTopo(estado: LazyGridState, modifier: Modifier = Modifier) {

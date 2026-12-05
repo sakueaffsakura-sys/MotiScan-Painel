@@ -208,7 +208,9 @@ fun AppMoti() {
         AnimatedVisibility(pronto && Estado.logado && Estado.escolherPerfil, enter = fadeIn(tween(300)), exit = fadeOut(tween(250))) { TelaPerfis() }
         // versão nova publicada e atualização obrigatória: bloqueia até instalar
         val versaoNova = if (pronto && atualizacaoObrigatoria()) versaoParaAtualizar(LocalContext.current) else null
+        var maior by remember { mutableStateOf(Prefs.maiorIdade) }
         if (versaoNova != null) TelaAtualizacaoObrigatoria(versaoNova)
+        else if (pronto && !maior) TelaMaiorIdade { Prefs.maiorIdade = true; maior = true }
         else if (pronto && emManutencao()) TelaManutencao()
         else if (pronto && !mostrarEntrada && !Estado.escolherPerfil) Popups(nav)
         FolhaLoginHost()
@@ -384,6 +386,7 @@ private fun FolhaLoginHost() {
         var email by remember { mutableStateOf("") }
         var senha by remember { mutableStateOf("") }
         var nome by remember { mutableStateOf("") }
+        var maior18 by remember { mutableStateOf(false) }
         var msg by remember(modo) { mutableStateOf(if (modo == pedido.first) pedido.second else "") }
         var ok by remember(modo) { mutableStateOf(false) }
         var ocupado by remember { mutableStateOf(false) }
@@ -399,8 +402,19 @@ private fun FolhaLoginHost() {
             if (criar) { CampoTexto(nome, { nome = it }, "Nome", Icons.Outlined.Person); Spacer(Modifier.height(10.dp)) }
             CampoTexto(email, { email = it.trim() }, "E-mail", Icons.Outlined.Email, teclado = KeyboardType.Email)
             if (!esqueci) { Spacer(Modifier.height(10.dp)); CampoTexto(senha, { senha = it }, "Senha", Icons.Outlined.Lock, senha = true) }
+            if (criar) Row(
+                Modifier.padding(top = 12.dp).fillMaxWidth().toque { maior18 = !maior18 },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (maior18) Rosa else Color(0xFF2A2830)),
+                    contentAlignment = Alignment.Center,
+                ) { if (maior18) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                Text("Confirmo que tenho 18 anos ou mais", Modifier.padding(start = 10.dp), fontSize = 13.5.sp, color = Color.White)
+            }
             Text(msg, Modifier.padding(vertical = 10.dp), fontSize = 13.sp, color = if (ok) Verde else Color(0xFFFF8AA8))
             BotaoGradiente(if (ocupado) "Aguarde…" else if (criar) "Criar conta" else if (esqueci) "Enviar link" else "Entrar", ativo = !ocupado) {
+                if (criar && !maior18) { ok = false; msg = "A MotiScan é só para maiores de 18 anos. Marque a confirmação para continuar."; return@BotaoGradiente }
                 if (email.isBlank() || (!esqueci && senha.length < 6)) { ok = false; msg = if (email.isBlank()) "Digite seu e-mail." else "A senha precisa ter pelo menos 6 caracteres."; return@BotaoGradiente }
                 ocupado = true
                 escopo.launch {

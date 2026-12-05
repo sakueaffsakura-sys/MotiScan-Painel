@@ -1849,6 +1849,7 @@ async function carregarCapitulos(o) {
         <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)} · ${c.preco ? `<span class="preco-cap">💎 ${c.preco}</span>` : '<span class="preco-cap gratis">Grátis</span>'}${c.comentarios ? ` · <span class="preco-cap">💬 ${c.comentarios}</span>` : ''}${!c.publicado && c.publicar_em ? ` · <span class="agendado">⏰ sai ${dataHora(c.publicar_em)}</span>` : ''}</small></div>
       <label class="chave" title="${c.publicado ? 'Publicado' : 'Oculto'}"><input type="checkbox" data-pub="${c.id}" ${c.publicado ? 'checked' : ''}/><span></span></label>
       <button type="button" class="cap-btn" data-ver="${c.id}" title="Ler"><i data-lucide="eye"></i></button>
+      <button type="button" class="cap-btn" data-capa="${c.id}" title="Capa do capítulo no app"><i data-lucide="image"></i></button>
       <button type="button" class="cap-btn" data-ed="${c.id}" title="Editar"><i data-lucide="pencil"></i></button>
       <button type="button" class="cap-btn perigo" data-del="${c.id}" title="Excluir"><i data-lucide="trash-2"></i></button>
     </div>`).join('') : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
@@ -1860,12 +1861,62 @@ async function carregarCapitulos(o) {
     c.closest('.cap-item').classList.toggle('off', !c.checked); toast(c.checked ? 'Capítulo publicado' : 'Capítulo ocultado');
   }));
   $$('#caps [data-ver]').forEach((b) => (b.onclick = () => verCapitulo(acha(b.dataset.ver))));
+  $$('#caps [data-capa]').forEach((b) => (b.onclick = () => escolherCapaCapitulo(acha(b.dataset.capa))));
   $$('#caps [data-ed]').forEach((b) => (b.onclick = () => window.editarCapitulo(acha(b.dataset.ed))));
   $$('#caps [data-del]').forEach((b) => (b.onclick = async () => {
     const c = acha(b.dataset.del);
     if (await excluir('capitulos', 'id', c.id, () => carregarCapitulos(o), `Excluir o capítulo ${c.numero}? As páginas enviadas também serão apagadas.`))
       apagarArquivos(c.paginas).catch(() => {});
   }));
+}
+
+// Capa do capítulo no app: a equipe escolhe a página e o ponto do recorte (quadrado).
+// Sem escolha, o app usa a capa automática (o melhor pedaço do começo/meio do capítulo).
+async function escolherCapaCapitulo(c) {
+  if (!c.paginas?.length) return toast('Este capítulo não tem páginas.');
+  const { data: atual } = await sb.from('capitulo_miniaturas').select('url, y').eq('capitulo_id', c.id).maybeSingle();
+  let url = atual?.url && c.paginas.includes(atual.url) ? atual.url : c.paginas[Math.min(1, c.paginas.length - 1)];
+  let y = atual ? Number(atual.y) : 0.3;
+  $('#modal-box').classList.add('largo');
+  $('#modal-box').innerHTML = `<h3>Capa do capítulo ${esc(c.numero)}</h3>
+    <p class="dica">Escolha a página e arraste o controle para escolher o pedaço que aparece na lista de capítulos do app.
+      ${atual ? '<b>Esta capa já foi definida</b> (pela equipe ou pelo app).' : 'Ainda sem capa definida — o app escolhe sozinho.'}</p>
+    <div class="capa-cap">
+      <div class="capa-cap-paginas">${c.paginas.map((p, i) => `<button type="button" class="capa-cap-pag" data-i="${i}" title="Página ${i + 1}"><img src="${esc(p)}" loading="lazy" decoding="async"/><span>${i + 1}</span></button>`).join('')}</div>
+      <div class="capa-cap-lado">
+        <div class="capa-cap-previa" id="cc-previa"></div>
+        <label>Posição do recorte<input type="range" id="cc-y" min="0" max="100" step="1"/></label>
+        <small>Assim aparece no app (quadrado ao lado do número do capítulo).</small>
+      </div>
+    </div>
+    <div class="modal-acoes">
+      <button class="btn" id="cc-auto" title="Apaga a escolha; o app calcula de novo">Usar automática</button>
+      <button class="btn" id="cancelar">Cancelar</button>
+      <button class="btn primario" id="cc-salvar">Salvar capa</button>
+    </div>`;
+  $('#modal').classList.remove('hidden');
+  const desenhar = () => {
+    const pv = $('#cc-previa');
+    pv.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+    pv.style.backgroundPosition = `50% ${Math.round(y * 100)}%`;
+    $('#cc-y').value = Math.round(y * 100);
+    $$('.capa-cap-pag').forEach((b) => b.classList.toggle('sel', c.paginas[b.dataset.i] === url));
+  };
+  $$('.capa-cap-pag').forEach((b) => (b.onclick = () => { url = c.paginas[b.dataset.i]; y = 0.3; desenhar(); }));
+  $('#cc-y').oninput = (e) => { y = Number(e.target.value) / 100; desenhar(); };
+  $('#cancelar').onclick = fecharModal;
+  $('#cc-salvar').onclick = async () => {
+    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, criado_em: new Date().toISOString() });
+    if (erro(error)) return;
+    toast('Capa do capítulo salva 🌸'); fecharModal();
+  };
+  $('#cc-auto').onclick = async () => {
+    const { error } = await sb.from('capitulo_miniaturas').delete().eq('capitulo_id', c.id);
+    if (erro(error)) return;
+    toast('Pronto! O app vai escolher a capa sozinho.'); fecharModal();
+  };
+  desenhar();
+  if (window.lucide) lucide.createIcons();
 }
 
 function verCapitulo(c) {
