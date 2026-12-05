@@ -529,8 +529,8 @@ private fun ItemComentario(
                     contentAlignment = Alignment.Center,
                 ) { Text("⚠️ Spoiler — toque para ver", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(10.dp)) }
             }
-            // 👍 👎 Responder Apagar
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 👍 👎 Responder Apagar — em fileira que quebra linha inteira (antes "Apagar" virava uma letra por linha nas respostas)
+            FlowRow(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.Center) {
                 fun votar(v: Int) {
                     if (!Estado.logado) { Estado.pedirLogin("entrar", "Entre para votar."); return }
                     val novoVoto = if (k.meu_voto == v) 0 else v
@@ -549,11 +549,11 @@ private fun ItemComentario(
                 }
                 if (podeApagar) Text(
                     if (confirmar) "Apagar?" else "Apagar",
-                    Modifier.padding(start = 4.dp).toque {
+                    Modifier.align(Alignment.CenterVertically).toque {
                         if (!confirmar) { confirmar = true; return@toque }
                         escopo.launch { runCatching { ComentariosRepo.apagar(k.id) }.onSuccess { aoMudar(null) }.onFailure { Estado.avisar(msgErro(it)) } }
                     }.padding(6.dp),
-                    fontSize = 12.sp, color = if (confirmar) Color(0xFFFF6F8F) else Color(0xFF6E6A73),
+                    fontSize = 12.sp, color = if (confirmar) Color(0xFFFF6F8F) else Color(0xFF6E6A73), maxLines = 1, softWrap = false,
                 )
             }
         }
@@ -562,8 +562,8 @@ private fun ItemComentario(
 
 @Composable
 private fun Acao(icone: androidx.compose.ui.graphics.vector.ImageVector, texto: String, ativo: Boolean, onClick: () -> Unit) {
-    Row(Modifier.padding(end = 14.dp).apertar(0.88f, onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(end = 12.dp).apertar(0.88f, onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icone, null, Modifier.size(18.dp), tint = if (ativo) Rosa else Color(0xFFB0ACB5))
-        Text(" $texto", fontSize = 13.sp, color = if (ativo) Rosa2 else Color(0xFFB0ACB5))
+        Text(" $texto", fontSize = 13.sp, color = if (ativo) Rosa2 else Color(0xFFB0ACB5), maxLines = 1, softWrap = false)
     }
 }

@@ -146,6 +146,11 @@ class InicioVM : ViewModel() {
         if (!Estado.logado) { paraVoce = emptyList(); return }
         viewModelScope.launch { paraVoce = runCatching { Repo.recomendados(tipo, 12) }.getOrDefault(emptyList()) }
     }
+    /** "Não me interessa": tira da fileira na hora e avisa o banco (a próxima recomendação já leva em conta). */
+    fun ocultar(id: Long) {
+        paraVoce = paraVoce.filterNot { it.first.id == id }
+        viewModelScope.launch { runCatching { Repo.naoMeInteressa(id) } }
+    }
     fun perfilMudou() { if (perfilDasRecomendacoes != Estado.perfilAtual?.id) carregarParaVoce() }
 
     fun trocarTipo(t: String) {
@@ -307,7 +312,7 @@ fun TelaInicio(nav: NavController) {
                             },
                         ) { p -> abrirLink(ctx, nav, p.link) }
                         ItemGrade.Lendo -> TodoMundoLendo(vm.maisLidas, nav)
-                        ItemGrade.ParaVoce -> FeitoParaVoce(vm.paraVoce, nav)
+                        ItemGrade.ParaVoce -> FeitoParaVoce(vm.paraVoce, nav) { id -> vm.ocultar(id); Estado.avisar("Certo! Não vamos mais sugerir essa obra.") }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
@@ -515,7 +520,7 @@ private fun TodoMundoLendo(obras: List<Obra>, nav: NavController) {
 
 /** "Feito para você": recomendações do perfil (gosto pelas categorias + quem lê o mesmo também lê). */
 @Composable
-private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController) {
+private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController, aoOcultar: (Long) -> Unit) {
     val perfil = Estado.perfilAtual
     Column(Modifier.padding(top = 22.dp, bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -534,8 +539,25 @@ private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController) {
             contentPadding = PaddingValues(horizontal = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            items(itens, key = { it.first.id }) { (o, _) ->
-                Box(Modifier.width(104.dp)) { CartaoCapa(o, mostrarRodape = false) { nav.navigate("obra/${o.id}") } }
+            items(itens, key = { it.first.id }) { (o, motivo) ->
+                // cada capa mostra o porquê da sugestão; o ✕ é o "não me interessa"
+                Column(Modifier.width(104.dp).animateItem()) {
+                    Box {
+                        CartaoCapa(o, mostrarRodape = false) { nav.navigate("obra/${o.id}") }
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(30.dp).toque { aoOcultar(o.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(20.dp).clip(CircleShape).background(Color(0xA6000000)), contentAlignment = Alignment.Center) {
+                                Text("×", fontSize = 13.sp, lineHeight = 13.sp, color = Color.White)
+                            }
+                        }
+                    }
+                    if (motivo.isNotBlank()) Text(
+                        motivo, Modifier.padding(top = 3.dp), fontSize = 10.5.sp, lineHeight = 13.sp, color = IndigoTexto,
+                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

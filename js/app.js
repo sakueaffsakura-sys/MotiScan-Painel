@@ -2011,7 +2011,7 @@ async function escolherCapaCapitulo(c) {
   $('#cc-y').oninput = (e) => { y = Number(e.target.value) / 100; desenhar(); };
   $('#cancelar').onclick = fecharModal;
   $('#cc-salvar').onclick = async () => {
-    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, criado_em: new Date().toISOString() });
+    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, manual: true, criado_em: new Date().toISOString() });
     if (erro(error)) return;
     toast('Capa do capítulo salva 🌸'); fecharModal();
   };

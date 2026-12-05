@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -29,8 +30,8 @@ import kotlin.math.sqrt
  *
  * Antes a miniatura era sempre a 1ª página — quase sempre a página de créditos da scan.
  * Agora o app olha algumas páginas do começo/meio do capítulo (pula créditos do início e do fim),
- * procura o quadrado com mais "coisa acontecendo" (contraste, contornos e cor; fundo branco liso,
- * tela preta e balão de texto valem menos) e recorta ali.
+ * procura o quadrado com o ROSTO e a EXPRESSÃO do personagem (pele enquadrada + olhos/boca + contraste;
+ * fundo branco, tela preta, balão de texto e corpo de muito perto valem menos) e recorta ali.
  *
  * A primeira pessoa que abrir a obra calcula e manda para o banco; todo mundo depois já recebe pronto.
  * Se a equipe escolheu a capa no painel (botão 🖼 do capítulo), vale a escolha da equipe.
@@ -73,7 +74,7 @@ object Miniaturas {
         if (n <= 2) return listOf(0)
         // mesmo critério para todas as obras (picante só fica registrado para ajustes futuros)
         @Suppress("UNUSED_VARIABLE") val p = picante
-        val fr = listOf(0.15, 0.33, 0.5)
+        val fr = listOf(0.12, 0.25, 0.4, 0.55)
         return fr.map { (n * it).toInt().coerceIn(1, n - 2) }.distinct()
     }
 
@@ -116,11 +117,24 @@ object Miniaturas {
         return notaPx(px, w, 0, lado)
     }
 
-    /** Nota de um quadrado: contraste + contornos + cor, menos fundo liso branco/preto. */
+    /** Pele de personagem (anime/manhwa: tons pêssego claros até morenos). */
+    private fun ehPele(r: Int, g: Int, b: Int): Boolean {
+        if (r < 90 || r <= g || r <= b) return false
+        val claro = r > 200 && g > 165 && b > 130 && r - b in 18..95 && r - g in 6..60
+        val medio = r > 120 && g > 70 && b > 45 && r - g in 12..80 && g >= b - 5 && r - b in 25..130
+        return claro || medio
+    }
+
+    /**
+     * Nota de um quadrado, focada no ROSTO e na EXPRESSÃO do personagem:
+     *  - quanto de pele aparece (rosto enquadrado ≈ 20–45% do quadrado; muito mais que isso é corpo de perto e perde ponto);
+     *  - traços escuros e cores fortes grudados na pele (olhos, sobrancelhas, boca, rubor) valem muito;
+     *  - contraste e contornos ajudam; fundo branco liso, tela preta e balão de fala perdem ponto.
+     */
     private fun notaPx(px: IntArray, w: Int, topo: Int, lado: Int): Double {
-        val s = max(1, w / 32)
+        val s = max(1, w / 40)
         var n = 0; var soma = 0.0; var soma2 = 0.0; var bordas = 0.0; var cor = 0.0
-        var brancos = 0; var pretos = 0
+        var brancos = 0; var pretos = 0; var pele = 0; var tracos = 0; var olhos = 0
         var y = topo
         while (y < topo + lado - s) {
             var x = 0
@@ -129,13 +143,23 @@ object Miniaturas {
                 val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255
                 val l = 0.299 * r + 0.587 * g + 0.114 * b
                 val pd = px[y * w + x + s]; val pb = px[(y + s) * w + x]
-                val ld = 0.299 * ((pd shr 16) and 255) + 0.587 * ((pd shr 8) and 255) + 0.114 * (pd and 255)
-                val lb = 0.299 * ((pb shr 16) and 255) + 0.587 * ((pb shr 8) and 255) + 0.114 * (pb and 255)
+                val rd = (pd shr 16) and 255; val gd = (pd shr 8) and 255; val bd = pd and 255
+                val rb = (pb shr 16) and 255; val gb = (pb shr 8) and 255; val bb = pb and 255
+                val ld = 0.299 * rd + 0.587 * gd + 0.114 * bd
+                val lb = 0.299 * rb + 0.587 * gb + 0.114 * bb
                 bordas += abs(l - ld) + abs(l - lb)
                 cor += abs(r - g) + abs((r + g) / 2.0 - b)
                 soma += l; soma2 += l * l; n++
                 if (l > 232) brancos++
                 if (l < 22) pretos++
+                val aquiPele = ehPele(r, g, b)
+                if (aquiPele) pele++
+                // traço escuro encostado na pele = olho, sobrancelha, boca
+                val vizPele = ehPele(rd, gd, bd) || ehPele(rb, gb, bb)
+                if (!aquiPele && l < 75 && vizPele) tracos++
+                // cor forte (íris, rubor, lábios) encostada na pele
+                val sat = max(r, max(g, b)) - minOf(r, minOf(g, b))
+                if (!aquiPele && sat > 70 && l in 40.0..210.0 && vizPele) olhos++
                 x += s
             }
             y += s
@@ -145,10 +169,18 @@ object Miniaturas {
         val desvio = sqrt(max(0.0, soma2 / n - media * media))
         val fb = brancos.toDouble() / n
         val fp = pretos.toDouble() / n
-        var nota = desvio / 50.0 + (bordas / n) / 22.0 + (cor / n) / 70.0
-        nota -= max(0.0, fb - 0.35) * 3.2   // muito branco: fundo vazio ou balão de fala
-        nota -= max(0.0, fp - 0.45) * 3.2   // muito preto: transição de cena
-        if (desvio < 14) nota -= 1.5        // quase liso
+        val fPele = pele.toDouble() / n
+        val fTraco = tracos.toDouble() / n
+        val fOlho = olhos.toDouble() / n
+        // rosto bem enquadrado: pele perto de 32% do quadrado
+        val rosto = exp(-((fPele - 0.32) / 0.17).let { it * it })
+        var nota = 2.2 * rosto + minOf(fTraco, 0.12) * 22.0 + minOf(fOlho, 0.08) * 18.0
+        nota += desvio / 70.0 + (bordas / n) / 30.0 + (cor / n) / 120.0
+        if (fPele < 0.06) nota -= 1.2                 // sem ninguém no quadro
+        nota -= max(0.0, fPele - 0.6) * 5.0           // corpo de muito perto, sem rosto
+        nota -= max(0.0, fb - 0.4) * 3.2              // fundo vazio ou balão de fala
+        nota -= max(0.0, fp - 0.45) * 3.2             // transição preta
+        if (desvio < 14) nota -= 1.5                  // quase liso
         return nota
     }
 }

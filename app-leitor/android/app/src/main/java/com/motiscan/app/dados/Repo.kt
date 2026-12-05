@@ -146,6 +146,12 @@ object Repo {
         return naOrdem(ids, tipo).take(qtd)
     }
 
+    /** "Não me interessa": a obra some das recomendações e os gêneros dela pesam menos. */
+    suspend fun naoMeInteressa(obraId: Long) {
+        val perfil = Estado.perfilAtual ?: return
+        Api.inserir("recomendacoes_ocultas", buildJsonObject { put("perfil_id", perfil.id); put("obra_id", obraId) }, conflito = "perfil_id,obra_id")
+    }
+
     /** "Feito para você": recomendações do perfil atual, com o motivo de cada uma. */
     suspend fun recomendados(tipo: String? = null, qtd: Int = 12, excluir: Collection<Long> = emptyList()): List<Pair<Obra, String>> {
         if (Api.sessao == null) return emptyList()
