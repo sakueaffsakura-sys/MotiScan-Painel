@@ -24,6 +24,7 @@ data class Obra(
     val capa_url: String? = null,
     val banner_url: String? = null,
     val tipo: String = "manhwa",
+    val publico: String = "shoujo",
     val status: String = "em_andamento",
     val classificacao: String = "livre",
     val categoria_ids: List<Long> = emptyList(),
@@ -38,6 +39,8 @@ data class Obra(
     val capitulos: List<Contagem> = emptyList(),
 ) {
     val totalCaps: Long get() = capitulos.firstOrNull()?.count ?: 0L
+    /** Se a obra entra na aba [k] (manhwa/manga/manhua mostram só shoujo; "yaoi" mostra as yaoi). */
+    fun combina(k: String): Boolean = if (k == "yaoi") publico == "yaoi" else tipo == k && publico != "yaoi"
 }
 
 @Serializable
@@ -182,8 +185,12 @@ object Prefs {
 
 // ===================== Utilidades =====================
 
-val TIPOS = listOf("manhwa" to "Manhwa", "manga" to "Mangá", "manhua" to "Manhua")
-val NOME_TIPO = mapOf("manhwa" to "Manhwa", "manga" to "Mangá", "manhua" to "Manhua", "webtoon" to "Webtoon", "novel" to "Novel")
+val TIPOS = listOf("manhwa" to "Manhwa", "manga" to "Mangá", "manhua" to "Manhua", "yaoi" to "Yaoi")
+val NOME_TIPO = mapOf("manhwa" to "Manhwa", "manga" to "Mangá", "manhua" to "Manhua", "webtoon" to "Webtoon", "novel" to "Novel", "yaoi" to "Yaoi")
+
+/** Filtro do banco para cada aba: as abas de formato mostram só shoujo; a aba Yaoi mostra as obras yaoi (BL). */
+fun filtroTipo(tipo: String): Array<Pair<String, String>> =
+    if (tipo == "yaoi") arrayOf("publico" to "eq.yaoi") else arrayOf("tipo" to "eq.$tipo", "publico" to "neq.yaoi")
 const val POR_PAG = 24
 const val LINK_WEB = "https://sakueaffsakura-sys.github.io/MotiScan-Painel/app-leitor/www/#obra/"
 

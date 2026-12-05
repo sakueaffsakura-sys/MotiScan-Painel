@@ -26,7 +26,7 @@ import java.io.FileOutputStream
 import java.time.Instant
 import kotlin.random.Random
 
-const val CAMPOS = "id,titulo,titulo_original,capa_url,banner_url,tipo,status,classificacao,categoria_ids,descricao,autor,artista,visualizacoes,ultimo_cap_em,ultimo_cap_num,destaque,nota,capitulos(count)"
+const val CAMPOS = "id,titulo,titulo_original,capa_url,banner_url,tipo,publico,status,classificacao,categoria_ids,descricao,autor,artista,visualizacoes,ultimo_cap_em,ultimo_cap_num,destaque,nota,capitulos(count)"
 
 /** Consultas ao banco. */
 object Repo {
@@ -36,7 +36,7 @@ object Repo {
         Api.lista<Obra>("obras", "select" to CAMPOS, *f, "order" to ordem, "offset" to de.toString(), "limit" to qtd.toString())
 
     suspend fun destaques(tipo: String?): List<Obra> {
-        val f: Array<Pair<String, String>> = if (tipo != null) arrayOf("tipo" to "eq.$tipo") else emptyArray()
+        val f: Array<Pair<String, String>> = if (tipo != null) filtroTipo(tipo) else emptyArray()
         return obras(*f, ordem = "destaque.desc,visualizacoes.desc", qtd = 10)
     }
 
@@ -48,7 +48,7 @@ object Repo {
         val slides = runCatching {
             Api.lista<Slide>("vitrine", "select" to "id,obra_id,titulo_png,imagem_url,subtitulo,selos,obras($CAMPOS)", "ativo" to "eq.true", "order" to "ordem.asc,id.asc")
         }.getOrDefault(emptyList())
-            .filter { it.obras != null && (tipo == null || it.obras.tipo == tipo) }
+            .filter { it.obras != null && (tipo == null || it.obras.combina(tipo)) }
             .map { ItemVitrine(it.obras!!, it.titulo_png?.takeIf { t -> t.isNotBlank() }, it.imagem_url?.takeIf { t -> t.isNotBlank() }, it.subtitulo?.takeIf { t -> t.isNotBlank() }, it.selos.filter { s -> s.isNotBlank() }) }
         return slides.ifEmpty { destaques(tipo).map { ItemVitrine(it) } }
     }
@@ -93,7 +93,7 @@ object Repo {
     suspend fun obrasPorIds(ids: Collection<Long>, tipo: String? = null): List<Obra> {
         if (ids.isEmpty()) return emptyList()
         val f = mutableListOf("id" to "in.(${ids.joinToString(",")})")
-        if (tipo != null) f += "tipo" to "eq.$tipo"
+        if (tipo != null) f += filtroTipo(tipo)
         return obras(*f.toTypedArray(), ordem = "id.asc", qtd = 500)
     }
 
@@ -168,10 +168,10 @@ object Repo {
     }
 
     suspend fun aleatoria(tipo: String): Long? {
-        val n = Api.contar("obras", "tipo" to "eq.$tipo")
+        val n = Api.contar("obras", *filtroTipo(tipo))
         if (n <= 0) return null
         val pos = Random.nextLong(n)
-        return Api.lista<Obra>("obras", "select" to "id", "tipo" to "eq.$tipo", "order" to "id.asc", "offset" to pos.toString(), "limit" to "1").firstOrNull()?.id
+        return Api.lista<Obra>("obras", "select" to "id", *filtroTipo(tipo), "order" to "id.asc", "offset" to pos.toString(), "limit" to "1").firstOrNull()?.id
     }
 }
 
@@ -343,7 +343,7 @@ object Downloads {
                         if (!f.exists() || f.length() == 0L) baixarArquivo(url, f)
                         arquivos += f.absolutePath
                     }
-                    val b = Baixado(obra.id, obra.titulo, obra.capa_url, obra.tipo, cap.id, cap.numero, cap.titulo, arquivos, System.currentTimeMillis())
+                    val b = Baixado(obra.id, obra.titulo, obra.capa_url, if (obra.publico == "yaoi") "yaoi" else obra.tipo, cap.id, cap.numero, cap.titulo, arquivos, System.currentTimeMillis())
                     withContext(Dispatchers.Main) { itens[c.id] = b; progresso.remove(c.id); salvar() }
                     ok++
                 } catch (e: Exception) {

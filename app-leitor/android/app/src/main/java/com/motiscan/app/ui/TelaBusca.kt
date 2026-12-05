@@ -145,7 +145,7 @@ fun TelaBusca(nav: NavController) {
                     }
                 }
                 item { AbasTipoBusca(vm.tipo) { vm.tipo = it } }
-                val lista = res?.filter { vm.tipo.isBlank() || it.tipo == vm.tipo }
+                val lista = res?.filter { vm.tipo.isBlank() || it.combina(vm.tipo) }
                 when {
                     lista == null -> item { Carregando() }
                     lista.isEmpty() -> item { Vazio(Icons.Outlined.SearchOff, "Nada encontrado", "Tente outro nome ou procure pelas categorias.") }

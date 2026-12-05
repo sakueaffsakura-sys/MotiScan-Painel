@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
+import com.motiscan.app.dados.filtroTipo
 import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
 import com.motiscan.app.dados.POR_PAG
@@ -114,7 +115,7 @@ class InicioVM : ViewModel() {
     var destaques by mutableStateOf<List<ItemVitrine>>(emptyList()); private set
     var promos by mutableStateOf<List<Promo>>(emptyList()); private set
     var maisLidas by mutableStateOf<List<Obra>>(emptyList()); private set
-    val grade = GradeVM { de -> Repo.obras("tipo" to "eq.$tipo", ordem = "ultimo_cap_em.desc.nullslast,id.desc", de = de) }
+    val grade = GradeVM { de -> Repo.obras(*filtroTipo(tipo), ordem = "ultimo_cap_em.desc.nullslast,id.desc", de = de) }
 
     init { carregarTopo() }
 
@@ -122,7 +123,7 @@ class InicioVM : ViewModel() {
         viewModelScope.launch { destaques = runCatching { Repo.vitrine(tipo) }.getOrDefault(emptyList()) }
         viewModelScope.launch { promos = Repo.promos("topo") }
         viewModelScope.launch {
-            maisLidas = runCatching { Repo.obras("tipo" to "eq.$tipo", ordem = "visualizacoes.desc,ultimo_cap_em.desc.nullslast", qtd = 12) }.getOrDefault(emptyList())
+            maisLidas = runCatching { Repo.obras(*filtroTipo(tipo), ordem = "visualizacoes.desc,ultimo_cap_em.desc.nullslast", qtd = 12) }.getOrDefault(emptyList())
         }
     }
 
@@ -162,13 +163,15 @@ fun TelaInicio(nav: NavController) {
     Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         // COMIC MANGA NOVEL  ->  MANHWA MANGÁ MANHUA, logo à direita
         Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            TIPOS.forEach { (k, n) ->
-                Text(
-                    n.uppercase(), Modifier.padding(end = 13.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
-                    fontSize = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp, color = if (k == vm.tipo) Color.White else Inativo,
-                )
+            Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                TIPOS.forEach { (k, n) ->
+                    Text(
+                        n.uppercase(), Modifier.padding(end = 12.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
+                        fontSize = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp,
+                        color = if (k == vm.tipo) (if (k == "yaoi") Color(0xFFB9E0FF) else Color.White) else Inativo,
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
             Column(Modifier.toque { nav.aba("destaques") }, horizontalAlignment = Alignment.End) {
                 Text("MotiScan", fontSize = 15.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = Color.White)
                 Text("Shoujo", Modifier.padding(end = 2.dp), fontSize = 7.sp, lineHeight = 7.5.sp, color = Color.White)
@@ -342,9 +345,9 @@ private fun Atalhos(nav: NavController) {
 fun TelaLista(nav: NavController, qual: String) {
     val tipo = Estado.tipo
     val (titulo, filtros, ordem) = when (qual) {
-        "completos" -> Triple("Completos", arrayOf("tipo" to "eq.$tipo", "status" to "eq.completo"), "visualizacoes.desc")
-        "alta" -> Triple("Em alta", arrayOf("tipo" to "eq.$tipo"), "visualizacoes.desc")
-        else -> Triple("Novos capítulos", arrayOf("tipo" to "eq.$tipo"), "ultimo_cap_em.desc.nullslast,id.desc")
+        "completos" -> Triple("Completos", arrayOf(*filtroTipo(tipo), "status" to "eq.completo"), "visualizacoes.desc")
+        "alta" -> Triple("Em alta", filtroTipo(tipo), "visualizacoes.desc")
+        else -> Triple("Novos capítulos", filtroTipo(tipo), "ultimo_cap_em.desc.nullslast,id.desc")
     }
     val vm: GradeVM = viewModel(key = "lista-$qual-$tipo") { GradeVM { de -> Repo.obras(*filtros, ordem = ordem, de = de) } }
     TelaGradeSimples(nav, titulo, NOME_TIPO[tipo], vm)

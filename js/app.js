@@ -141,7 +141,7 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
     btn.disabled = false; btn.textContent = 'Salvar';
   };
 }
-function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo', 'modal-cap'); }
+function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo', 'modal-cap', 'modal-busca', 'modo-yaoi'); }
 // não fecha a janela no meio de um envio (botão desativado = salvando)
 const modalOcupado = () => !!$('#modal-box').querySelector('#salvar:disabled, #ec-salvar:disabled, #ani-importar:disabled, #bm-importar:disabled');
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !modalOcupado()) fecharModal(); });
@@ -323,12 +323,16 @@ async function paginaPainel() {
       <div class="acoes">${acoes.map(([a, n, ic, mais]) => `
         <button class="acao" data-acao="${a}"><span class="ic"><i data-lucide="${ic}"></i>${mais ? '<i data-lucide="plus" class="mais"></i>' : ''}</span>${n}</button>`).join('')}
       </div></div>
+    <div class="caixa caixa-ativ" id="caixa-ativ"><h2><i data-lucide="chart-column"></i> Atividade dos últimos 14 dias</h2>
+      <div class="ativ-abas">${SERIES_ATIV.map(([k, n, ic], i) => `<button type="button" class="ativ-aba ${i ? '' : 'ativa'}" data-ativ="${k}"><i data-lucide="${ic}"></i>${n}<b id="t-${k}">…</b></button>`).join('')}</div>
+      <div class="grafico" id="grafico"><p class="vazio">Carregando…</p></div></div>
     <div class="duas">
       <div class="caixa"><h2><i data-lucide="sparkles"></i> Últimas obras</h2><div id="ultimas" class="lista"><p class="vazio">Carregando…</p></div></div>
       <div class="caixa"><h2><i data-lucide="shield-alert"></i> Aguardando moderação</h2><div id="pendentes" class="lista"><p class="vazio">Carregando…</p></div></div>
     </div>
     ${caixaApp()}`;
   carregarCaixaApp();
+  carregarAtividade();
   const novos = { obra: () => formObra(), cat: () => formCategoria(), anuncio: () => formAnuncio() };
   $$('[data-acao]').forEach((b) => (b.onclick = () => {
     const [tipo, alvo] = b.dataset.acao.split(':');
@@ -364,6 +368,29 @@ async function paginaPainel() {
         <small>${esc(m.subtitulo || curto(m.conteudo, 50))} · por ${esc(m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo')}</small></div>
       <span class="tag tag-${esc(m.tipo)}">${esc((TIPOS_MOD[m.tipo] || [m.tipo])[0])}</span></a>`).join('')
     : '<p class="vazio">Tudo limpo por aqui ✨</p>';
+}
+
+// gráfico de barras simples (sem biblioteca): uma barra por dia
+const SERIES_ATIV = [['capitulos', 'Capítulos', 'layers'], ['leitores', 'Novos leitores', 'user-plus'], ['gastas', 'Gemas gastas', 'gem'], ['checkins', 'Check-ins', 'calendar-check']];
+async function carregarAtividade() {
+  const { data, error } = await sb.rpc('painel_atividade', { p_dias: 14 });
+  if (!$('#grafico')) return;
+  if (error || !data?.serie) { $('#caixa-ativ').remove(); return; } // banco antigo ou sem permissão: some sem quebrar o Painel
+  const serie = data.serie;
+  SERIES_ATIV.forEach(([k]) => { const el = $('#t-' + k); if (el) el.textContent = serie.reduce((t, d) => t + Number(d[k] || 0), 0).toLocaleString('pt-BR'); });
+  const desenhar = (k) => {
+    const max = Math.max(1, ...serie.map((d) => Number(d[k] || 0)));
+    const hoje = serie[serie.length - 1]?.dia;
+    $('#grafico').innerHTML = `<div class="barras">${serie.map((d) => {
+      const v = Number(d[k] || 0), dt = new Date(d.dia + 'T12:00:00');
+      return `<div class="dia ${d.dia === hoje ? 'hoje' : ''}" title="${dt.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}: ${v.toLocaleString('pt-BR')}">
+        <span class="valor">${v ? v.toLocaleString('pt-BR') : ''}</span>
+        <i class="barra-dia serie-${k}" style="height:${Math.max(v ? 6 : 2, Math.round((v / max) * 100))}%"></i>
+        <small>${d.dia === hoje ? 'hoje' : dt.toLocaleDateString('pt-BR', { day: '2-digit' })}</small></div>`;
+    }).join('')}</div>`;
+  };
+  $$('[data-ativ]').forEach((b) => (b.onclick = () => { $$('[data-ativ]').forEach((x) => x.classList.toggle('ativa', x === b)); desenhar(b.dataset.ativ); }));
+  desenhar('capitulos');
 }
 
 function saudacao() { const h = new Date().getHours(); return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
@@ -515,6 +542,8 @@ function formSlide(v, obras, slides) {
 // ================= GEMAS =================
 async function paginaGemas() {
   $('#pagina').innerHTML = `${cabecalho('Gemas', 'Capítulos pagos com gemas no app. O preço de cada capítulo fica na obra › Capítulos. Aqui você dá gemas aos leitores e monta os pacotes.', '<button class="btn btn-primario" id="novo-pacote">+ Novo pacote</button>', 'gem')}
+    <div class="resumo-us resumo-gemas" id="g-resumo">${[['circulando', 'Gemas com leitores', 'gem'], ['gastas_7d', 'Gastas em 7 dias', 'lock-open'], ['dadas_7d', 'Dadas pela equipe (7d)', 'gift'], ['checkins_7d', 'Check-ins (7d)', 'calendar-check'], ['desbloqueios_7d', 'Capítulos desbloqueados (7d)', 'book-heart']]
+      .map(([k, n, ic]) => `<div class="resumo-item r-g-${k}"><i data-lucide="${ic}"></i><span><b id="gr-${k}">…</b>${n}</span></div>`).join('')}</div>
     <div class="duas">
       <div class="caixa"><h2><i data-lucide="gift"></i> Dar ou tirar gemas</h2>
         <label>Leitor (e-mail)<input id="g-email" list="g-emails" placeholder="email@exemplo.com" autocomplete="off"/></label><datalist id="g-emails"></datalist>
@@ -542,6 +571,10 @@ async function paginaGemas() {
     sb.from('pacotes_gemas').select('*').order('ordem').order('gemas'),
   ]);
   if (!$('#g-saldos')) return; // saiu da página
+  sb.rpc('painel_atividade', { p_dias: 7 }).then(({ data: at }) => {
+    if (!at?.gemas) return $('#g-resumo')?.remove();
+    Object.entries(at.gemas).forEach(([k, v]) => { const el = $('#gr-' + k); if (el) el.textContent = Number(v).toLocaleString('pt-BR'); });
+  });
   // nomes só de quem aparece nas listas (antes baixava até 1000 perfis e quem passasse disso sumia)
   const idsQuem = [...new Set([...(carts || []).map((c) => c.user_id), ...(trans || []).flatMap((t) => [t.user_id, t.por]).filter(Boolean)])];
   const { data: perfis } = idsQuem.length ? await sb.from('perfis').select('id, nome, email').in('id', idsQuem) : { data: [] };
@@ -1909,6 +1942,14 @@ async function paginaModerado() {
 }
 
 // ---------- Ver um item da fila ----------
+// nomes que a equipe entende, no lugar dos nomes das colunas do banco
+const NOMES_CAMPOS = {
+  titulo: 'Título', titulo_original: 'Título alternativo', descricao: 'Sinopse', capa_url: 'Capa', banner_url: 'Banner',
+  autor: 'Autor', artista: 'Artista', tipo: 'Tipo', status: 'Situação', classificacao: 'Classificação', publicacao: 'Publicação',
+  categoria_ids: 'Categorias', categoria_id: 'Categoria principal', generos: 'Gêneros', publico: 'Público', destaque: 'Destaque',
+  comentarios: 'Comentários', ano: 'Ano', nota: 'Nota', slug: 'Endereço (slug)', numero: 'Número', paginas: 'Páginas',
+  publicado: 'Publicado', preco: 'Preço (gemas)', miniatura: 'Miniatura',
+};
 async function verModeracao(m, decidir) {
   const [tn] = TIPOS_MOD[m.tipo] || [m.tipo];
   const quem = m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo';
@@ -1927,7 +1968,7 @@ async function verModeracao(m, decidir) {
     const img = (v) => (typeof v === 'string' && /^https?:\/\/.*\.(jpe?g|png|webp|gif|avif)/i.test(v) ? `<img src="${esc(v)}"/>` : '');
     const txt = (v) => (Array.isArray(v) ? `${v.length} itens` : v === null || v === undefined ? '—' : esc(typeof v === 'object' ? JSON.stringify(v) : String(v)));
     corpo = `<table class="dif"><thead><tr><th>Campo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>
-      ${Object.keys(m.dados).map((k) => `<tr><td><b>${esc(k)}</b></td><td>${img(m.antes?.[k]) || txt(m.antes?.[k])}</td><td>${img(m.dados[k]) || txt(m.dados[k])}</td></tr>`).join('')}</tbody></table>`;
+      ${Object.keys(m.dados).map((k) => `<tr><td><b>${esc(NOMES_CAMPOS[k] || k)}</b></td><td>${img(m.antes?.[k]) || txt(m.antes?.[k])}</td><td>${img(m.dados[k]) || txt(m.dados[k])}</td></tr>`).join('')}</tbody></table>`;
   } else corpo = `<p>${esc(m.conteudo || 'Sem conteúdo.')}</p>`;
 
   $('#modal-box').classList.add('largo', 'modal-cap');
@@ -2015,6 +2056,44 @@ $('#sino').onclick = () => (location.hash = 'moderado');
 $('#usuario').onclick = (e) => { e.stopPropagation(); $('#dropdown').classList.toggle('hidden'); };
 document.addEventListener('click', () => $('#dropdown').classList.add('hidden'));
 $('#fundo-menu').onclick = () => $('#sidebar').classList.remove('aberta');
+
+// ================= Busca rápida (Ctrl+K) =================
+function abrirBuscaRapida() {
+  if (!usuarioAtual) return;
+  $('#modal-box').innerHTML = `<div class="br-campo"><i data-lucide="search"></i><input id="br-txt" placeholder="Título da obra${ehAdmin() ? ', nome ou e-mail do leitor' : ''}…" autocomplete="off"/><kbd>Esc</kbd></div>
+    <div id="br-res" class="br-res"><p class="br-dica">Digite pelo menos 2 letras ✿ <span>Enter abre o primeiro resultado</span></p></div>`;
+  $('#modal-box').classList.add('modal-busca');
+  $('#modal').classList.remove('hidden');
+  const txt = $('#br-txt'); txt.focus();
+  let tm, vez = 0;
+  const buscar = async () => {
+    const t = txt.value.trim().replace(/[,()"\\%*]/g, ' ').trim();
+    if (t.length < 2) return;
+    const minha = ++vez;
+    const [{ data: obras }, { data: us }] = await Promise.all([
+      sb.from('obras').select('id, titulo, capa_url, publicacao, publico').or(`titulo.ilike.%${t}%,titulo_original.ilike.%${t}%`).order('visualizacoes', { ascending: false }).limit(8),
+      ehAdmin() ? sb.from('perfis').select('id, nome, email, cargo').or(`nome.ilike.%${t}%,email.ilike.%${t}%`).limit(5) : Promise.resolve({ data: [] }),
+    ]);
+    if (minha !== vez || !$('#br-res')) return; // chegou uma busca mais nova
+    const itens = [
+      ...(obras || []).map((o) => `<a class="br-item" href="#obra/${o.id}"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/>
+        <span><b>${esc(o.titulo)}</b><small>Obra · ${esc(PUBLICACAO[o.publicacao]?.[0] || '')}${o.publico === 'yaoi' ? ' · 💙 Yaoi' : ''}</small></span><i data-lucide="corner-down-left"></i></a>`),
+      ...(us || []).map((u) => `<a class="br-item" href="#usuarios" data-email="${esc(u.email || '')}"><span class="avatar pq">${esc((u.nome || u.email || '?')[0].toUpperCase())}</span>
+        <span><b>${esc(u.nome || u.email)}</b><small>Leitor · ${esc(u.email || '')} · ${esc(u.cargo)}</small></span><i data-lucide="corner-down-left"></i></a>`),
+    ];
+    $('#br-res').innerHTML = itens.length ? itens.join('') : '<p class="vazio">Nada encontrado.</p>';
+    $$('.br-item').forEach((a) => (a.onclick = () => {
+      fecharModal(); $('#modal-box').classList.remove('modal-busca');
+      if (a.dataset.email !== undefined) setTimeout(() => { const b = $('#busca'); if (b) { b.value = a.dataset.email; b.dispatchEvent(new Event('input')); } }, 400);
+    }));
+  };
+  txt.oninput = () => { clearTimeout(tm); tm = setTimeout(buscar, 250); };
+  txt.onkeydown = (e) => { if (e.key === 'Enter') $('.br-item')?.click(); };
+}
+$('#busca-rapida').onclick = abrirBuscaRapida;
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('#tela-app').classList.contains('hidden')) { e.preventDefault(); abrirBuscaRapida(); }
+});
 
 // ================= Início =================
 petalas();
