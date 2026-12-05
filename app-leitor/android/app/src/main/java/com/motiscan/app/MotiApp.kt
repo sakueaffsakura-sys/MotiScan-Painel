@@ -24,8 +24,12 @@ class MotiApp : Application(), ImageLoaderFactory {
     // carregador de imagens: guarda capas e páginas em cache no aparelho
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient(Api.http)
-        .crossfade(true)
+        .crossfade(160)
         .respectCacheHeaders(false)
+        // até 25% da memória para imagens já abertas: voltar a uma tela não baixa de novo
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
+        // capas em JPEG sem transparência usam metade da memória
+        .allowRgb565(true)
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("imagens")).maxSizeBytes(400L * 1024 * 1024).build() }
         .build()
 }

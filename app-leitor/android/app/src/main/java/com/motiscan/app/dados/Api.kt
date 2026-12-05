@@ -153,8 +153,11 @@ object Api {
             .firstNotNullOfOrNull { o[it]?.jsonPrimitive?.contentOrNull } ?: "Erro $codigo"
     }.getOrDefault("Erro $codigo")
 
-    suspend inline fun <reified T> lista(tabela: String, vararg q: Pair<String, String>): List<T> =
-        json.decodeFromString<List<T>>(pedir("GET", "/rest/v1/$tabela", q.toList()).first)
+    // a leitura do JSON roda fora da tela (listas grandes não travam a rolagem)
+    suspend inline fun <reified T> lista(tabela: String, vararg q: Pair<String, String>): List<T> {
+        val txt = pedir("GET", "/rest/v1/$tabela", q.toList()).first
+        return withContext(Dispatchers.Default) { json.decodeFromString<List<T>>(txt) }
+    }
 
     suspend fun contar(tabela: String, vararg q: Pair<String, String>): Long {
         val consulta = q.toList() + listOf("select" to "id", "limit" to "1")

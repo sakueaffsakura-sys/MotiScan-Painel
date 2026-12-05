@@ -163,7 +163,8 @@ private sealed interface ItemGrade {
 
 private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean, comParaVoce: Boolean = false): List<ItemGrade> {
     val lista = mutableListOf<ItemGrade>()
-    obras.forEachIndexed { i, o ->
+    // sem obra repetida (a mesma obra em duas páginas da lista derrubaria a grade)
+    obras.distinctBy { it.id }.forEachIndexed { i, o ->
         lista += ItemGrade.O(o)
         if (i == 5 && comLendo) lista += ItemGrade.Lendo
         if (i == 11 && comParaVoce) lista += ItemGrade.ParaVoce
@@ -238,7 +239,12 @@ fun TelaInicio(nav: NavController) {
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav) }
                 item(span = { GridItemSpan(maxLineSpan) }) { ContinuarLendo(nav) }
-                items(itens.size, span = { i -> if (itens[i] is ItemGrade.O) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
+                items(
+                    itens.size,
+                    key = { i -> when (val it2 = itens[i]) { is ItemGrade.O -> "o${it2.obra.id}"; is ItemGrade.P -> "promo"; ItemGrade.Lendo -> "lendo"; ItemGrade.ParaVoce -> "paravoce" } },
+                    contentType = { i -> if (itens[i] is ItemGrade.O) "capa" else "faixa" },
+                    span = { i -> if (itens[i] is ItemGrade.O) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
+                ) { i ->
                     when (val item = itens[i]) {
                         is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
                         is ItemGrade.P -> CarrosselPromo(

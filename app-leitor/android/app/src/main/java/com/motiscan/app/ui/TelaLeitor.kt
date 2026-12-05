@@ -43,6 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -148,6 +153,26 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     var denuncia by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
     val escopoLeitor = rememberCoroutineScope()
+    // ===== recursos do leitor: zoom, modo noturno, rolagem automática, pular página =====
+    LaunchedEffect(Unit) { AjustesLeitor.carregar() }
+    val zoom = remember(capId) { ZoomLeitor() }
+    var rolando by remember(capId) { mutableStateOf(false) }
+    var ajustes by remember { mutableStateOf(false) }
+    val densidade = androidx.compose.ui.platform.LocalDensity.current.density
+    val vista = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(AjustesLeitor.telaLigada) {
+        vista.keepScreenOn = AjustesLeitor.telaLigada
+        onDispose { vista.keepScreenOn = false }
+    }
+    LaunchedEffect(rolando) {
+        if (!rolando) return@LaunchedEffect
+        barras = false
+        while (rolando) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (!lista.canScrollForward) { rolando = false; break }
+            lista.scrollBy(AjustesLeitor.pixelsPorQuadro() * densidade / 2f)
+        }
+    }
     // tempo de leitura: [segundos ainda não enviados, maior página vista] e o momento da última ação da pessoa
     val tempo = remember(capId) { intArrayOf(0, 0) }
     val ultimaAcao = remember(capId) { longArrayOf(System.currentTimeMillis()) }
@@ -283,6 +308,15 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             }
         }
     }
+    // perto do fim: já busca o próximo capítulo e as primeiras páginas dele (abre na hora)
+    LaunchedEffect(lista, c, proximo) {
+        val cc = c ?: return@LaunchedEffect
+        val prox = proximo ?: return@LaunchedEffect
+        if (vm.offline || Estado.bloqueado(prox)) return@LaunchedEffect
+        snapshotFlow { (lista.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= cc.paginas.size - 3 }.first { it }
+        val pc = runCatching { Repo.capitulo(prox.id) }.getOrNull() ?: return@LaunchedEffect
+        pc.paginas.take(3).forEach { coil.Coil.imageLoader(ctxLeitor).enqueue(pedidoPagina(ctxLeitor, it, larguraTela)) }
+    }
     val progresso by remember {
         derivedStateOf {
             val total = lista.layoutInfo.totalItemsCount
@@ -295,7 +329,17 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             c != null -> LazyColumn(
                 state = lista,
                 modifier = Modifier.fillMaxSize().imePadding()
-                    .pointerInput(Unit) { detectTapGestures { if (!tecladoAberto) barras = !barras; ultimaAcao[0] = System.currentTimeMillis() } },
+                    .zoomDePinca(zoom) { vista.width.toFloat() }
+                    .graphicsLayer { scaleX = zoom.escala; scaleY = zoom.escala; translationX = zoom.deslocX }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = {
+                                ultimaAcao[0] = System.currentTimeMillis()
+                                if (rolando) rolando = false else if (!tecladoAberto) barras = !barras
+                            },
+                            onDoubleTap = { if (AjustesLeitor.toqueDuplo) { if (zoom.escala > 1.05f) zoom.reset() else zoom.escala = 2f } },
+                        )
+                    },
             ) {
                 items(c.paginas.size) { i ->
                     val p = c.paginas[i]
@@ -309,6 +353,9 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             }
             else -> Carregando(Modifier.align(Alignment.Center))
         }
+
+        // modo noturno: escurece as páginas (não bloqueia o toque)
+        if (AjustesLeitor.escurecer > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = AjustesLeitor.escurecer)))
 
         // linha de progresso
         Box(Modifier.fillMaxWidth(progresso).height(3.dp).background(Rosa).align(Alignment.TopStart))
@@ -356,14 +403,27 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                         fontSize = 12.sp, color = Mudo, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(Modifier.size(44.dp).toque { if (c != null && Estado.exigirLogin("Entre para enviar uma denúncia.")) denuncia = true }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Flag, "Denunciar", Modifier.size(22.dp))
+                // rolagem automática
+                Box(Modifier.size(40.dp).toque { if (c != null) rolando = !rolando }, contentAlignment = Alignment.Center) {
+                    Icon(if (rolando) Icons.Outlined.PauseCircle else Icons.Outlined.PlayCircle, "Rolagem automática", Modifier.size(24.dp))
+                }
+                // ajustes de leitura
+                Box(Modifier.size(40.dp).toque { ajustes = true }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Tune, "Ajustes de leitura", Modifier.size(22.dp))
+                }
+                Box(Modifier.size(40.dp).toque { if (c != null && Estado.exigirLogin("Entre para enviar uma denúncia.")) denuncia = true }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Flag, "Denunciar", Modifier.size(21.dp))
                 }
             }
         }
         AnimatedVisibility(barras && !tecladoAberto, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            Column(Modifier.fillMaxWidth().background(Color(0xF20B0509)).barraNavegacao()) {
+            // pular para a página
+            if (c != null) PularPagina(lista.firstVisibleItemIndex.coerceAtMost(c.paginas.size - 1), c.paginas.size) { p ->
+                escopoLeitor.launch { zoom.reset(); lista.scrollToItem(p) }
+            }
             Row(
-                Modifier.fillMaxWidth().background(Color(0xF20B0509)).barraNavegacao().padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
             ) {
                 BotaoLeitor("Anterior", anterior != null, antes = true) { anterior?.let(irPara) }
@@ -372,8 +432,10 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                 }
                 BotaoLeitor("Próximo", proximo != null, antes = false) { proximo?.let(irPara) }
             }
+            }
         }
     }
+    if (ajustes) FolhaAjustesLeitor { ajustes = false }
     folhaGemas?.let { alvo -> FolhaGemas(alvo, vm.todos, vm.capa ?: c?.paginas?.firstOrNull(), { folhaGemas = null }) { lib -> irDireto(lib) } }
     if (denuncia && c != null) FolhaDenuncia(c.obra_id, c.id, vm.obraTitulo) { denuncia = false }
 }

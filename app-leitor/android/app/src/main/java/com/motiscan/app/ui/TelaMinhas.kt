@@ -229,16 +229,24 @@ private fun LinhaObra(o: Obra, aba: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(start = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (o.visualizacoes > 1000) Chama()
-                Text(o.titulo, fontSize = 15.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(o.titulo, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
             }
             Text(NOME_TIPO[o.tipo] ?: "", fontSize = 12.sp, color = Mudo)
             val nl = Estado.naoLidos(o)
-            val sub = when {
-                nl > 0 -> "+$nl não lidos"
-                aba == "notificacoes" && recente(o.ultimo_cap_em, 7) -> "Cap. ${num(o.ultimo_cap_num)} saiu ${atras(o.ultimo_cap_em)}"
-                else -> ""
-            }
-            Text(sub, Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Lilas)
+            // "+63 Não lidos": número em índigo e o resto em cinza, como no modelo
+            Text(
+                buildAnnotatedString {
+                    when {
+                        nl > 0 -> { withStyle(SpanStyle(color = Lilas)) { append("+$nl") }; withStyle(SpanStyle(color = Mudo)) { append(" Não lidos") } }
+                        aba == "notificacoes" && recente(o.ultimo_cap_em, 7) -> {
+                            withStyle(SpanStyle(color = Lilas)) { append("Cap. ${num(o.ultimo_cap_num)}") }
+                            withStyle(SpanStyle(color = Mudo)) { append(" · ${atras(o.ultimo_cap_em)}") }
+                        }
+                        else -> {}
+                    }
+                },
+                Modifier.padding(top = 10.dp), fontSize = 12.sp,
+            )
         }
     }
 }
@@ -254,7 +262,7 @@ private fun LinhaLendo(o: Obra, editar: Boolean, nav: NavController, aoRemover: 
         Column(Modifier.weight(1f).padding(start = 11.dp).toque { nav.navigate("obra/${o.id}") }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (o.visualizacoes > 1000) Chama()
-                Text(o.titulo, fontSize = 15.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(o.titulo, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
             }
             Text(NOME_TIPO[o.tipo] ?: "", fontSize = 12.sp, color = Mudo)
             Text(
@@ -270,12 +278,13 @@ private fun LinhaLendo(o: Obra, editar: Boolean, nav: NavController, aoRemover: 
         } else {
             Column(Modifier.width(72.dp).toque { l.capitulo_id?.let { nav.navigate("ler/$it") } ?: nav.navigate("obra/${o.id}") }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Capítulo ${num(l.numero)}", Modifier.weight(1f), fontSize = 12.5.sp, color = MudoClaro, maxLines = 1)
-                    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp), tint = MudoClaro)
+                    Text("Capítulo ${num(l.numero)}", Modifier.weight(1f), fontSize = 12.5.sp, color = Color(0xFFDAD7DE), maxLines = 1)
+                    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp), tint = Color(0xFFDAD7DE))
                 }
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFF2B2730))) {
-                    Box(Modifier.fillMaxWidth(p).height(2.dp).background(GradienteHorizontal))
+                // barra de progresso índigo, como no modelo
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2E2D33))) {
+                    Box(Modifier.fillMaxWidth(p).height(3.dp).background(Color(0xFF5B54E8)))
                 }
             }
         }

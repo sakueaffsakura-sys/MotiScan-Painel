@@ -63,11 +63,19 @@ object Repo {
     suspend fun capituloMeta(id: Long): Capitulo? =
         Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,obra_id,created_at,miniatura,preco", "id" to "eq.$id").firstOrNull()
 
+    // últimos capítulos abertos/pré-carregados ficam na memória: abrir o próximo é instantâneo
+    private val cacheCaps = object : LinkedHashMap<Long, Capitulo>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Capitulo>?) = size > 6
+    }
+
     suspend fun capitulo(id: Long): Capitulo? {
+        synchronized(cacheCaps) { cacheCaps[id] }?.let { return it }
         val c = capituloMeta(id) ?: return null
         val txt = Api.rpcTexto("capitulo_paginas", buildJsonObject { put("p_cap", id) })
         val paginas = runCatching { Api.json.decodeFromString<List<String>?>(txt) }.getOrNull() ?: emptyList()
-        return c.copy(paginas = paginas)
+        val pronto = c.copy(paginas = paginas)
+        if (paginas.isNotEmpty()) synchronized(cacheCaps) { cacheCaps[id] = pronto }
+        return pronto
     }
 
     suspend fun estadoCheckin(): EstadoCheckin =
