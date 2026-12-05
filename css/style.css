@@ -1546,3 +1546,35 @@ body.papel-moderador #bm-sinc, body.papel-moderador #bm-auto, body.papel-moderad
 .pos-rank { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 12px; font-weight: 800; background: rgba(255,160,215,.12); }
 @media (max-width: 1100px) { .gl-campos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .gl-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ===== Funções novas: comentários, ficha, agendamento ===== */
+.link-ficha { cursor: pointer; text-decoration: underline dotted rgba(255,170,220,.6); text-underline-offset: 4px; }
+.link-ficha:hover { color: var(--fofo-rosa); }
+
+/* comentários */
+.lista-com { display: grid; gap: 10px; }
+.com-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 18px; background: rgba(0,0,0,.16); border: 1.5px solid rgba(255,180,225,.14); }
+.com-item > img { width: 44px; height: 60px; object-fit: cover; border-radius: 10px; flex-shrink: 0; }
+.com-corpo { flex: 1; min-width: 0; }
+.com-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.com-topo small { color: var(--mudo); } .com-topo small a { color: var(--fofo-rosa-claro); }
+.com-corpo p { margin: 6px 0 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.com-item .btn-ic { flex-shrink: 0; }
+#k-mais.hidden { display: none; }
+
+/* ficha do leitor */
+.ficha-topo { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.ficha-topo small { display: block; color: var(--mudo); margin-top: 2px; }
+.avatar.grande { width: 58px; height: 58px; font-size: 1.5rem; display: grid; place-items: center; border-radius: 50%; }
+.ficha-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.ficha-nums .mini-stat svg { background: rgba(255,154,213,.18); color: var(--fofo-rosa); }
+.ficha-listas { gap: 16px; margin-bottom: 10px; }
+.ficha-listas .lista, .modal-box > .lista { max-height: 240px; overflow-y: auto; }
+.ficha-listas .item img { width: 34px; height: 46px; object-fit: cover; border-radius: 8px; }
+.modal-box .item small { display: block; }
+@media (max-width: 600px) { .ficha-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* agendamento de capítulo */
+.cap-agendar { grid-column: 1 / -1; }
+.cap-agendar input { color-scheme: dark; }
+.agendado { padding: 1px 8px; border-radius: 999px; font-weight: 800; color: #ffe39a; background: rgba(255,211,107,.16); }

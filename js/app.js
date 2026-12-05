@@ -29,7 +29,7 @@ const ehAdmin = () => cargoAtual === 'admin';
 const MENU = [
   ['painel', 'Painel', 'house', ''],
   ['obras', 'Obras', 'book-open', 'Conteúdo'], ['categorias', 'Categorias', 'tag', 'Conteúdo'], ['vitrine', 'Vitrine', 'gallery-horizontal', 'Conteúdo'],
-  ['usuarios', 'Usuários', 'users', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
+  ['usuarios', 'Usuários', 'users', 'Leitores'], ['comentarios', 'Comentários', 'message-circle', 'Leitores'], ['gemas', 'Gemas', 'gem', 'Leitores'],
   ['anuncios', 'Anúncios', 'megaphone', 'Divulgação'], ['ads', 'Ads Unity', 'box', 'Divulgação'],
   ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
 ];
@@ -264,7 +264,7 @@ async function carregarCategorias() {
 const PAGINAS = {
   painel: paginaPainel, obras: paginaObras, obra: paginaObra, usuarios: paginaUsuarios,
   categorias: paginaCategorias, anuncios: paginaAnuncios, ads: paginaAds, gemas: paginaGemas, vitrine: paginaVitrine,
-  moderado: paginaModerado, config: paginaConfig,
+  moderado: paginaModerado, config: paginaConfig, comentarios: paginaComentarios,
 };
 let navId = 0;
 const navAtual = () => { const n = navId; return () => n === navId; };
@@ -736,7 +736,7 @@ const nomesCats = (ids) => (ids || []).map((id) => categorias.find((c) => c.id =
 async function paginaObras() {
   const vivo = navAtual();
   let pagina = 1;
-  $('#pagina').innerHTML = `${cabecalho(ehAdmin() ? 'Obras' : 'Minhas obras', ehAdmin() ? 'Gerencie, adicione e edite as obras do site.' : 'Aqui ficam só as obras que você enviou. Obras novas e mudanças passam pela aprovação de um admin.', '', 'book-open')}
+  $('#pagina').innerHTML = `${cabecalho(ehAdmin() ? 'Obras' : 'Minhas obras', ehAdmin() ? 'Gerencie, adicione e edite as obras do site.' : 'Aqui ficam só as obras que você enviou. Obras novas e mudanças passam pela aprovação de um admin.', ehAdmin() ? '<button class="btn" id="exp-obras"><i data-lucide="download"></i> Exportar</button>' : '', 'book-open')}
     <div class="filtros">
       <div class="campo-ic"><i data-lucide="search"></i><input id="busca" placeholder="Buscar obra por título…"/></div>
       <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
@@ -756,6 +756,7 @@ async function paginaObras() {
   $('#nova').onclick = () => formObra();
   $('#importar').onclick = () => abrirAniList();
   $('#importar-bm').onclick = () => abrirBetterManga();
+  $('#exp-obras')?.addEventListener('click', () => exportarTudo('obras', 'id, titulo, titulo_original, tipo, publico, status, classificacao, publicacao, autor, artista, visualizacoes, ultimo_cap_num, ultimo_cap_em, created_at', 'obras-motiscan', (q) => q.order('id')));
 
   const selecionados = () => [...$$('[data-sel]:checked')].map((c) => Number(c.dataset.sel));
   const atualizarLote = () => {
@@ -1296,6 +1297,7 @@ async function paginaObra(id, abaInicial = 'info') {
                 <label>Número<input type="number" step="any" id="cap-num"/></label>
                 <label>Título (opcional)<input id="cap-tit"/></label>
                 ${ehAdmin() ? '<label title="0 = grátis">💎 Preço (gemas)<input type="number" min="0" step="1" id="cap-preco" value="0"/></label>' : ''}
+                <label class="cap-agendar" title="Deixe vazio para publicar agora">⏰ Agendar (opcional)<input type="datetime-local" id="cap-agendar"/></label>
               </div>
               <label class="soltar" id="soltar">
                 <input type="file" id="cap-arqs" multiple accept="image/*,.zip,application/zip,.pdf,application/pdf" hidden/>
@@ -1545,9 +1547,12 @@ function prepararFormCapitulo(o) {
       }
       const d = { obra_id: o.id, numero, titulo: $('#cap-tit').value.trim() || null, paginas };
       if ($('#cap-preco')) d.preco = Math.max(0, parseInt($('#cap-preco').value, 10) || 0);
+      // agendado: entra escondido e o banco publica sozinho na hora marcada
+      const agendar = $('#cap-agendar')?.value ? new Date($('#cap-agendar').value) : null;
+      if (agendar && agendar > new Date()) { d.publicar_em = agendar.toISOString(); d.publicado = false; }
       const { error } = capEditando ? await sb.from('capitulos').update(d).eq('id', capEditando.id) : await sb.from('capitulos').insert(d);
       if (error) throw error;
-      toast(!ehAdmin() ? `Capítulo ${numero} enviado para aprovação 🌸` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
+      toast(!ehAdmin() ? `Capítulo ${numero} enviado para aprovação 🌸` : d.publicar_em ? `Capítulo ${numero} agendado para ${dataHora(d.publicar_em)} ⏰` : capEditando ? 'Capítulo salvo! 🌸' : `Capítulo ${numero} publicado! 🌸`);
       enviadas = [];
       await carregarCapitulos(o); limpar();
     } catch (e) { avisar('Erro: ' + e.message); if (enviadas.length) apagarArquivos(enviadas).catch(() => {}); }
@@ -1668,7 +1673,7 @@ async function carregarCapitulos(o) {
     <div class="cap-item ${c.publicado ? '' : 'off'}">
       <span class="cap-num">${esc(c.numero)}</span>
       <div class="cap-info"><b>Capítulo ${esc(c.numero)}${c.titulo ? ' — ' + esc(c.titulo) : ''}</b>
-        <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)} · ${c.preco ? `<span class="preco-cap">💎 ${c.preco}</span>` : '<span class="preco-cap gratis">Grátis</span>'}</small></div>
+        <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)} · ${c.preco ? `<span class="preco-cap">💎 ${c.preco}</span>` : '<span class="preco-cap gratis">Grátis</span>'}${c.comentarios ? ` · <span class="preco-cap">💬 ${c.comentarios}</span>` : ''}${!c.publicado && c.publicar_em ? ` · <span class="agendado">⏰ sai ${dataHora(c.publicar_em)}</span>` : ''}</small></div>
       <label class="chave" title="${c.publicado ? 'Publicado' : 'Oculto'}"><input type="checkbox" data-pub="${c.id}" ${c.publicado ? 'checked' : ''}/><span></span></label>
       <button type="button" class="cap-btn" data-ver="${c.id}" title="Ler"><i data-lucide="eye"></i></button>
       <button type="button" class="cap-btn" data-ed="${c.id}" title="Editar"><i data-lucide="pencil"></i></button>
@@ -1701,7 +1706,7 @@ function verCapitulo(c) {
 // ================= 3. USUÁRIOS =================
 async function paginaUsuarios() {
   const vivo = navAtual();
-  $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas criadas no app e no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '', 'users')}
+  $('#pagina').innerHTML = `${cabecalho('Usuários', 'Contas criadas no app e no site. Novas contas entram pelo cadastro (Supabase Auth); aqui você define cargos e bane.', '<button class="btn" id="exp-us"><i data-lucide="download"></i> Exportar</button>', 'users')}
     <div class="resumo-us" id="resumo-us">${[['', 'Todos', 'users'], ['admin', 'Admins', 'crown'], ['moderador', 'Moderadores', 'shield'], ['leitor', 'Leitores', 'book-heart'], ['banido', 'Banidos', 'ban']]
       .map(([k, n, ic]) => `<button type="button" class="resumo-item r-${k || 'todos'}" data-rcargo="${k}"><i data-lucide="${ic}"></i><span><b id="r-${k || 'todos'}">…</b>${n}</span></button>`).join('')}</div>
     <div class="caixa"><div class="barra-topo">
@@ -1742,14 +1747,15 @@ async function paginaUsuarios() {
       <button class="btn" id="mais-usuarios">Carregar mais</button></div>` : '';
     $('#tab').innerHTML = us.length ? `<table class="tab-us"><thead><tr><th>Usuário</th><th>Cargo</th><th>Desde</th><th>Situação</th><th></th></tr></thead><tbody>
       ${us.map((u) => `<tr class="${u.banido ? 'linha-banida' : ''}"><td><div class="pessoa"><div class="avatar pq" style="background:linear-gradient(135deg,${corAv(u.id)})">${esc((u.nome || u.email || '?')[0].toUpperCase())}</div>
-          <div><b>${esc(u.nome || '—')}</b><small>${esc(u.email || '')}</small></div></div></td>
+          <div><b class="link-ficha" data-ficha="${u.id}">${esc(u.nome || '—')}</b><small>${esc(u.email || '')}</small></div></div></td>
         <td><select class="sel-cargo cargo-${esc(u.cargo)}" data-cargo="${u.id}" ${u.id === usuarioAtual.id ? 'disabled' : ''}>${[['leitor', '📖 Leitor'], ['moderador', '🛡️ Moderador'], ['admin', '👑 Admin']].map(([c2, n2]) => `<option value="${c2}" ${c2 === u.cargo ? 'selected' : ''}>${n2}</option>`).join('')}</select></td>
         <td class="nowrap">${data(u.created_at)}</td><td>${u.banido ? '<span class="tag vermelha">Banido</span>' : '<span class="tag verde">Ativo</span>'}</td>
-        <td class="nowrap"><button class="btn" data-nome="${u.id}">Renomear</button>
+        <td class="nowrap"><button class="btn" data-ficha="${u.id}"><i data-lucide="id-card"></i> Ficha</button> <button class="btn" data-nome="${u.id}">Renomear</button>
         ${u.id === usuarioAtual.id ? '' : `<button class="btn ${u.banido ? '' : 'btn-perigo'}" data-ban="${u.id}">${u.banido ? 'Desbanir' : 'Banir'}</button>`}</td></tr>`).join('')}
       </tbody></table>${mais}` : '<p class="vazio">Nenhum usuário encontrado.</p>';
     const acha = (id) => us.find((u) => u.id === id);
     $('#mais-usuarios')?.addEventListener('click', () => { limite += 100; filtrar(); });
+    $$('[data-ficha]').forEach((b2) => (b2.onclick = () => abrirFicha(b2.dataset.ficha, filtrar)));
     $$('[data-cargo]').forEach((s) => (s.onchange = async () => {
       const u = acha(s.dataset.cargo), antes = u.cargo;
       if (s.value === 'admin' && !confirm(`Tornar ${u.nome || u.email} ADMINISTRADOR? Admins podem apagar obras, mexer em gemas e mudar cargos.`)) { s.value = antes; return; }
@@ -1767,6 +1773,7 @@ async function paginaUsuarios() {
         aoSalvar: async (d) => { if (erro((await sb.from('perfis').update(d).eq('id', u.id)).error)) return false; filtrar(); } });
     }));
   };
+  $('#exp-us').onclick = () => exportarTudo('perfis', 'nome, email, cargo, banido, created_at', 'usuarios-motiscan', (q) => q.order('created_at'));
   $('#busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { limite = 100; filtrar(); }, 400); };
   $('#f-cargo').onchange = () => { limite = 100; soBanidos = false; $$('[data-rcargo]').forEach((x) => x.classList.toggle('ativo', x.dataset.rcargo === $('#f-cargo').value)); filtrar(); };
   filtrar();
@@ -2060,6 +2067,87 @@ async function verModeracao(m, decidir) {
   $('#v-rej')?.addEventListener('click', () => { fecharModal(); decidir([m.id], 'rejeitar'); });
 }
 
+// ================= Ficha do leitor =================
+async function abrirFicha(uid, depois = () => {}) {
+  $('#modal-box').classList.add('largo');
+  $('#modal-box').innerHTML = '<div class="esqueleto"><i></i><i></i><i></i></div>';
+  $('#modal').classList.remove('hidden');
+  const { data: f, error } = await sb.rpc('leitor_ficha', { p_user: uid });
+  if (error || !f?.perfil) { $('#modal-box').innerHTML = `<p class="vazio">Não deu para abrir a ficha: ${esc(error?.message || 'usuário não encontrado')}</p>`; return; }
+  const p = f.perfil, l = f.leitura || {}, cart = f.carteira || {};
+  const horas = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}min` : `${Math.floor(s / 60)}min`);
+  $('#modal-box').innerHTML = `<div class="form-cab"><span class="form-ic"><i data-lucide="id-card"></i></span><h3>${esc(p.nome || p.email)}</h3>
+      <button type="button" class="fechar-x" id="fechar-form" aria-label="Fechar"><i data-lucide="x"></i></button></div>
+    <div class="ficha-topo"><div class="avatar grande">${esc((p.nome || p.email || '?')[0].toUpperCase())}</div>
+      <div><b>${esc(p.email || '')}</b><small>${esc({ admin: '👑 Admin', moderador: '🛡️ Moderador', leitor: '📖 Leitor' }[p.cargo] || p.cargo)}${p.banido ? ' · <span class="tag vermelha">Banido</span>' : ''}</small>
+      <small>Conta desde ${data(p.created_at)}${f.ultimo_acesso ? ` · último acesso ${atras(f.ultimo_acesso)}` : ''}</small></div></div>
+    <div class="ficha-nums">${[['gem', (cart.gemas ?? 0).toLocaleString('pt-BR'), 'gemas'], ['timer', horas(Number(l.segundos || 0)), 'lendo no app'],
+      ['circle-check', l.validos || 0, 'capítulos lidos'], ['book-open', l.obras_lendo || 0, 'obras começadas'], ['heart', l.favoritos || 0, 'favoritas'],
+      ['lock-open', l.desbloqueios || 0, 'desbloqueios'], ['message-circle', f.total_comentarios || 0, 'comentários'], ['calendar-check', cart.checkin_seq || 0, 'check-ins seguidos']]
+      .map(([ic, n, t]) => `<div class="mini-stat"><i data-lucide="${ic}"></i><b>${n}</b><small>${t}</small></div>`).join('')}</div>
+    <div class="duas ficha-listas">
+      <div><h4 class="sub-tit">📖 Lendo agora</h4><div class="lista">${(f.lendo || []).map((o) => `<a class="item" href="#obra/${o.id}"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/><div><b>${esc(o.titulo)}</b><small>Cap. ${o.numero ?? '—'} · ${atras(o.atualizado_em)}</small></div></a>`).join('') || '<p class="vazio">Ainda não começou nenhuma obra.</p>'}</div></div>
+      <div><h4 class="sub-tit">💎 Gemas</h4><div class="lista">${(f.transacoes || []).map((t) => `<div class="item"><span class="pos-rank">${t.qtd > 0 ? '➕' : '➖'}</span><div><b>${t.qtd > 0 ? '+' : ''}${t.qtd} · ${esc(t.motivo || '')}</b><small>${atras(t.created_at)}</small></div></div>`).join('') || '<p class="vazio">Sem movimentações.</p>'}</div></div>
+    </div>
+    <h4 class="sub-tit">💬 Últimos comentários</h4>
+    <div class="lista">${(f.comentarios || []).map((k) => `<div class="item"><div><b>${esc(k.titulo)} · Cap. ${k.numero}</b><small>${esc(k.texto)}</small><small>${atras(k.created_at)}</small></div></div>`).join('') || '<p class="vazio">Nenhum comentário.</p>'}</div>
+    ${p.id === usuarioAtual.id ? '' : `<div class="modal-acoes"><button class="btn" id="fi-gemas"><i data-lucide="gift"></i> Dar gemas</button>
+      <button class="btn ${p.banido ? '' : 'btn-perigo'}" id="fi-ban">${p.banido ? 'Desbanir' : 'Banir'}</button></div>`}`;
+  $('#fechar-form').onclick = fecharModal;
+  $('#fi-gemas')?.addEventListener('click', () => { fecharModal(); location.hash = 'gemas'; setTimeout(() => { const e = $('#g-email'); if (e) { e.value = p.email; e.focus(); } }, 500); });
+  $('#fi-ban')?.addEventListener('click', async () => {
+    if (!confirm(p.banido ? 'Desbanir este usuário?' : 'Banir este usuário? Ele não poderá comentar nem ganhar gemas.')) return;
+    if (!erro((await sb.from('perfis').update({ banido: !p.banido }).eq('id', p.id)).error)) { toast('Feito!'); fecharModal(); depois(); }
+  });
+}
+
+// ================= Comentários =================
+async function paginaComentarios() {
+  const vivo = navAtual();
+  $('#pagina').innerHTML = `${cabecalho('Comentários', 'O que os leitores estão falando no fim dos capítulos. Apague o que for ofensivo e abra a ficha de quem comentou.', '<button class="btn" id="exp-com"><i data-lucide="download"></i> Exportar</button>', 'message-circle')}
+    <div class="filtros filtros-mod">
+      <div class="campo-ic"><i data-lucide="search"></i><input id="k-busca" placeholder="Buscar no texto ou pelo nome…"/></div>
+      <div class="campo-ic"><i data-lucide="book-open"></i><select id="k-obra"><option value="">Todas as obras</option></select></div>
+      <div class="campo-ic"><i data-lucide="shield"></i><select id="k-quem"><option value="">Todos</option><option value="equipe">Só da equipe</option><option value="leitores">Só de leitores</option></select></div>
+    </div>
+    <div class="caixa"><div id="k-lista" class="lista lista-com"><div class="esqueleto"><i></i><i></i><i></i></div></div>
+      <div class="rodape-tab"><span id="k-info"></span><button class="btn hidden" id="k-mais">Carregar mais</button></div></div>`;
+  let limite = 30, tm;
+  const { data: obrasCom } = await sb.from('obras').select('id, titulo').order('titulo').limit(1000);
+  if (!vivo()) return;
+  $('#k-obra').innerHTML += (obrasCom || []).map((o) => `<option value="${o.id}">${esc(o.titulo)}</option>`).join('');
+  const carregar = async () => {
+    let q = sb.from('comentarios').select('id, texto, created_at, user_id, autor_nome, autor_equipe, obra_id, capitulo_id, obras(titulo, capa_url), capitulos(numero)', { count: 'exact' })
+      .order('created_at', { ascending: false }).limit(limite);
+    const t = $('#k-busca').value.trim().replace(/[,()"\\%*]/g, ' ').trim();
+    if (t) q = q.or(`texto.ilike.%${t}%,autor_nome.ilike.%${t}%`);
+    if ($('#k-obra').value) q = q.eq('obra_id', $('#k-obra').value);
+    if ($('#k-quem').value) q = q.eq('autor_equipe', $('#k-quem').value === 'equipe');
+    const { data: ks, count, error } = await q;
+    if (!vivo()) return;
+    if (error) return ($('#k-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    $('#k-lista').innerHTML = ks.length ? ks.map((k) => `<div class="com-item">
+        <img src="${esc(k.obras?.capa_url || 'assets/moti.webp')}" loading="lazy"/>
+        <div class="com-corpo"><div class="com-topo"><b class="link-ficha" data-ficha="${k.user_id}">${esc(k.autor_nome || 'Leitor')}</b>${k.autor_equipe ? '<span class="tag">Equipe</span>' : ''}
+          <small>em <a href="#obra/${k.obra_id}">${esc(k.obras?.titulo || 'obra')}</a> · Cap. ${k.capitulos?.numero ?? '—'} · ${atras(k.created_at)}</small></div>
+          <p>${esc(k.texto)}</p></div>
+        <button class="btn-ic perigo" data-kdel="${k.id}" title="Apagar"><i data-lucide="trash-2"></i></button></div>`).join('')
+      : `<p class="vazio">${t || $('#k-obra').value || $('#k-quem').value ? 'Nada encontrado com esse filtro.' : 'Ninguém comentou ainda. Os comentários aparecem no fim de cada capítulo do app 🌸'}</p>`;
+    $('#k-info').textContent = count ? `Mostrando ${ks.length} de ${count.toLocaleString('pt-BR')}` : '';
+    $('#k-mais').classList.toggle('hidden', !(count > ks.length));
+    $$('[data-kdel]').forEach((b) => (b.onclick = async () => {
+      if (!confirm('Apagar este comentário?')) return;
+      if (!erro((await sb.from('comentarios').delete().eq('id', b.dataset.kdel)).error)) { toast('Comentário apagado'); carregar(); }
+    }));
+    $$('[data-ficha]').forEach((b) => (b.onclick = () => abrirFicha(b.dataset.ficha, carregar)));
+  };
+  $('#k-busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { limite = 30; carregar(); }, 350); };
+  $('#k-obra').onchange = $('#k-quem').onchange = () => { limite = 30; carregar(); };
+  $('#k-mais').onclick = () => { limite += 30; carregar(); };
+  $('#exp-com').onclick = () => exportarTudo('comentarios', 'autor_nome, texto, created_at, obra_id, capitulo_id', 'comentarios-motiscan', (q) => q.order('created_at', { ascending: false }));
+  carregar();
+}
+
 // ================= 8. CONFIGURAÇÃO =================
 const CONFIGS = [
   { t: 'nota', l: '<b class="nota-tit">Geral</b>' },
@@ -2148,6 +2236,29 @@ $('#sino').onclick = () => (location.hash = 'moderado');
 $('#usuario').onclick = (e) => { e.stopPropagation(); $('#dropdown').classList.toggle('hidden'); };
 document.addEventListener('click', () => $('#dropdown').classList.add('hidden'));
 $('#fundo-menu').onclick = () => $('#sidebar').classList.remove('aberta');
+
+// ================= Exportar para planilha (CSV) =================
+function baixarCsv(nome, linhas) {
+  if (!linhas.length) return toast('Nada para exportar.');
+  const cols = Object.keys(linhas[0]);
+  const cel = (v) => { const t = v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  // ponto e vírgula + BOM: abre certinho no Excel em português
+  const csv = '\ufeff' + [cols.join(';'), ...linhas.map((l) => cols.map((c) => cel(l[c])).join(';'))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${nome}-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`${linhas.length} linha(s) exportadas 📄`);
+}
+async function exportarTudo(tabela, campos, nome, filtro = (q) => q) {
+  const todas = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await filtro(sb.from(tabela).select(campos)).range(de, de + 999);
+    if (erro(error)) return;
+    todas.push(...data); if (data.length < 1000) break;
+  }
+  baixarCsv(nome, todas);
+}
 
 // ================= Busca rápida (Ctrl+K) =================
 function abrirBuscaRapida() {
