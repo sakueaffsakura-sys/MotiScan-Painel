@@ -1691,7 +1691,7 @@ async function paginaObra(id, abaInicial = 'info') {
               <button type="button" class="btn btn-ghost hidden" id="cap-cancelar">Cancelar edição</button>
             </div>
             <div class="cap-lista-caixa">
-              <div class="cap-lista-topo"><b>Capítulos</b><small id="cap-total"></small></div>
+              <div class="cap-lista-topo"><b>Capítulos</b><small id="cap-total"></small><button type="button" class="btn mini-btn" id="cap-rostos" title="Acha os rostos dos personagens e salva a capa de cada capítulo">✨ Capas com rosto</button></div>
               ${ehAdmin() ? `<details class="precos-lote"><summary><i data-lucide="gem"></i> Preço em gemas (vários capítulos)</summary>
                 <div class="precos-linha">
                   <label>Do cap.<input type="number" step="any" id="pl-de" placeholder="1"/></label>
@@ -2056,6 +2056,7 @@ async function carregarCapitulos(o) {
     $('#pl-gratis').onclick = () => confirm('Deixar todos os capítulos desta obra grátis?') && lote(null, null, 0);
   }
   $('#cap-total').textContent = `${capsAtuais.length} no total`;
+  if ($('#cap-rostos')) $('#cap-rostos').onclick = () => capasComRostoDaObra(o);
   if (!capEditando && window.limparFormCapitulo) window.limparFormCapitulo();
   $('#caps').innerHTML = capsAtuais.length ? capsAtuais.map((c) => `
     <div class="cap-item ${c.publicado ? '' : 'off'}">
@@ -2085,22 +2086,67 @@ async function carregarCapitulos(o) {
   }));
 }
 
-// Capa do capítulo no app: a equipe escolhe a página e o ponto do recorte (quadrado).
-// Sem escolha, o app usa a capa automática (o melhor pedaço do começo/meio do capítulo).
+// ================= Detector de rostos (capas dos capítulos) =================
+// Carrega a página em cinza (largura 300, igual ao app). A maioria das imagens libera a leitura direta (CORS);
+// as que não liberam passam pelo proxy da equipe (função imagem-proxy, só para quem está logado no painel).
+async function paginaParaAnalise(url, larg = 300) {
+  const abrir = (src) => new Promise((ok, falha) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => falha(new Error('imagem não abriu')); im.src = src; });
+  const desenhar = (im) => {
+    const w = larg; const h = Math.max(1, Math.round(im.naturalHeight * (larg / im.naturalWidth)));
+    const altura = Math.min(h, w * 22); // páginas gigantes: só o começo (igual ao app)
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = altura;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+    const px = cx.getImageData(0, 0, w, altura).data; // falha se a imagem "sujar" o canvas (sem CORS)
+    const cinza = new Uint8Array(w * altura);
+    for (let i = 0, j = 0; i < cinza.length; i++, j += 4) cinza[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000;
+    return { cinza, w, h: altura, canvas: cv };
+  };
+  try { return desenhar(await abrir(url)); } catch (_) {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/imagem-proxy?url=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${session?.access_token}`, apikey: SUPABASE_ANON_KEY } });
+    if (!r.ok) throw new Error(`não consegui abrir a página (${r.status})`);
+    const obj = URL.createObjectURL(await r.blob());
+    try { return desenhar(await abrir(obj)); } finally { URL.revokeObjectURL(obj); }
+  }
+}
+// Mesmas páginas que o app olha: pula a 1ª e a última (créditos)
+const paginasCandidatas = (n) => (n <= 2 ? [0] : [...new Set([0.12, 0.25, 0.4, 0.55].map((f) => Math.min(Math.max(Math.floor(n * f), 1), n - 2)))]);
+async function capaComRosto(paginas) {
+  await Rostos.carregar();
+  let melhor = null;
+  for (const i of paginasCandidatas(paginas.length)) {
+    try {
+      const p = await paginaParaAnalise(paginas[i]);
+      const r = Rostos.capaDoRosto(p.cinza, p.w, p.h);
+      if (r && (!melhor || r.nota > melhor.nota)) melhor = { ...r, url: paginas[i] };
+    } catch (_) { /* página que não abre: tenta a próxima */ }
+  }
+  return melhor;
+}
+
+// Capa do capítulo no app: a equipe escolhe a página e o ponto do recorte (quadrado),
+// ou pede para o detector achar os rostos e escolhe um deles (com zoom no rosto).
 async function escolherCapaCapitulo(c) {
   if (!c.paginas?.length) return toast('Este capítulo não tem páginas.');
-  const { data: atual } = await sb.from('capitulo_miniaturas').select('url, y').eq('capitulo_id', c.id).maybeSingle();
+  const { data: atual } = await sb.from('capitulo_miniaturas').select('url, y, fx, fy, zoom, rosto, manual').eq('capitulo_id', c.id).maybeSingle();
   let url = atual?.url && c.paginas.includes(atual.url) ? atual.url : c.paginas[Math.min(1, c.paginas.length - 1)];
   let y = atual ? Number(atual.y) : 0.3;
+  let fx = atual ? Number(atual.fx ?? 0.5) : 0.5, fy = atual ? Number(atual.fy ?? 0.5) : 0.5, zoom = atual ? Number(atual.zoom ?? 1) : 1;
+  let rosto = !!atual?.rosto;
   $('#modal-box').classList.add('largo');
   $('#modal-box').innerHTML = `<h3>Capa do capítulo ${esc(c.numero)}</h3>
-    <p class="dica">Escolha a página e arraste o controle para escolher o pedaço que aparece na lista de capítulos do app.
-      ${atual ? '<b>Esta capa já foi definida</b> (pela equipe ou pelo app).' : 'Ainda sem capa definida — o app escolhe sozinho.'}</p>
+    <p class="dica">Toque em <b>✨ Achar rostos</b> para o detector procurar os rostos do capítulo, ou escolha a página e arraste o controle.
+      ${atual ? `<b>Capa já definida</b> ${atual.manual ? '(pela equipe)' : '(pelo app)'}${atual.rosto ? ' · com rosto 🙂' : ''}.` : 'Ainda sem capa definida — o app escolhe sozinho.'}</p>
     <div class="capa-cap">
-      <div class="capa-cap-paginas">${c.paginas.map((p, i) => `<button type="button" class="capa-cap-pag" data-i="${i}" title="Página ${i + 1}"><img src="${esc(p)}" loading="lazy" decoding="async"/><span>${i + 1}</span></button>`).join('')}</div>
+      <div>
+        <div class="rostos-acoes"><button type="button" class="btn btn-primario" id="cc-rostos">✨ Achar rostos</button><small id="cc-prog"></small></div>
+        <div class="rostos-achados" id="cc-achados"></div>
+        <div class="capa-cap-paginas">${c.paginas.map((p, i) => `<button type="button" class="capa-cap-pag" data-i="${i}" title="Página ${i + 1}"><img src="${esc(p)}" loading="lazy" decoding="async"/><span>${i + 1}</span></button>`).join('')}</div>
+      </div>
       <div class="capa-cap-lado">
-        <div class="capa-cap-previa" id="cc-previa"></div>
+        <div class="capa-cap-previa" id="cc-previa"><div class="capa-cap-img" id="cc-img"></div></div>
         <label>Posição do recorte<input type="range" id="cc-y" min="0" max="100" step="1"/></label>
+        <label>Zoom<input type="range" id="cc-zoom" min="30" max="100" step="1"/></label>
         <small>Assim aparece no app (quadrado ao lado do número do capítulo).</small>
       </div>
     </div>
@@ -2111,17 +2157,56 @@ async function escolherCapaCapitulo(c) {
     </div>`;
   $('#modal').classList.remove('hidden');
   const desenhar = () => {
-    const pv = $('#cc-previa');
-    pv.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
-    pv.style.backgroundPosition = `50% ${Math.round(y * 100)}%`;
+    const im = $('#cc-img');
+    im.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+    im.style.backgroundPosition = `50% ${Math.round(y * 100)}%`;
+    im.style.transformOrigin = `${fx * 100}% ${fy * 100}%`;
+    im.style.transform = `scale(${1 / Math.min(Math.max(zoom, 0.3), 1)})`;
     $('#cc-y').value = Math.round(y * 100);
+    $('#cc-zoom').value = Math.round((1 - zoom) / 0.7 * 70 + 30);
     $$('.capa-cap-pag').forEach((b) => b.classList.toggle('sel', c.paginas[b.dataset.i] === url));
   };
-  $$('.capa-cap-pag').forEach((b) => (b.onclick = () => { url = c.paginas[b.dataset.i]; y = 0.3; desenhar(); }));
-  $('#cc-y').oninput = (e) => { y = Number(e.target.value) / 100; desenhar(); };
+  $$('.capa-cap-pag').forEach((b) => (b.onclick = () => { url = c.paginas[b.dataset.i]; y = 0.3; zoom = 1; fx = fy = 0.5; rosto = false; desenhar(); }));
+  $('#cc-y').oninput = (e) => { y = Number(e.target.value) / 100; rosto = false; desenhar(); };
+  $('#cc-zoom').oninput = (e) => { zoom = Math.min(1, Math.max(0.3, 1 - ((Number(e.target.value) - 30) / 70) * 0.7)); desenhar(); };
+  // detector: procura rostos em todas as páginas (até 40) e mostra cada rosto achado
+  $('#cc-rostos').onclick = async () => {
+    const b = $('#cc-rostos'); b.disabled = true;
+    try {
+      await Rostos.carregar();
+      const achados = []; const total = Math.min(c.paginas.length, 40);
+      $('#cc-achados').innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        if (!$('#cc-prog')) return; // fechou a janela
+        $('#cc-prog').textContent = `Procurando… página ${i + 1} de ${total}`;
+        try {
+          const p = await paginaParaAnalise(c.paginas[i]);
+          if (p.h <= p.w) continue;
+          const rostos = Rostos.detectar(p.cinza, p.w, p.h, { ladoMin: Math.max(24, Math.round(p.w * 0.15)) });
+          for (const r of rostos) {
+            const cx = r.x + r.lado / 2, cy = r.y + r.lado * 0.55;
+            const topo = Math.min(Math.max(cy - p.w / 2, 0), p.h - p.w);
+            const lado = Math.min(Math.max(r.lado * 1.9, p.w * 0.3), p.w);
+            const item = { url: c.paginas[i], pagina: i + 1, y: topo / Math.max(1, p.h - p.w), fx: cx / p.w, fy: (cy - topo) / p.w, zoom: Math.min(Math.max(lado / p.w, 0.3), 1), nota: Rostos.notaRosto(p.cinza, p.w, r) };
+            // miniatura do rosto achado
+            const mini = document.createElement('canvas'); mini.width = mini.height = 96;
+            const sx = Math.max(0, cx - lado / 2), sy = Math.max(0, cy - lado / 2);
+            mini.getContext('2d').drawImage(p.canvas, sx, sy, Math.min(lado, p.w - sx), Math.min(lado, p.h - sy), 0, 0, 96, 96);
+            const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rosto-achado'; bt.title = `Página ${i + 1}`;
+            bt.append(mini); const tag = document.createElement('span'); tag.textContent = `pág. ${i + 1}`; bt.append(tag);
+            bt.onclick = () => { ({ url, y, fx, fy, zoom } = item); rosto = true; $$('.rosto-achado').forEach((x) => x.classList.remove('sel')); bt.classList.add('sel'); desenhar(); };
+            achados.push({ item, bt });
+          }
+        } catch (_) { /* página não abriu */ }
+      }
+      achados.sort((a, b2) => b2.item.nota - a.item.nota).forEach(({ bt }) => $('#cc-achados').append(bt));
+      $('#cc-prog').textContent = achados.length ? `${achados.length} rosto(s) achado(s) — o mais expressivo vem primeiro. Toque para usar.` : 'Nenhum rosto achado neste capítulo. Escolha a página manualmente.';
+      if (achados.length) achados.sort((a, b2) => b2.item.nota - a.item.nota)[0].bt.click();
+    } catch (e) { $('#cc-prog') && ($('#cc-prog').textContent = 'Erro: ' + e.message); } finally { b.disabled = false; }
+  };
   $('#cancelar').onclick = fecharModal;
   $('#cc-salvar').onclick = async () => {
-    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, manual: true, criado_em: new Date().toISOString() });
+    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, fx, fy, zoom, rosto, manual: true, criado_em: new Date().toISOString() });
     if (erro(error)) return;
     toast('Capa do capítulo salva 🌸'); fecharModal();
   };
@@ -2132,6 +2217,28 @@ async function escolherCapaCapitulo(c) {
   };
   desenhar();
   if (window.lucide) lucide.createIcons();
+}
+
+// Gera as capas com rosto de todos os capítulos da obra (pula os que a equipe já escolheu) e salva.
+async function capasComRostoDaObra(o) {
+  const caps = capsAtuais.filter((c) => c.paginas?.length);
+  if (!caps.length) return toast('Nenhum capítulo com páginas.');
+  const { data: feitas } = await sb.from('capitulo_miniaturas').select('capitulo_id').in('capitulo_id', caps.map((c) => c.id)).eq('manual', true);
+  const pular = new Set((feitas || []).map((f) => f.capitulo_id));
+  const fila = caps.filter((c) => !pular.has(c.id));
+  if (!fila.length) return toast('Todos os capítulos já têm capa escolhida pela equipe.');
+  if (!confirm(`Procurar rostos em ${fila.length} capítulo(s) e salvar as capas? Pode levar alguns minutos — deixe esta aba aberta.`)) return;
+  const b = $('#cap-rostos'); b.disabled = true; let ok = 0, sem = 0;
+  try {
+    for (let i = 0; i < fila.length; i++) {
+      b.textContent = `✨ ${i + 1}/${fila.length}…`;
+      const r = await capaComRosto(fila[i].paginas);
+      if (!r) { sem++; continue; }
+      const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: fila[i].id, url: r.url, y: r.y, fx: r.fx, fy: r.fy, zoom: r.zoom, rosto: true, manual: true, criado_em: new Date().toISOString() });
+      if (!error) ok++;
+    }
+    toast(`Pronto! ${ok} capa(s) com rosto salvas${sem ? ` · ${sem} sem rosto (o app escolhe sozinho)` : ''} 🌸`);
+  } finally { b.disabled = false; b.textContent = '✨ Capas com rosto'; }
 }
 
 function verCapitulo(c) {

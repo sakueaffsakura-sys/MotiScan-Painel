@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
  * Detector de rostos de anime/mangá/manhwa feito à mão (sem bibliotecas pesadas).
  * Usa o classificador "lbpcascade_animeface" (MIT, nagadomi) — o mesmo formato LBP do OpenCV:
  * imagem em cinza → imagem integral → janela de 24×24 em várias escalas → 20 estágios de testes LBP.
- * A lógica foi conferida contra o OpenCV (mesmas janelas aprovadas).
+ * A lógica foi conferida contra o OpenCV: na escala base aprova exatamente as mesmas janelas.
  */
 object DetectorRostos {
     private class Fraco(val feat: Int, val sub: IntArray, val l0: Float, val l1: Float)
@@ -45,7 +45,7 @@ object DetectorRostos {
                             if (t.isEmpty()) continue
                             when (tag) {
                                 "width" -> tam = t.toInt()
-                                "stageThreshold" -> { atual?.let { est += Estagio(limiar, it) }; limiar = t.toFloat(); atual = mutableListOf() }
+                                "stageThreshold" -> { atual?.let { est += Estagio(limiar, it) }; limiar = t.toFloat() - 1e-5f /* o OpenCV tira 1e-5 ao carregar */; atual = mutableListOf() }
                                 "internalNodes" -> nos = t.split(Regex("\\s+")).map { it.toInt() }
                                 "leafValues" -> {
                                     val f = t.split(Regex("\\s+")).map { it.toFloat() }
@@ -117,7 +117,9 @@ object DetectorRostos {
             while (y <= sh - tam) {
                 var x = 0
                 while (x <= sw - tam) {
-                    if (passa(ii, iw, x, y)) candidatos += intArrayOf((x * escala).roundToInt(), (y * escala).roundToInt(), (tam * escala).roundToInt())
+                    val r = passa(ii, iw, x, y)
+                    if (r < 0) candidatos += intArrayOf((x * escala).roundToInt(), (y * escala).roundToInt(), (tam * escala).roundToInt())
+                    else if (r == 0) x += passo // caiu no 1º teste: pula a vizinha (igual ao OpenCV)
                     x += passo
                 }
                 y += passo
@@ -127,9 +129,10 @@ object DetectorRostos {
         return agrupar(candidatos, vizinhosMin)
     }
 
-    private fun passa(ii: IntArray, iw: Int, x: Int, y: Int): Boolean {
-        for (e in estagios) {
-            var s = 0f
+    /** -1 = passou em todos os estágios; senão, o estágio em que falhou. */
+    private fun passa(ii: IntArray, iw: Int, x: Int, y: Int): Int {
+        for ((ie, e) in estagios.withIndex()) {
+            var s = 0.0
             for (f in e.fracos) {
                 val r = feats[f.feat]
                 val bx = x + r[0]; val by = y + r[1]; val fw = r[2]; val fh = r[3]
@@ -143,9 +146,9 @@ object DetectorRostos {
                     (if (blk(0, 2) >= c) 2 else 0) or (if (blk(0, 1) >= c) 1 else 0)
                 s += if ((f.sub[codigo shr 5] ushr (codigo and 31)) and 1 != 0) f.l0 else f.l1
             }
-            if (s < e.limiar) return false
+            if (s < e.limiar) return ie
         }
-        return true
+        return -1
     }
 
     /** Junta janelas parecidas (mesma ideia do groupRectangles do OpenCV, eps = 0,2). */
