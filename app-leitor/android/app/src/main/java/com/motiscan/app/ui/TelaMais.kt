@@ -24,12 +24,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Explicit
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -210,64 +230,72 @@ fun TelaMais(nav: NavController) {
                 }
             }
 
-            // grupo 1
-            Grupo(Modifier.padding(top = 12.dp)) {
+            // ===== Atividades =====
+            TituloGrupo("Atividades")
+            Grupo {
                 val ck = Estado.checkin
-                Linha("Check-in diário", valor = if (ck?.pode == true && ck.ativo) "Disponível 💎" else null) { nav.navigate("checkin") }
+                Linha("Check-in diário", Icons.Outlined.EventAvailable, valor = if (ck?.pode == true && ck.ativo) "Disponível 💎" else null) { nav.navigate("checkin") }
                 val conquistas = listaConquistas()
-                Linha("Minhas conquistas", valor = "${conquistas.count { it.feita }}/${conquistas.size} 🏅") { nav.navigate("conquistas") }
-                Linha("Continuar lendo") { nav.navigate("minhas?aba=lendo") }
-                Linha("Minha lista") { nav.aba("minhas") }
-                Linha("Downloads", valor = Downloads.itens.size.takeIf { it > 0 }?.toString()) { nav.navigate("minhas?aba=downloads") }
-                Linha("Notificações de capítulos", chave = alertas) {
+                Linha("Minhas conquistas", Icons.Outlined.EmojiEvents, valor = "${conquistas.count { it.feita }}/${conquistas.size} 🏅") { nav.navigate("conquistas") }
+                Linha("Continuar lendo", Icons.Outlined.AutoStories) { nav.navigate("minhas?aba=lendo") }
+                Linha("Minha lista", Icons.Outlined.BookmarkBorder) { nav.aba("minhas") }
+                Linha("Downloads", Icons.Outlined.FileDownload, valor = Downloads.itens.size.takeIf { it > 0 }?.toString(), ultima = true) { nav.navigate("minhas?aba=downloads") }
+            }
+
+            // ===== Preferências =====
+            TituloGrupo("Preferências")
+            Grupo {
+                Linha("Notificações de capítulos", Icons.Outlined.NotificationsNone, chave = alertas) {
                     val novo = !alertas
                     if (novo && Build.VERSION.SDK_INT >= 33) permissao.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else { alertas = novo; Prefs.alertas = novo }
                 }
-                Linha("Mostrar obras +18", chave = mostrar18) {
+                Linha("Mostrar obras +18", Icons.Outlined.Explicit, chave = mostrar18) {
                     if (!mostrar18 && !Prefs.confirmou18) perguntar18 = true else trocar18(!mostrar18)
                 }
-                Linha("Limpar imagens guardadas") {
+                Linha("Limpar imagens guardadas", Icons.Outlined.CleaningServices, ultima = true) {
                     ctx.imageLoader.memoryCache?.clear()
                     ctx.imageLoader.diskCache?.clear()
                     Estado.avisar("Pronto! Imagens temporárias apagadas.")
                 }
-                Linha("Quero ajudar a traduzir", ultima = true) {
+            }
+
+            // ===== Ajuda e informações =====
+            TituloGrupo("Ajuda e informações")
+            Grupo {
+                Linha("Central de ajuda", Icons.Outlined.SupportAgent) {
+                    discord?.let { abrirExterno(ctx, it) } ?: run {
+                        texto = "Central de ajuda" to "• Capítulos baixados ficam em Minhas Obras › Downloads e abrem sem internet.\n• Toque na bandeira de um capítulo para avisar sobre páginas faltando.\n• Ligue o sino de uma obra para receber aviso de capítulo novo.\n• Puxe a tela inicial para baixo para atualizar."
+                    }
+                }
+                Linha("Avisos", Icons.Outlined.Campaign) {
+                    texto = "Avisos" to (cfg["aviso_global"]?.takeIf { it.isNotBlank() } ?: "Nenhum aviso no momento 🌸")
+                }
+                Linha("Quero ajudar a traduzir", Icons.Outlined.Translate) {
                     (discord ?: instagram)?.let { abrirExterno(ctx, it) }
                         ?: run { texto = "Quero ajudar a traduzir" to "Fale com a equipe da MotiScan pelas nossas redes. Em breve teremos um formulário aqui no app 🌸" }
                 }
-            }
-
-            // grupo 2
-            Grupo(Modifier.padding(top = 11.dp)) {
-                Linha("Central de ajuda") {
-                    discord?.let { abrirExterno(ctx, it) } ?: run {
-                        texto = "Central de ajuda" to "• Capítulos baixados ficam em Minhas Obras › Downloads e abrem sem internet.\n• Toque na bandeira de um capítulo para avisar sobre páginas faltando.\n• Ligue o sino de uma obra para receber aviso de capítulo novo."
-                    }
-                }
-                Linha("Avisos") {
-                    texto = "Avisos" to (cfg["aviso_global"]?.takeIf { it.isNotBlank() } ?: "Nenhum aviso no momento 🌸")
-                }
-                Linha("Termos de uso") {
+                Linha("Termos de uso", Icons.Outlined.Description) {
                     texto = "Termos de uso" to "A MotiScan é um projeto de fãs, sem fins lucrativos. As obras pertencem aos seus autores; apoie as versões oficiais quando chegarem ao Brasil. Não compartilhe capítulos em outros sites."
                 }
-                Linha("Política de privacidade") {
+                Linha("Política de privacidade", Icons.Outlined.PrivacyTip) {
                     texto = "Política de privacidade" to "Guardamos apenas o seu e-mail, as obras que você salva, o que você leu e suas curtidas, para o app funcionar. Nada é vendido ou compartilhado. Para apagar sua conta, fale com a equipe."
                 }
                 versaoParaAtualizar(ctx)?.let { v ->
-                    Linha("Atualizar o app (2.0.$v)", destaque = true) { abrirExterno(ctx, cfg["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK) }
+                    Linha("Atualizar o app (2.0.$v)", Icons.Outlined.SystemUpdate, destaque = true) { abrirExterno(ctx, cfg["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK) }
                 }
-                Linha("Versão", valor = versao, seta = false, ultima = true) { }
+                Linha("Versão", Icons.Outlined.Info, valor = versao, seta = false, ultima = true) { }
             }
 
-            // grupo 3
-            Grupo(Modifier.padding(top = 11.dp)) {
-                if (s != null) Linha("Sair da conta", ultima = true) { Estado.sair(); Estado.avisar("Você saiu da conta") }
-                else Linha("Entrar ou criar conta", ultima = true) { Estado.pedirLogin("entrar") }
+            // ===== Conta =====
+            TituloGrupo("Conta")
+            Grupo {
+                if (s != null) Linha("Sair da conta", Icons.Outlined.PowerSettingsNew, ultima = true) { Estado.sair(); Estado.avisar("Você saiu da conta") }
+                else Linha("Entrar ou criar conta", Icons.Outlined.Login, ultima = true) { Estado.pedirLogin("entrar") }
             }
 
             // redes
-            Row(Modifier.fillMaxWidth().padding(top = 51.dp), horizontalArrangement = Arrangement.Center) {
+            Row(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalArrangement = Arrangement.Center) {
                 if (instagram != null) Rede({ IconeInstagram() }) { abrirExterno(ctx, instagram) }
                 if (discord != null) Rede({ Icon(Icons.Filled.SportsEsports, null, Modifier.size(20.dp), tint = Color(0xFFE5E3E8)) }) { abrirExterno(ctx, discord) }
                 if (apoio != null) Rede({ Icon(Icons.Filled.Favorite, null, Modifier.size(18.dp), tint = Color(0xFFE5E3E8)) }) { abrirExterno(ctx, apoio) }
@@ -304,23 +332,46 @@ private fun Grupo(modifier: Modifier = Modifier, conteudo: @Composable () -> Uni
 }
 
 @Composable
+private fun TituloGrupo(texto: String) {
+    Text(
+        texto.uppercase(), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = Color(0xFF7A7680),
+    )
+}
+
+@Composable
 private fun Linha(
-    texto: String, valor: String? = null, chave: Boolean? = null, seta: Boolean = true,
+    texto: String, icone: ImageVector? = null, valor: String? = null, chave: Boolean? = null, seta: Boolean = true,
     ultima: Boolean = false, destaque: Boolean = false, onClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(59.dp).toque(onClick).padding(start = 19.dp, end = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+    // toque com retorno: a linha clareia de leve enquanto o dedo está em cima
+    val fonte = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val apertado by fonte.collectIsPressedAsState()
+    val fundo by androidx.compose.animation.animateColorAsState(if (apertado) Color(0x14FFFFFF) else Color.Transparent, label = "linha")
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).background(fundo)
+            .clickable(interactionSource = fonte, indication = null, onClick = onClick).padding(start = 16.dp, end = 17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icone != null) Box(
+            Modifier.padding(end = 13.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (destaque) Color(0x33FF6FB5) else Color(0xFF2A2830)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icone, null, Modifier.size(18.dp), tint = if (destaque) Rosa else Color(0xFFE3DFE7)) }
         Text(texto, Modifier.weight(1f), fontSize = 15.sp, color = if (destaque) Rosa else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (valor != null) Text(valor, Modifier.padding(start = 8.dp), fontSize = 13.sp, color = Color(0xFF9A96A0))
         when {
-            chave != null -> Box(
-                Modifier.width(40.dp).height(23.dp).clip(RoundedCornerShape(12.dp)).background(if (chave) Rosa else Color(0xFF34323A)),
-            ) {
-                Box(Modifier.padding(3.dp).size(17.dp).align(if (chave) Alignment.CenterEnd else Alignment.CenterStart).background(Color.White, CircleShape))
+            chave != null -> {
+                // chave que desliza e muda de cor
+                val pos by androidx.compose.animation.core.animateDpAsState(if (chave) 17.dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "chave")
+                val corChave by androidx.compose.animation.animateColorAsState(if (chave) Rosa else Color(0xFF34323A), label = "corChave")
+                Box(Modifier.width(40.dp).height(23.dp).clip(RoundedCornerShape(12.dp)).background(corChave)) {
+                    Box(Modifier.padding(3.dp).offset(x = pos).size(17.dp).background(Color.White, CircleShape))
+                }
             }
             seta && valor == null -> Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = CinzaSeta)
         }
     }
-    if (!ultima) HorizontalDivider(Modifier.padding(horizontal = 19.dp), color = DivisorMenu)
+    if (!ultima) HorizontalDivider(Modifier.padding(start = if (icone != null) 59.dp else 19.dp, end = 17.dp), color = DivisorMenu)
 }
 
 @Composable

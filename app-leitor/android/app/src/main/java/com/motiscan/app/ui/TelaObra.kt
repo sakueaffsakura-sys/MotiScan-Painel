@@ -69,6 +69,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -204,7 +206,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
     Box(Modifier.fillMaxSize().background(Fundo)) {
         LazyColumn(state = lista, modifier = Modifier.fillMaxSize()) {
             // 0: capa + informações
-            item { Cabecalho(o, generos, alturaCapa, vm.voto, aoVotar = { v ->
+            item { Cabecalho(o, generos, alturaCapa, vm.voto, rolagem = { if (lista.firstVisibleItemIndex == 0) lista.firstVisibleItemScrollOffset.toFloat() else 0f }, aoVotar = { v ->
                 if (Estado.exigirLogin("Entre para avaliar a obra.")) {
                     val novo = if (vm.voto == v) 0 else v
                     vm.voto = novo
@@ -361,10 +363,20 @@ private fun Generos(o: Obra, nav: NavController, aoAbrir: () -> Unit) {
 }
 
 @Composable
-private fun Cabecalho(o: Obra, generos: List<String>, alturaCapa: Dp, voto: Int, aoVotar: (Int) -> Unit, aoSinopse: () -> Unit) {
+private fun Cabecalho(o: Obra, generos: List<String>, alturaCapa: Dp, voto: Int, rolagem: () -> Float = { 0f }, aoVotar: (Int) -> Unit, aoSinopse: () -> Unit) {
     Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(alturaCapa)) {
-            Imagem(o.capa_url ?: o.banner_url, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
+        // capa com efeito parallax: rola mais devagar que a página e aproxima de leve
+        Box(Modifier.fillMaxWidth().height(alturaCapa).clipToBounds()) {
+            Imagem(
+                o.capa_url ?: o.banner_url,
+                Modifier.fillMaxSize().graphicsLayer {
+                    val r = rolagem()
+                    translationY = r * 0.45f
+                    val z = 1f + (r / size.height.coerceAtLeast(1f)) * 0.08f
+                    scaleX = z; scaleY = z
+                },
+                alinhamento = Alignment.TopCenter,
+            )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 0.72f to Color(0xB30B0509), 1f to Fundo)))
         }
         Column(Modifier.padding(top = alturaCapa - 118.dp).padding(horizontal = 15.dp)) {

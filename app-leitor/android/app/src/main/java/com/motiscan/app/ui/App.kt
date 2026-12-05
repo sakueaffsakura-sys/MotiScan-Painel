@@ -220,13 +220,20 @@ private fun BarraBaixo(rota: String?, nav: NavController) {
         Row(Modifier.fillMaxWidth().height(dimensionResource(R.dimen.altura_barra_baixo))) {
             ABAS.forEach { a ->
                 val sel = rota == a.rota
-                val cor = if (sel) colorResource(R.color.texto) else colorResource(R.color.aba_barra)
+                val cor by androidx.compose.animation.animateColorAsState(
+                    if (sel) colorResource(R.color.texto) else colorResource(R.color.aba_barra), androidx.compose.animation.core.tween(220), label = "aba",
+                )
                 val nome = stringResource(a.nome)
                 Column(
                     Modifier.weight(1f).fillMaxHeight().toque { nav.aba(a.rota) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Box {
+                    // ícone dá um pulinho quando a aba é escolhida
+                    val pulo = remember { androidx.compose.animation.core.Animatable(1f) }
+                    LaunchedEffect(sel) {
+                        if (sel) { pulo.snapTo(0.78f); pulo.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 520f)) }
+                    }
+                    Box(Modifier.graphicsLayer { scaleX = pulo.value; scaleY = pulo.value }) {
                         Icon(painterResource(if (sel) a.cheio else a.vazio), nome, Modifier.size(dimensionResource(R.dimen.icone_barra_baixo)), tint = cor)
                         if (a.rota == "minhas" && Estado.novidade) {
                             Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Vermelho, CircleShape))

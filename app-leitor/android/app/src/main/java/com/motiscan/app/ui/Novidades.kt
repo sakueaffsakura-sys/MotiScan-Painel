@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -324,7 +325,7 @@ fun TelaConquistas(nav: NavController) {
 
             // medalhas
             Text("Medalhas", Modifier.padding(top = 22.dp, bottom = 10.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            conquistas.sortedByDescending { it.feita }.forEach { c -> LinhaConquista(c) }
+            conquistas.sortedByDescending { it.feita }.forEachIndexed { i, c -> LinhaConquista(c, i) }
             if (!Estado.logado) Text(
                 "Entre na conta para guardar seu progresso em todos os aparelhos.",
                 Modifier.padding(top = 10.dp).toque { Estado.pedirLogin("entrar") }, fontSize = 12.5.sp, color = Rosa,
@@ -336,9 +337,12 @@ fun TelaConquistas(nav: NavController) {
 }
 
 @Composable
-private fun LinhaConquista(c: Conquista) {
+private fun LinhaConquista(c: Conquista, ordem: Int) {
+    // as medalhas entram uma depois da outra, subindo
+    val entrada = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(45L * ordem); entrada.animateTo(1f, tween(380)) }
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.graphicsLayer { alpha = entrada.value; translationY = (1f - entrada.value) * 40f }.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
             .background(if (c.feita) Color(0xFF1F1426) else Color(0xFF121115))
             .border(1.dp, if (c.feita) Color(0x55FF6FB5) else Color(0x14FFFFFF), RoundedCornerShape(12.dp)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,

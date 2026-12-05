@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -293,7 +294,10 @@ fun TelaInicio(nav: NavController) {
                     span = { i -> if (itens[i] is ItemGrade.O) GridItemSpan(1) else GridItemSpan(maxLineSpan) },
                 ) { i ->
                     when (val item = itens[i]) {
-                        is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
+                        // capas novas entram com um fade suave
+                        is ItemGrade.O -> Box(Modifier.animateItem(fadeInSpec = tween(380), placementSpec = null, fadeOutSpec = null)) {
+                            CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
+                        }
                         is ItemGrade.P -> CarrosselPromo(
                             vm.promos,
                             Modifier.padding(vertical = 14.dp).layout { medida, c ->
@@ -348,6 +352,7 @@ fun CarregarAoRolar(estado: LazyGridState, aoChegar: () -> Unit) {
 @Composable
 fun RodapeGrade(vm: GradeVM, vazio: String) {
     when {
+        vm.carregando && vm.obras.isEmpty() -> EsqueletoGrade()
         vm.carregando -> Carregando()
         vm.erro != null -> Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(vm.erro ?: "", color = Mudo, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -407,7 +412,7 @@ private fun Atalhos(nav: NavController) {
         contentPadding = PaddingValues(horizontal = 9.dp),
     ) {
         items(lista) { a ->
-            Column(Modifier.width(64.dp).toque(a.acao), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(64.dp).apertar(0.88f, a.acao), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(52.dp)) {
                     Box(Modifier.fillMaxSize().clip(CircleShape).background(a.fundo), contentAlignment = Alignment.Center) { a.desenho() }
                     if (a.ponto) Box(Modifier.align(Alignment.TopEnd).padding(top = 1.dp).size(5.dp).background(VermelhoSelo, CircleShape))
@@ -576,7 +581,7 @@ private fun ContinuarLendo(nav: NavController) {
 
 @Composable
 private fun CartaoContinuar(item: ItemContinuar, nav: NavController) {
-    Column(Modifier.width(108.dp).toque { nav.navigate("ler/${item.cap_id}") }) {
+    Column(Modifier.width(108.dp).apertar { nav.navigate("ler/${item.cap_id}") }) {
         Box(Modifier.width(108.dp).height(146.dp).clip(RoundedCornerShape(10.dp)).background(Cartao)) {
             Imagem(item.capa, Modifier.matchParentSize())
             // escurece embaixo para o texto aparecer

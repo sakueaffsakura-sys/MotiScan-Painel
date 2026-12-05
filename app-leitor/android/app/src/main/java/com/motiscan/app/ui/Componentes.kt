@@ -7,6 +7,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,7 +135,7 @@ private fun SeloQuadrado(fundo: Color, conteudo: @Composable () -> Unit) {
 /** Capa da grade de 3 colunas (igual ao modelo). */
 @Composable
 fun CartaoCapa(o: Obra, mostrarRodape: Boolean = true, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().toque(onClick)) {
+    Column(Modifier.fillMaxWidth().apertar(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1A1619))) {
             Imagem(o.capa_url, Modifier.fillMaxSize())
             Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -186,7 +189,7 @@ fun CartaoCapa(o: Obra, mostrarRodape: Boolean = true, onClick: () -> Unit) {
 @Composable
 fun Vitrine(obras: List<ItemVitrine>, modifier: Modifier = Modifier, onClick: (Long) -> Unit) {
     if (obras.isEmpty()) {
-        Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF151215)))
+        Box(modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).brilho())
         return
     }
     val pager = rememberPagerState { obras.size }
@@ -439,4 +442,54 @@ fun Modifier.barraStatus(): Modifier = composed {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun Modifier.barraNavegacao(): Modifier = composed {
     windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
+}
+
+
+/** Toque com "apertão": o item encolhe um pouco enquanto o dedo está em cima e volta com efeito de mola. */
+fun Modifier.apertar(escala: Float = 0.95f, onClick: () -> Unit): Modifier = composed {
+    val fonte = remember { MutableInteractionSource() }
+    val apertado by fonte.collectIsPressedAsState()
+    val s by androidx.compose.animation.core.animateFloatAsState(
+        if (apertado) escala else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 600f), label = "apertar",
+    )
+    graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = fonte, indication = null, onClick = onClick)
+}
+
+/** Brilho que passa por cima do espaço enquanto a imagem/lista carrega (esqueleto). */
+fun Modifier.brilho(): Modifier = composed {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "brilho")
+    val x by t.animateFloat(
+        -1f, 2f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "x",
+    )
+    drawBehind {
+        val w = size.width
+        drawRect(
+            Brush.linearGradient(
+                listOf(Color(0xFF151318), Color(0xFF2A2630), Color(0xFF151318)),
+                start = androidx.compose.ui.geometry.Offset(w * x - w * 0.6f, 0f),
+                end = androidx.compose.ui.geometry.Offset(w * x + w * 0.6f, size.height),
+            ),
+        )
+    }
+}
+
+/** Esqueleto da grade de capas (3 colunas) enquanto a primeira página carrega. */
+@Composable
+fun EsqueletoGrade(linhas: Int = 2) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        repeat(linhas) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.5.dp)) {
+                repeat(3) {
+                    Column(Modifier.weight(1f)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(RoundedCornerShape(3.dp)).brilho())
+                        Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.9f).height(11.dp).clip(RoundedCornerShape(3.dp)).brilho())
+                        Box(Modifier.padding(top = 4.dp).fillMaxWidth(0.55f).height(9.dp).clip(RoundedCornerShape(3.dp)).brilho())
+                    }
+                }
+            }
+        }
+    }
 }
