@@ -15,11 +15,19 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import com.motiscan.app.dados.Estado
+import kotlinx.coroutines.launch
 import com.motiscan.app.ui.AppMoti
 import com.motiscan.app.ui.MotiTema
 
 class MainActivity : ComponentActivity() {
+    // ao voltar para o app, confere de novo as configurações (atualização obrigatória, manutenção, avisos)
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch { runCatching { Estado.config = com.motiscan.app.dados.Repo.config() } }
+    }
+
     override fun onCreate(salvo: Bundle?) {
         val abertura = installSplashScreen()
         super.onCreate(salvo)

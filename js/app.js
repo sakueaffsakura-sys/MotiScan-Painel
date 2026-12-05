@@ -579,7 +579,7 @@ async function carregarCaixaApp() {
     $('#app-aviso').textContent = avisada ? `Os leitores foram avisados até a versão 2.0.${avisada}.` : 'Os leitores ainda não foram avisados de nenhuma versão.';
     b.disabled = false;
     b.onclick = async () => {
-      if (!confirm(`Mostrar "Atualização disponível" para quem estiver com versão anterior à 2.0.${versao}?`)) return;
+      if (!confirm(`Avisar a versão 2.0.${versao}? Com a atualização obrigatória ligada (Configuração), quem tiver versão anterior fica bloqueado até instalar.`)) return;
       const linhas = [{ chave: 'app_versao', valor: String(versao) }];
       if (!v.app_link) linhas.push({ chave: 'app_link', valor: APK_URL });
       if (erro((await sb.from('configuracoes').upsert(linhas)).error)) return;
@@ -2758,6 +2758,7 @@ const CONFIGS = [
   { k: 'apoio', l: 'Link de apoio (Pix, Ko-fi…) — menu Mais' },
   { k: 'app_versao', l: 'Versão mais nova do app — quem tiver uma versão menor vê “Atualização disponível” (use o botão no Painel)', t: 'numero' },
   { k: 'app_link', l: 'Link para baixar o APK', padrao: APK_URL },
+  { k: 'app_obrigatoria', l: 'Atualização obrigatória — quem estiver com versão antiga fica bloqueado numa tela “Atualização obrigatória” até instalar a nova', t: 'bool', padrao: true },
   { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false, perigo: true },
 ];
 async function paginaConfig() {

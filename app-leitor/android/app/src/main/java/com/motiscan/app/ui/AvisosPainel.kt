@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -123,8 +125,84 @@ fun versaoInstalada(ctx: Context): Long = runCatching {
 
 /** Versão que o painel mandou avisar, se for mais nova que a instalada. */
 fun versaoParaAtualizar(ctx: Context): Long? {
-    val nova = Estado.config["app_versao"]?.trim()?.toLongOrNull() ?: return null
+    // aceita "38" ou "2.0.38"
+    val nova = Estado.config["app_versao"]?.trim()?.substringAfterLast('.')?.toLongOrNull() ?: return null
     return nova.takeIf { it > versaoInstalada(ctx) }
+}
+
+/** Atualização obrigatória (padrão). O painel pode desligar em Configuração › "Atualização obrigatória". */
+fun atualizacaoObrigatoria(): Boolean = Estado.config["app_obrigatoria"] != "false"
+
+/**
+ * Tela que bloqueia o app até a pessoa instalar a versão nova.
+ * Não fecha com "voltar" (voltar sai do app). Ao voltar para o app, ele confere de novo sozinho.
+ */
+@Composable
+fun TelaAtualizacaoObrigatoria(versao: Long) {
+    val ctx = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    var verificando by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { (ctx as? android.app.Activity)?.finish() }
+    val anim = androidx.compose.animation.core.rememberInfiniteTransition(label = "atualizar")
+    val pulo by anim.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "pulo",
+    )
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A0F2C), Color(0xFF0B0509), Fundo))).toque { },
+    ) {
+        Column(
+            Modifier.fillMaxSize().barraStatus().barraNavegacao().padding(horizontal = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                Modifier.size(150.dp).background(Brush.radialGradient(listOf(Rosa.copy(alpha = .38f), Color.Transparent)), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                MochiLogo(Modifier.size(104.dp).graphicsLayer { translationY = -14f * pulo }, piscando = true)
+            }
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FF6FB5)).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("Versão 2.0.$versao", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Rosa2)
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Atualização obrigatória", fontSize = 23.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Para continuar lendo na MotiScan, instale a versão nova. Sua conta, sua lista e os capítulos baixados continuam iguais.",
+                fontSize = 14.sp, color = Color(0xFFD9CCD6), textAlign = TextAlign.Center, lineHeight = 20.sp,
+            )
+            // passo a passo
+            Column(
+                Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1FFFFFFF)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                listOf("Toque em Baixar atualização", "Abra o arquivo MotiScan.apk que baixou", "Toque em Atualizar / Instalar").forEachIndexed { i, t ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(GradienteHorizontal), contentAlignment = Alignment.Center) {
+                            Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Text(t, Modifier.padding(start = 12.dp), fontSize = 13.5.sp, color = Color.White)
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            BotaoGradiente("Baixar atualização", altura = 50.dp) {
+                abrirExterno(ctx, Estado.config["app_link"]?.takeIf { it.isNotBlank() } ?: LINK_APK)
+            }
+            Text(
+                if (verificando) "Verificando…" else "Já instalei — verificar de novo",
+                Modifier.padding(top = 18.dp).toque {
+                    if (verificando) return@toque
+                    verificando = true
+                    escopo.launch { runCatching { Estado.config = Repo.config() }; verificando = false }
+                }.padding(8.dp),
+                fontSize = 14.sp, color = MudoClaro,
+            )
+        }
+    }
 }
 
 @Composable
