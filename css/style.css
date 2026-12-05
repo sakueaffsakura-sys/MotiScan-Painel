@@ -1872,3 +1872,10 @@ body.sem-comentarios .btn-com, body.sem-comentarios .link-com { display: none !i
 .fonte-bm { display: flex; gap: 0; margin-bottom: 12px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,160,215,.3); width: fit-content; }
 .fonte-bm button { border: 0; background: rgba(255,255,255,.04); color: var(--texto); padding: 9px 18px; font-weight: 800; cursor: pointer; font-family: inherit; }
 .fonte-bm button.ativa { background: linear-gradient(135deg, #ff6fb5, #b04ee0); }
+
+/* Fotos de perfil por link */
+.av-links { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.av-links label { flex: 1 1 260px; margin: 0; }
+.av-links textarea { width: 100%; min-height: 54px; resize: vertical; }
+.av-item.link { position: relative; }
+.av-link-ic { position: absolute; left: 4px; bottom: 4px; font-size: .75rem; background: rgba(0,0,0,.55); border-radius: 8px; padding: 0 4px; }

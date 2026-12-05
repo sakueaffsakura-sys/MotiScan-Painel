@@ -2378,6 +2378,11 @@ async function paginaAvatares() {
       <label class="soltar av-zona" id="av-zona"><input type="file" id="av-arq" accept="image/*" multiple hidden/>
         <i data-lucide="image-plus"></i><b>Solte as imagens aqui ou toque para escolher</b>
         <small>Várias de uma vez. Cada uma é cortada em círculo e reduzida para ficar leve no app.</small></label>
+      <div class="av-links">
+        <label>Ou por link <small class="rot-dica">Cole um link de imagem por linha</small>
+          <textarea id="av-links" rows="2" placeholder="https://site.com/foto1.jpg&#10;https://site.com/foto2.png"></textarea></label>
+        <button type="button" class="btn" id="av-add-links"><i data-lucide="link"></i> Adicionar links</button>
+      </div>
       <div class="av-previa" id="av-previa"></div>
       <div class="modal-acoes"><span class="desc" id="av-prog" style="margin:0 auto 0 0"></span>
         <button class="btn" id="av-limpar" hidden>Limpar</button>
@@ -2393,8 +2398,8 @@ async function paginaAvatares() {
   $('#av-obra').onchange = () => { const t = $('#av-obra').selectedOptions[0]; if ($('#av-obra').value && !$('#av-colecao').value.trim()) $('#av-colecao').value = t.textContent.slice(0, 40); };
 
   const mostrarPrevia = () => {
-    $('#av-previa').innerHTML = novos.map((n, i) => `<div class="av-item novo"><img src="${n.url}"/><button type="button" class="av-x" data-tirar="${i}" title="Tirar">×</button></div>`).join('');
-    $$('[data-tirar]').forEach((b) => (b.onclick = () => { URL.revokeObjectURL(novos[b.dataset.tirar].url); novos.splice(Number(b.dataset.tirar), 1); mostrarPrevia(); }));
+    $('#av-previa').innerHTML = novos.map((n, i) => `<div class="av-item novo${n.link ? ' link' : ''}"><img src="${esc(n.url)}" referrerpolicy="no-referrer"/>${n.link ? '<span class="av-link-ic" title="Usa o link direto">🔗</span>' : ''}<button type="button" class="av-x" data-tirar="${i}" title="Tirar">×</button></div>`).join('');
+    $$('[data-tirar]').forEach((b) => (b.onclick = () => { const n = novos[b.dataset.tirar]; if (!n.link) URL.revokeObjectURL(n.url); novos.splice(Number(b.dataset.tirar), 1); mostrarPrevia(); }));
     $('#av-enviar').disabled = !novos.length; $('#av-limpar').hidden = !novos.length;
     $('#av-prog').textContent = novos.length ? `${novos.length} foto(s) prontas para enviar` : '';
   };
@@ -2408,12 +2413,39 @@ async function paginaAvatares() {
     }
     mostrarPrevia();
   };
+  // por link: se o site deixar, a imagem é baixada, cortada e enviada (fica leve);
+  // se não deixar, o próprio link é usado como foto
+  const carregaImagem = (url) => new Promise((ok, falha) => { const im = new Image(); im.onload = ok; im.onerror = falha; im.src = url; });
+  $('#av-add-links').onclick = async () => {
+    const links = $('#av-links').value.split(/\s+/).map((x) => x.trim()).filter((x) => /^https?:\/\//i.test(x));
+    if (!links.length) return toast('Cole pelo menos um link começando com http.');
+    const btn = $('#av-add-links'); btn.disabled = true;
+    let ruins = 0;
+    for (const [i, link] of links.entries()) {
+      $('#av-prog').textContent = `Conferindo link ${i + 1} de ${links.length}…`;
+      try {
+        const r = await fetch(link, { mode: 'cors' });
+        if (!r.ok) throw new Error();
+        const blob = await r.blob();
+        if (!blob.type.startsWith('image/')) throw new Error();
+        const arq = await recortarAvatar(new File([blob], 'link.' + (blob.type.split('/')[1] || 'jpg'), { type: blob.type }));
+        novos.push({ arq, url: URL.createObjectURL(arq) });
+      } catch {
+        try { await carregaImagem(link); novos.push({ link, url: link }); }
+        catch { ruins++; }
+      }
+    }
+    btn.disabled = false;
+    if (ruins) toast(`${ruins} link(s) não abriram como imagem.`);
+    $('#av-links').value = '';
+    mostrarPrevia();
+  };
   const zona = $('#av-zona');
   $('#av-arq').onchange = (e) => { adicionar(e.target.files); e.target.value = ''; };
   ['dragenter', 'dragover'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add('sobre'); }));
   ['dragleave', 'drop'].forEach((ev) => zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.remove('sobre'); }));
   zona.addEventListener('drop', (e) => adicionar(e.dataTransfer.files));
-  $('#av-limpar').onclick = () => { novos.forEach((n) => URL.revokeObjectURL(n.url)); novos = []; mostrarPrevia(); };
+  $('#av-limpar').onclick = () => { novos.forEach((n) => { if (!n.link) URL.revokeObjectURL(n.url); }); novos = []; mostrarPrevia(); };
   $('#av-enviar').onclick = async () => {
     const colecao = $('#av-colecao').value.trim() || 'MotiScan';
     const obra = $('#av-obra').value ? Number($('#av-obra').value) : null;
@@ -2423,13 +2455,14 @@ async function paginaAvatares() {
     try {
       for (let i = 0; i < novos.length; i++) {
         $('#av-prog').textContent = `Enviando ${i + 1} de ${novos.length}…`;
-        const url = await upload(novos[i].arq, 'avatares');
+        const enviado = !novos[i].link;
+        const url = enviado ? await upload(novos[i].arq, 'avatares') : novos[i].link;
         const { error } = await sb.from('avatares').insert({ url, colecao, obra_id: obra, ordem: maxOrdem + 1 + i });
-        if (error) { apagarArquivos([url]).catch(() => {}); throw error; }
+        if (error) { if (enviado) apagarArquivos([url]).catch(() => {}); throw error; }
         ok++;
       }
       toast(`${ok} foto(s) enviadas! 🌸`);
-      novos.forEach((n) => URL.revokeObjectURL(n.url)); novos = []; mostrarPrevia(); carregar();
+      novos.forEach((n) => { if (!n.link) URL.revokeObjectURL(n.url); }); novos = []; mostrarPrevia(); carregar();
     } catch (e) { toast('Erro: ' + e.message); novos = novos.slice(ok); mostrarPrevia(); if (ok) carregar(); }
     btn.disabled = !novos.length;
   };
