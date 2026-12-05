@@ -1941,3 +1941,11 @@ body.sem-comentarios .btn-com, body.sem-comentarios .link-com { display: none !i
 .btn:active:not(:disabled) { transform: scale(.96); }
 input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible { outline: 2px solid var(--rosa); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { #pagina > *, .medalha { animation: none !important; } }
+
+/* ===== Fotos de perfil das contas no painel ===== */
+.avatar.com-foto { padding: 0; overflow: hidden; background: #2a1430 !important; }
+.avatar.com-foto img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.com-av { width: 26px !important; height: 26px !important; font-size: .72rem !important; margin-right: 6px; vertical-align: middle; display: inline-grid !important; }
+.com-img { display: block; max-width: 220px; max-height: 220px; margin-top: 6px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); object-fit: cover; }
+.com-item.com-super { border: 1px solid rgba(255,150,60,.55); box-shadow: 0 0 18px rgba(255,140,60,.18); border-radius: 14px; }
+.tag-super { background: linear-gradient(90deg, rgba(255,177,61,.25), rgba(255,92,154,.25)) !important; color: #ffd38a !important; }

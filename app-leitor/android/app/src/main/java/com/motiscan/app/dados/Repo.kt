@@ -88,8 +88,11 @@ object Repo {
         if (caps.isEmpty()) emptyList()
         else Api.lista<Capitulo>("capitulos", "select" to "id,obra_id", "id" to "in.(${caps.take(300).joinToString(",")})").map { it.obra_id }.distinct()
 
-    suspend fun gemas(): Int = Api.lista<Carteira>("carteiras", "select" to "gemas").firstOrNull()?.gemas ?: 0
-    suspend fun desbloqueados(): List<Long> = Api.lista<Desbloqueio>("desbloqueios", "select" to "capitulo_id").map { it.capitulo_id }
+    // Sempre filtrar pela própria conta: para admin o banco devolve as carteiras de TODO mundo,
+    // e o app pegava a primeira da lista (era por isso que o saldo aparecia errado, ex.: 5 em vez de 10.009).
+    private fun minhaConta(): Pair<String, String> = "user_id" to "eq.${Api.sessao?.user_id}"
+    suspend fun gemas(): Int = Api.lista<Carteira>("carteiras", "select" to "gemas", minhaConta()).firstOrNull()?.gemas ?: 0
+    suspend fun desbloqueados(): List<Long> = Api.lista<Desbloqueio>("desbloqueios", "select" to "capitulo_id", minhaConta()).map { it.capitulo_id }
     suspend fun pacotes(): List<Pacote> =
         Api.lista<Pacote>("pacotes_gemas", "select" to "id,nome,gemas,bonus,preco,etiqueta,destaque,link", "ativo" to "eq.true", "order" to "ordem.asc,gemas.asc")
 
@@ -239,7 +242,7 @@ object Repo {
     suspend fun muralPerfis(): List<String> =
         Api.json.decodeFromString(Api.rpcTexto("mural_perfis", buildJsonObject { put("p_qtd", 24) }))
 
-    suspend fun meuVoto(obraId: Long): Int = Api.lista<Avaliacao>("avaliacoes", "select" to "valor", "obra_id" to "eq.$obraId").firstOrNull()?.valor ?: 0
+    suspend fun meuVoto(obraId: Long): Int = Api.lista<Avaliacao>("avaliacoes", "select" to "valor", "obra_id" to "eq.$obraId", minhaConta()).firstOrNull()?.valor ?: 0
     suspend fun votar(obraId: Long, valor: Int) {
         if (valor == 0) Api.apagar("avaliacoes", "obra_id" to "eq.$obraId")
         else Api.inserir("avaliacoes", buildJsonObject { put("obra_id", obraId); put("valor", valor) }, conflito = "user_id,obra_id")

@@ -28,6 +28,8 @@ class MainActivity : ComponentActivity() {
         // voltou da tela "Instalar apps desconhecidos": continua a atualização
         com.motiscan.app.dados.Atualizador.aoVoltar(this)
         lifecycleScope.launch { runCatching { Estado.config = com.motiscan.app.dados.Repo.config() } }
+        // saldo de gemas sempre em dia (ex.: gemas dadas pela equipe no painel aparecem ao voltar para o app)
+        if (Estado.logado) lifecycleScope.launch { runCatching { Estado.atualizarGemas() } }
     }
 
     override fun onCreate(salvo: Bundle?) {

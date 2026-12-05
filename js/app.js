@@ -310,6 +310,7 @@ async function checarSessao() {
   $('.user-txt small').textContent = cargoAtual === 'admin' ? 'Administrador' : 'Moderador';
   $('#user-nome').textContent = perfil.nome || session.user.email;
   $('#avatar').textContent = (perfil.nome || session.user.email)[0].toUpperCase();
+  $('#avatar').dataset.foto = session.user.id; // vira a foto do perfil do app, se tiver
   $('#tela-login').classList.add('hidden');
   $('#tela-app').classList.remove('hidden');
   await carregarCategorias();
@@ -359,6 +360,47 @@ async function carregarCategorias() {
   const { data: d } = await sb.from('categorias').select('id, nome').order('nome');
   categorias = d || [];
 }
+
+// ================= Fotos de perfil das contas =================
+// A foto de cada conta é a do perfil principal do app (ou o primeiro perfil com foto).
+// Qualquer elemento com data-foto="<id da conta>" troca a letra pela foto sozinho.
+const fotosContas = {};
+async function fotosDasContas(uids) {
+  const faltam = [...new Set(uids.filter(Boolean))].filter((u) => !(u in fotosContas));
+  if (faltam.length) {
+    faltam.forEach((u) => (fotosContas[u] = null));
+    for (let i = 0; i < faltam.length; i += 150) {
+      const lote = faltam.slice(i, i + 150);
+      const { data: pls } = await sb.from('perfis_leitor').select('user_id, avatar_id, principal').in('user_id', lote);
+      const ids = [...new Set((pls || []).map((p) => p.avatar_id).filter(Boolean))];
+      const { data: avs } = ids.length ? await sb.from('avatares').select('id, url').in('id', ids) : { data: [] };
+      const urlDe = Object.fromEntries((avs || []).map((a) => [a.id, a.url]));
+      lote.forEach((u) => {
+        const meus = (pls || []).filter((p) => p.user_id === u && urlDe[p.avatar_id]);
+        const escolhido = meus.find((p) => p.principal) || meus[0];
+        fotosContas[u] = escolhido ? urlDe[escolhido.avatar_id] : null;
+      });
+    }
+  }
+  return fotosContas;
+}
+let fotosTimer;
+function aplicarFotos() {
+  clearTimeout(fotosTimer);
+  fotosTimer = setTimeout(async () => {
+    const els = [...document.querySelectorAll('[data-foto]:not(.com-foto)')];
+    if (!els.length) return;
+    const mapa = await fotosDasContas(els.map((e) => e.dataset.foto));
+    els.forEach((e) => {
+      const url = mapa[e.dataset.foto];
+      if (!url) return;
+      e.classList.add('com-foto');
+      e.innerHTML = `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer"/>`;
+    });
+  }, 60);
+}
+new MutationObserver((ms) => { if (ms.some((m) => m.addedNodes.length || m.type === 'attributes')) aplicarFotos(); })
+  .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-foto'] });
 
 // ================= Navegação =================
 const PAGINAS = {
@@ -2075,7 +2117,7 @@ async function paginaUsuarios() {
     const mais = count > us.length ? `<div class="rodape-tab"><span>Mostrando ${us.length} de ${count.toLocaleString('pt-BR')}</span>
       <button class="btn" id="mais-usuarios">Carregar mais</button></div>` : '';
     $('#tab').innerHTML = us.length ? `<table class="tab-us"><thead><tr><th>Usuário</th><th>Cargo</th><th>Desde</th><th>Situação</th><th></th></tr></thead><tbody>
-      ${us.map((u) => `<tr class="${u.banido ? 'linha-banida' : ''}"><td><div class="pessoa"><div class="avatar pq" style="background:linear-gradient(135deg,${corAv(u.id)})">${esc((u.nome || u.email || '?')[0].toUpperCase())}</div>
+      ${us.map((u) => `<tr class="${u.banido ? 'linha-banida' : ''}"><td><div class="pessoa"><div class="avatar pq" data-foto="${u.id}" style="background:linear-gradient(135deg,${corAv(u.id)})">${esc((u.nome || u.email || '?')[0].toUpperCase())}</div>
           <div><b class="link-ficha" data-ficha="${u.id}">${esc(u.nome || '—')}</b><small>${esc(u.email || '')}</small></div></div></td>
         <td><select class="sel-cargo cargo-${esc(u.cargo)}" data-cargo="${u.id}" ${u.id === usuarioAtual.id ? 'disabled' : ''}>${[['leitor', '📖 Leitor'], ['moderador', '🛡️ Moderador'], ['admin', '👑 Admin']].map(([c2, n2]) => `<option value="${c2}" ${c2 === u.cargo ? 'selected' : ''}>${n2}</option>`).join('')}</select></td>
         <td class="nowrap">${data(u.created_at)}</td><td>${u.banido ? '<span class="tag vermelha">Banido</span>' : '<span class="tag verde">Ativo</span>'}</td>
@@ -2407,7 +2449,7 @@ async function abrirFicha(uid, depois = () => {}) {
   const horas = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}min` : `${Math.floor(s / 60)}min`);
   $('#modal-box').innerHTML = `<div class="form-cab"><span class="form-ic"><i data-lucide="id-card"></i></span><h3>${esc(p.nome || p.email)}</h3>
       <button type="button" class="fechar-x" id="fechar-form" aria-label="Fechar"><i data-lucide="x"></i></button></div>
-    <div class="ficha-topo"><div class="avatar grande">${esc((p.nome || p.email || '?')[0].toUpperCase())}</div>
+    <div class="ficha-topo"><div class="avatar grande" data-foto="${uid}">${esc((p.nome || p.email || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.email || '')}</b><small>${esc({ admin: '👑 Admin', moderador: '🛡️ Moderador', leitor: '📖 Leitor' }[p.cargo] || p.cargo)}${p.banido ? ' · <span class="tag vermelha">Banido</span>' : ''}</small>
       <small>Conta desde ${data(p.created_at)}${f.ultimo_acesso ? ` · último acesso ${atras(f.ultimo_acesso)}` : ''}</small></div></div>
     <div class="ficha-nums">${[['gem', (cart.gemas ?? 0).toLocaleString('pt-BR'), 'gemas'], ['timer', horas(Number(l.segundos || 0)), 'lendo no app'],
@@ -2472,7 +2514,7 @@ async function paginaComentarios(obraParam) {
     $$('[data-kobra]').forEach((b) => (b.onclick = () => { $('#k-obra').value = b.dataset.kobra; limite = 30; carregar(); }));
   });
   const carregar = async () => {
-    let q = sb.from('comentarios').select('id, texto, created_at, user_id, autor_nome, autor_equipe, obra_id, capitulo_id, obras(titulo, capa_url), capitulos(numero)', { count: 'exact' })
+    let q = sb.from('comentarios').select('id, texto, created_at, user_id, autor_nome, autor_equipe, autor_avatar, imagem_url, super, super_gemas, spoiler, resposta_a, obra_id, capitulo_id, obras(titulo, capa_url), capitulos(numero)', { count: 'exact' })
       .order('created_at', { ascending: false }).limit(limite);
     if (!adm) q = q.in('obra_id', minhas);
     const t = $('#k-busca').value.trim().replace(/[,()"\\%*]/g, ' ').trim();
@@ -2482,11 +2524,12 @@ async function paginaComentarios(obraParam) {
     const { data: ks, count, error } = await q;
     if (!vivo()) return;
     if (error) return ($('#k-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
-    $('#k-lista').innerHTML = ks.length ? ks.map((k) => `<div class="com-item">
+    $('#k-lista').innerHTML = ks.length ? ks.map((k) => `<div class="com-item ${k.super ? 'com-super' : ''}">
         <img src="${esc(k.obras?.capa_url || 'assets/moti.webp')}" loading="lazy"/>
-        <div class="com-corpo"><div class="com-topo">${adm ? `<b class="link-ficha" data-ficha="${k.user_id}">${esc(k.autor_nome || 'Leitor')}</b>` : `<b>${esc(k.autor_nome || 'Leitor')}</b>`}${k.autor_equipe ? '<span class="tag">Equipe</span>' : ''}${desdeVisto && k.created_at > desdeVisto && k.user_id !== usuarioAtual.id ? '<span class="tag tag-novo">Novo</span>' : ''}
+        <div class="com-corpo"><div class="com-topo"><span class="avatar pq com-av ${k.autor_avatar ? 'com-foto' : ''}" ${k.autor_avatar ? '' : `data-foto="${k.user_id}"`}>${k.autor_avatar ? `<img src="${esc(k.autor_avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer"/>` : esc((k.autor_nome || 'L')[0].toUpperCase())}</span>${adm ? `<b class="link-ficha" data-ficha="${k.user_id}">${esc(k.autor_nome || 'Leitor')}</b>` : `<b>${esc(k.autor_nome || 'Leitor')}</b>`}${k.autor_equipe ? '<span class="tag">Equipe</span>' : ''}${desdeVisto && k.created_at > desdeVisto && k.user_id !== usuarioAtual.id ? '<span class="tag tag-novo">Novo</span>' : ''}
           <small>em <a href="#obra/${k.obra_id}">${esc(k.obras?.titulo || 'obra')}</a> · <a href="#obra/${k.obra_id}/capitulos">Cap. ${k.capitulos?.numero ?? '—'}</a> · ${atras(k.created_at)}</small></div>
-          <p>${esc(k.texto)}</p></div>
+          ${k.super ? `<span class="tag tag-super">💎 Super chat · ${k.super_gemas} gemas</span>` : ''}${k.resposta_a ? '<span class="tag">↳ resposta</span>' : ''}${k.spoiler ? '<span class="tag">⚠️ spoiler</span>' : ''}
+          ${k.texto ? `<p>${esc(k.texto)}</p>` : ''}${k.imagem_url ? `<a href="${esc(k.imagem_url)}" target="_blank" rel="noopener"><img class="com-img" src="${esc(k.imagem_url)}" loading="lazy" alt="Imagem do comentário"/></a>` : ''}</div>
         <button class="btn-ic perigo" data-kdel="${k.id}" title="Apagar"><i data-lucide="trash-2"></i></button></div>`).join('')
       : `<p class="vazio">${t || $('#k-obra').value || $('#k-quem').value ? 'Nada encontrado com esse filtro.' : `Ninguém comentou ainda${adm ? '' : ' nas suas obras'}. Os comentários aparecem no fim de cada capítulo do app 🌸`}</p>`;
     $('#k-info').textContent = count ? `Mostrando ${ks.length} de ${count.toLocaleString('pt-BR')}` : '';
@@ -3050,7 +3093,7 @@ function abrirBuscaRapida() {
     const itens = [
       ...(obras || []).map((o) => `<a class="br-item" href="#obra/${o.id}"><img src="${esc(o.capa_url || 'assets/moti.webp')}"/>
         <span><b>${esc(o.titulo)}</b><small>Obra · ${esc(PUBLICACAO[o.publicacao]?.[0] || '')}${o.publico === 'yaoi' ? ' · 💙 Yaoi' : ''}</small></span><i data-lucide="corner-down-left"></i></a>`),
-      ...(us || []).map((u) => `<a class="br-item" href="#usuarios" data-email="${esc(u.email || '')}"><span class="avatar pq">${esc((u.nome || u.email || '?')[0].toUpperCase())}</span>
+      ...(us || []).map((u) => `<a class="br-item" href="#usuarios" data-email="${esc(u.email || '')}"><span class="avatar pq" data-foto="${u.id}">${esc((u.nome || u.email || '?')[0].toUpperCase())}</span>
         <span><b>${esc(u.nome || u.email)}</b><small>Leitor · ${esc(u.email || '')} · ${esc(u.cargo)}</small></span><i data-lucide="corner-down-left"></i></a>`),
     ];
     $('#br-res').innerHTML = itens.length ? itens.join('') : '<p class="vazio">Nada encontrado.</p>';
