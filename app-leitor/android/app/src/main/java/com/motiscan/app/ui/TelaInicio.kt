@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -190,20 +192,35 @@ fun TelaInicio(nav: NavController) {
     val escopo = rememberCoroutineScope()
     var generos by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
-        // COMIC MANGA NOVEL  ->  MANHWA MANGÁ MANHUA, logo à direita
-        Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                TIPOS.forEach { (k, n) ->
+        // MANHWA MANGÁ MANHUA YAOI + foto do perfil. As 4 abas cabem inteiras (antes o logo cortava "MANHUA" e escondia "YAOI");
+        // em tela muito estreita a fileira rola e some num degradê, sem corte seco.
+        Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            val rolagemAbas = androidx.compose.foundation.rememberScrollState()
+            LaunchedEffect(vm.tipo) {
+                val i = TIPOS.indexOfFirst { it.first == vm.tipo }
+                if (i >= 2) rolagemAbas.animateScrollTo(rolagemAbas.maxValue) else if (i >= 0) rolagemAbas.animateScrollTo(0)
+            }
+            Row(
+                Modifier.weight(1f)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (rolagemAbas.canScrollForward) drawRect(
+                            Brush.horizontalGradient(0f to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    }
+                    .horizontalScroll(rolagemAbas),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TIPOS.forEachIndexed { i, (k, n) ->
                     Text(
-                        n.uppercase(), Modifier.padding(end = 12.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
-                        fontSize = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp,
+                        n.uppercase(),
+                        Modifier.padding(end = if (i < TIPOS.lastIndex) 12.dp else 2.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
+                        fontSize = 15.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp, maxLines = 1, softWrap = false,
                         color = if (k == vm.tipo) (if (k == "yaoi") Color(0xFFB9E0FF) else Color.White) else Inativo,
                     )
                 }
-            }
-            Column(Modifier.toque { nav.aba("destaques") }, horizontalAlignment = Alignment.End) {
-                Text("MotiScan", fontSize = 15.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = Color.White)
-                Text("Shoujo", Modifier.padding(end = 2.dp), fontSize = 7.sp, lineHeight = 7.5.sp, color = Color.White)
             }
             Spacer(Modifier.width(6.dp))
             // com conta: a foto do perfil (toque troca de perfil); sem conta: o planetinha com anel do modelo
