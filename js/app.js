@@ -21,7 +21,7 @@ const data = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—');
 let categorias = [];
 let usuarioAtual = null;
 let cargoAtual = null;
-// Moderador só envia obras: vê apenas Obras, Nova Obra e Editar Obra (sem excluir)
+// Moderador só envia obras: vê apenas Obras, Nova Obra e Editar Obra (apaga só as dele, pela lixeira)
 const ROTAS_MODERADOR = ['obras', 'obra'];
 const ehAdmin = () => cargoAtual === 'admin';
 
@@ -38,8 +38,14 @@ const STATUS_OBRA = { em_andamento: 'Em andamento', completo: 'Completo', hiato:
 
 // ================= Utilidades =================
 function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('ver');
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('com-acao'); t.classList.add('ver');
   clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('ver'), 2600);
+}
+function toastAcao(msg, rotuloBtn, acao) {
+  const t = $('#toast'); t.innerHTML = `${esc(msg)} <button type="button" class="toast-btn">${esc(rotuloBtn)}</button>`;
+  t.classList.add('ver', 'com-acao');
+  t.querySelector('button').onclick = () => { t.classList.remove('ver', 'com-acao'); acao(); };
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('ver', 'com-acao'), 7000);
 }
 function erro(e) { if (e) { toast('Erro: ' + e.message); return true; } return false; }
 function petalas() {
@@ -168,6 +174,104 @@ async function excluir(tabela, campo, valor, depois, msg = 'Tem certeza que quer
   if (erro(error)) return false;
   toast('Excluído!'); depois();
   return true;
+}
+
+// ================= Lixeira de obras =================
+// Apagar manda para a lixeira: a obra some do app na hora e pode voltar por 30 dias.
+const DIAS_LIXEIRA = 30;
+async function moverLixeira(ids, depois) {
+  ids = (Array.isArray(ids) ? ids : [ids]).map(Number);
+  const msg = ids.length > 1 ? `Mandar ${ids.length} obras para a lixeira?` : 'Mandar esta obra para a lixeira?';
+  if (!confirm(`${msg}\n\nEla some do app na hora, mas dá para restaurar por ${DIAS_LIXEIRA} dias.`)) return false;
+  const { data: n, error } = await sb.rpc('obra_lixeira', { p_ids: ids, p_restaurar: false });
+  if (erro(error)) return false;
+  if (!n) { toast('Você só pode apagar as obras que você enviou'); return false; }
+  toastAcao(n > 1 ? `${n} obras foram para a lixeira` : 'Obra foi para a lixeira', 'Desfazer', async () => {
+    if (!erro((await sb.rpc('obra_lixeira', { p_ids: ids, p_restaurar: true })).error)) { toast('Voltou! 🌸'); depois?.(); }
+  });
+  depois?.();
+  return true;
+}
+async function restaurarLixeira(ids) {
+  const { data: n, error } = await sb.rpc('obra_lixeira', { p_ids: ids.map(Number), p_restaurar: true });
+  if (erro(error)) return 0;
+  toast(n > 1 ? `${n} obras restauradas 🌸` : 'Obra restaurada 🌸');
+  return n;
+}
+// apaga de vez (só admin): capítulos, páginas enviadas e a obra
+async function apagarDeVez(ids) {
+  ids = ids.map(Number);
+  const caps = await Promise.all(ids.map((id) => sb.rpc('caps_equipe', { p_obra: id }).then((r) => r.data || [])));
+  const { error } = await sb.from('obras').delete().in('id', ids);
+  if (erro(error)) return false;
+  apagarArquivos(caps.flat().flatMap((c) => c.paginas || [])).catch(() => {});
+  return true;
+}
+const diasRestantes = (d) => Math.max(0, DIAS_LIXEIRA - Math.floor((Date.now() - new Date(d)) / 864e5));
+async function contarLixeira() {
+  let q = sb.from('obras').select('id', { count: 'exact', head: true }).eq('publicacao', 'lixeira');
+  if (!ehAdmin()) q = q.eq('criado_por', usuarioAtual.id);
+  return (await q).count || 0;
+}
+async function abrirLixeira(aoMudar) {
+  $('#modal-box').classList.add('largo');
+  $('#modal-box').innerHTML = `<div class="form-cab"><span class="form-ic"><i data-lucide="trash-2"></i></span><h3>Lixeira de obras</h3></div>
+    <p class="desc" style="margin:0 0 12px">As obras ficam aqui por <b>${DIAS_LIXEIRA} dias</b> e não aparecem no app. Depois disso ${ehAdmin() ? 'são apagadas de vez (com capítulos e páginas)' : 'um admin apaga de vez'}.</p>
+    <div class="barra-topo lixeira-barra">
+      <label class="check" style="margin:0"><input type="checkbox" id="lx-todas"/> Marcar todas</label>
+      <span class="barra-topo" style="margin:0">
+        <button class="btn" id="lx-restaurar" disabled><i data-lucide="undo-2"></i> Restaurar</button>
+        ${ehAdmin() ? '<button class="btn btn-perigo" id="lx-apagar" disabled><i data-lucide="flame"></i> Apagar de vez</button>' : ''}</span>
+    </div>
+    <div id="lx-lista" class="lixeira-lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>
+    <div class="modal-acoes">${ehAdmin() ? '<button class="btn btn-perigo" id="lx-esvaziar"><i data-lucide="trash"></i> Esvaziar lixeira</button>' : ''}
+      <button class="btn" id="cancelar">Fechar</button></div>`;
+  $('#modal').classList.remove('hidden');
+  $('#cancelar').onclick = fecharModal;
+  const marcadas = () => [...$$('[data-lx]:checked')].map((c) => Number(c.dataset.lx));
+  const atualizar = () => {
+    const n = marcadas().length;
+    $('#lx-restaurar').disabled = !n; if ($('#lx-apagar')) $('#lx-apagar').disabled = !n;
+  };
+  async function carregar() {
+    let q = sb.from('obras').select('id, titulo, capa_url, publico, apagada_em, publicacao_antes, capitulos(count), quem:perfis!obras_apagada_por_fkey(nome, email)')
+      .eq('publicacao', 'lixeira').order('apagada_em', { ascending: false }).limit(500);
+    if (!ehAdmin()) q = q.eq('criado_por', usuarioAtual.id);
+    let { data: lista, error } = await q;
+    if (error) return ($('#lx-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
+    // admin: o que passou dos 30 dias é apagado de vez agora
+    const vencidas = ehAdmin() ? lista.filter((o) => o.apagada_em && diasRestantes(o.apagada_em) <= 0) : [];
+    if (vencidas.length && await apagarDeVez(vencidas.map((o) => o.id))) {
+      lista = lista.filter((o) => !vencidas.includes(o));
+      toast(`${vencidas.length} obra(s) antigas da lixeira foram apagadas de vez`);
+    }
+    $('#lx-todas').checked = false;
+    $('#lx-lista').innerHTML = lista.length ? lista.map((o) => {
+      const d = diasRestantes(o.apagada_em);
+      const quem = o.quem ? esc(o.quem.nome || o.quem.email) : 'alguém';
+      return `<label class="lixeira-item"><input type="checkbox" data-lx="${o.id}"/>
+        <img src="${esc(o.capa_url || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
+        <span class="lixeira-txt"><b>${esc(o.titulo)}</b>
+          <small>${o.publico === 'yaoi' ? '💙 Yaoi' : '🌸 Shoujo'} · ${o.capitulos?.[0]?.count ?? 0} cap. · apagada ${data(o.apagada_em)} por ${quem}</small></span>
+        <span class="lixeira-dias ${d <= 5 ? 'urgente' : ''}" title="Dias até apagar de vez">${d} ${d === 1 ? 'dia' : 'dias'}</span></label>`;
+    }).join('') : '<p class="vazio">A lixeira está vazia ✨</p>';
+    if ($('#lx-esvaziar')) $('#lx-esvaziar').disabled = !lista.length;
+    $$('[data-lx]').forEach((c) => (c.onchange = atualizar));
+    atualizar(); desenharIcones();
+  }
+  $('#lx-todas').onchange = (e) => { $$('[data-lx]').forEach((c) => (c.checked = e.target.checked)); atualizar(); };
+  $('#lx-restaurar').onclick = async () => { if (await restaurarLixeira(marcadas())) { carregar(); aoMudar?.(); } };
+  $('#lx-apagar')?.addEventListener('click', async () => {
+    const ids = marcadas(); if (!ids.length) return;
+    if (!confirm(`Apagar ${ids.length} obra(s) DE VEZ?\n\nCapítulos, páginas e comentários somem para sempre. Não dá para desfazer.`)) return;
+    if (await apagarDeVez(ids)) { toast('Apagadas de vez'); carregar(); aoMudar?.(); }
+  });
+  $('#lx-esvaziar')?.addEventListener('click', async () => {
+    const ids = [...$$('[data-lx]')].map((c) => Number(c.dataset.lx)); if (!ids.length) return;
+    if (!confirm(`Esvaziar a lixeira? ${ids.length} obra(s) serão apagadas DE VEZ, com capítulos e páginas.`)) return;
+    if (await apagarDeVez(ids)) { toast('Lixeira esvaziada ✨'); carregar(); aoMudar?.(); }
+  });
+  carregar();
 }
 
 // ================= Autenticação =================
@@ -745,16 +849,18 @@ async function paginaObras() {
       ${ehAdmin() ? '<button class="btn" id="importar-bm"><i data-lucide="flower"></i> Better Mangá</button>' : ''}
       <button class="btn" id="importar"><i data-lucide="download"></i> AniList</button>
       <button class="btn btn-rosa" id="nova"><i data-lucide="plus"></i> Nova Obra</button>
+      <button class="btn btn-lixeira" id="ver-lixeira" title="Obras apagadas (dá para restaurar)"><i data-lucide="trash-2"></i> Lixeira <em id="n-lixeira"></em></button>
     </div>
     <div class="caixa tabela-obras">
       <div class="lote hidden" id="lote"><span id="lote-n"></span>
         <button class="btn" data-lote="publicado">Publicar</button><button class="btn" data-lote="rascunho">Rascunho</button>
-        <button class="btn btn-perigo" data-lote="excluir"><i data-lucide="trash-2"></i> Excluir</button></div>
+        <button class="btn btn-perigo" data-lote="excluir"><i data-lucide="trash-2"></i> Lixeira</button></div>
       <div class="tabela-wrap" id="tab"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>
       <div class="rodape-tab"><span id="mostrando"></span><div class="paginacao" id="pag"></div></div>
     </div>`;
   $('#nova').onclick = () => formObra();
   $('#importar').onclick = () => abrirAniList();
+  $('#ver-lixeira').onclick = () => abrirLixeira(carregar);
   $('#importar-bm')?.addEventListener('click', () => abrirBetterManga()); // só admin vê o Better Mangá
   $('#exp-obras')?.addEventListener('click', () => exportarTudo('obras', 'id, titulo, titulo_original, tipo, publico, status, classificacao, publicacao, autor, artista, visualizacoes, ultimo_cap_num, ultimo_cap_em, created_at', 'obras-motiscan', (q) => q.order('id')));
 
@@ -765,12 +871,8 @@ async function paginaObras() {
   };
   $$('[data-lote]').forEach((b) => (b.onclick = async () => {
     const ids = selecionados(); if (!ids.length) return;
-    if (b.dataset.lote === 'excluir') {
-      if (!confirm(`Excluir ${ids.length} obra(s)? Os capítulos e as páginas enviadas também serão apagados.`)) return;
-      const caps = await Promise.all(ids.map((id) => sb.rpc('caps_equipe', { p_obra: id }).then((r) => r.data || [])));
-      if (erro((await sb.from('obras').delete().in('id', ids)).error)) return;
-      apagarArquivos(caps.flat().flatMap((c) => c.paginas || [])).catch(() => {});
-    } else if (erro((await sb.from('obras').update({ publicacao: b.dataset.lote }).in('id', ids)).error)) return;
+    if (b.dataset.lote === 'excluir') { await moverLixeira(ids, carregar); return; }
+    if (erro((await sb.from('obras').update({ publicacao: b.dataset.lote }).in('id', ids)).error)) return;
     toast('Feito! 🌸'); carregar();
   }));
 
@@ -784,6 +886,8 @@ async function paginaObras() {
     if (st) q = q.eq('publicacao', st);
     const pub = $('#f-publico').value; if (pub) q = q.eq('publico', pub);
     if (!ehAdmin()) q = q.eq('criado_por', usuarioAtual.id); // moderador: só as próprias
+    q = q.neq('publicacao', 'lixeira'); // as apagadas ficam na Lixeira
+    contarLixeira().then((n) => { const e = $('#n-lixeira'); if (e) e.textContent = n || ''; });
     const { data: obras, count, error } = await q;
     if (!vivo()) return;
     if (error) return ($('#tab').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
@@ -803,13 +907,13 @@ async function paginaObras() {
           <td><span class="status-pub ${cor}"><i class="ponto"></i>${pub}</span></td>
           <td class="col-acoes nowrap"><a class="btn-ic" href="#obra/${o.id}" title="Editar"><i data-lucide="pencil"></i></a>
             <a class="btn-ic" href="#obra/${o.id}/capitulos" title="Capítulos"><i data-lucide="eye"></i></a>
-            <button class="btn-ic perigo" data-del="${o.id}" title="Excluir"><i data-lucide="trash-2"></i></button></td></tr>`;
+            <button class="btn-ic perigo" data-del="${o.id}" title="Mandar para a lixeira"><i data-lucide="trash-2"></i></button></td></tr>`;
       }).join('')}</tbody></table>` : '<p class="vazio">Nenhuma obra encontrada 🌸</p>';
     $('#mostrando').textContent = count ? `Mostrando ${de + 1} – ${de + obras.length} de ${count.toLocaleString('pt-BR')} obras` : '';
     paginacao(Math.ceil((count || 0) / POR_PAGINA));
     $('#sel-todos')?.addEventListener('change', (e) => { $$('[data-sel]').forEach((c) => (c.checked = e.target.checked)); atualizarLote(); });
     $$('[data-sel]').forEach((c) => (c.onchange = atualizarLote));
-    $$('#tab [data-del]').forEach((b2) => (b2.onclick = () => excluir('obras', 'id', b2.dataset.del, carregar)));
+    $$('#tab [data-del]').forEach((b2) => (b2.onclick = () => moverLixeira(b2.dataset.del, carregar)));
     atualizarLote();
   }
   function paginacao(total) {
@@ -1239,6 +1343,25 @@ async function paginaObra(id, abaInicial = 'info') {
       return ($('#pagina').innerHTML = `${cabecalho('Sem acesso', 'Esta obra foi enviada por outra pessoa da equipe.', '', 'lock')}
         <div class="caixa"><p class="vazio">Você só pode ver e editar as obras que <b>você</b> enviou 🌸<br><br><a class="btn btn-primario" href="#obras">Ver minhas obras</a></p></div>`);
     }
+    if (d.publicacao === 'lixeira') {
+      const dias = diasRestantes(d.apagada_em);
+      $('#pagina').innerHTML = `${cabecalho('Obra na lixeira', 'Ela não aparece no app enquanto estiver aqui.', '', 'trash-2')}
+        <div class="caixa obra-na-lixeira">
+          <img src="${esc(d.capa_url || 'assets/moti.webp')}"/>
+          <div><h3>${esc(d.titulo)}</h3>
+            <p class="desc">Apagada em ${data(d.apagada_em)}. ${ehAdmin() ? `Será apagada de vez em <b>${dias} ${dias === 1 ? 'dia' : 'dias'}</b>.` : `Fica na lixeira por mais <b>${dias} ${dias === 1 ? 'dia' : 'dias'}</b>.`}</p>
+            <div class="barra-topo" style="margin:0">
+              <a class="btn" href="#obras"><i data-lucide="arrow-left"></i> Voltar</a>
+              <button class="btn btn-primario" id="obra-restaurar"><i data-lucide="undo-2"></i> Restaurar obra</button>
+              ${ehAdmin() ? '<button class="btn btn-perigo" id="obra-apagar-vez"><i data-lucide="flame"></i> Apagar de vez</button>' : ''}</div></div>
+        </div>`;
+      $('#obra-restaurar').onclick = async () => { if (await restaurarLixeira([d.id])) navegar(); };
+      $('#obra-apagar-vez')?.addEventListener('click', async () => {
+        if (!confirm('Apagar esta obra DE VEZ?\n\nCapítulos, páginas e comentários somem para sempre.')) return;
+        if (await apagarDeVez([d.id])) { toast('Apagada de vez'); location.hash = 'obras'; }
+      });
+      return;
+    }
     o = d;
   }
   let cats = [...(o.categoria_ids || [])];
@@ -1344,7 +1467,7 @@ async function paginaObra(id, abaInicial = 'info') {
       <div class="caixa editor-rodape">
         <a href="#obras" class="btn"><i data-lucide="arrow-left"></i> Voltar</a>
         <span class="barra-topo" style="margin:0">
-          ${nova ? '' : '<button type="button" class="btn btn-excluir" id="excluir-obra"><i data-lucide="trash-2"></i> Excluir Obra</button>'}
+          ${nova ? '' : '<button type="button" class="btn btn-excluir" id="excluir-obra"><i data-lucide="trash-2"></i> Apagar Obra</button>'}
           <button class="btn btn-primario" id="salvar-obra"><i data-lucide="save"></i> ${nova ? 'Criar Obra' : 'Salvar Alterações'}</button></span>
       </div>
     </form>`;
@@ -1435,13 +1558,7 @@ async function paginaObra(id, abaInicial = 'info') {
     } catch (e2) { toast('Erro: ' + e2.message); } finally { btn.disabled = false; }
   };
   $('#excluir-obra')?.addEventListener('click', async () => {
-    // guarda os arquivos antes, para limpar o armazenamento depois de apagar
-    const { data: caps } = await sb.rpc('caps_equipe', { p_obra: o.id });
-    // só as páginas dos capítulos (a capa pode estar sendo usada em algum anúncio)
-    const arquivos = (caps || []).flatMap((c) => c.paginas || []);
-    const ok = await excluir('obras', 'id', o.id, () => {}, 'Excluir esta obra? Os capítulos e as páginas enviadas também serão apagados.');
-    if (!ok) return;
-    sujo = false; apagarArquivos(arquivos).catch(() => {}); location.hash = 'obras';
+    if (await moverLixeira(o.id, () => {})) { sujo = false; location.hash = 'obras'; }
   });
   if (!nova) prepararFormCapitulo(o);
 }
@@ -2271,7 +2388,7 @@ function abrirBuscaRapida() {
     if (t.length < 2) return;
     const minha = ++vez;
     const [{ data: obras }, { data: us }] = await Promise.all([
-      sb.from('obras').select('id, titulo, capa_url, publicacao, publico').or(`titulo.ilike.%${t}%,titulo_original.ilike.%${t}%`)
+      sb.from('obras').select('id, titulo, capa_url, publicacao, publico').or(`titulo.ilike.%${t}%,titulo_original.ilike.%${t}%`).neq('publicacao', 'lixeira')
         .match(ehAdmin() ? {} : { criado_por: usuarioAtual.id }).order('visualizacoes', { ascending: false }).limit(8),
       ehAdmin() ? sb.from('perfis').select('id, nome, email, cargo').or(`nome.ilike.%${t}%,email.ilike.%${t}%`).limit(5) : Promise.resolve({ data: [] }),
     ]);

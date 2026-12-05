@@ -183,3 +183,5 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- caps_equipe, capitulo_paginas e estatisticas_obra respeitam o dono (migration "moderador_so_obras_proprias").
 -- 05/12: capitulos.publicar_em + publicar_agendados() (cron a cada minuto), leitor_ficha(), caps_equipe com
 -- publicar_em e nº de comentários (migrations "agendar_capitulos_e_ficha_leitor" e "caps_equipe_com_agendamento").
+
+-- Lixeira de obras (apagar → lixeira por 30 dias, restaurar, admin apaga de vez): ver supabase/lixeira_obras.sql
