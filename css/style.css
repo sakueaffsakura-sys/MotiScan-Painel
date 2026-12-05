@@ -1414,3 +1414,53 @@ label > .rot-dica + input, label > .rot-dica + textarea, label > .rot-dica + sel
 
 /* login: título com a fonte fofa */
 .login-card h1, .login-card h2, .login-card .titulo-login { font-family: var(--fonte-fofa); font-weight: 600; }
+
+/* ===== Layout v8: detalhes ===== */
+/* cabeçalho das janelas de formulário */
+.form-cab { display: flex; align-items: center; gap: 12px; margin: -4px 0 16px; padding-bottom: 12px; border-bottom: 2px dotted rgba(255,170,220,.25); }
+.form-cab h3 { margin: 0; flex: 1; font-size: 1.3rem; }
+.form-ic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; flex-shrink: 0; color: #fff; transform: rotate(-5deg);
+  background: linear-gradient(135deg, #ff9ad5, #b06ae6); box-shadow: 0 4px 0 #7c2d86; }
+.form-ic svg { width: 22px; height: 22px; }
+.form-cab .fechar-x { position: static; }
+.modal-acoes { padding-top: 12px; margin-top: 6px; border-top: 2px dotted rgba(255,170,220,.18); }
+#form-reg > label, #form-reg > .opcao { margin-bottom: 12px; }
+
+/* Moderado no celular: números compactos, abas roláveis e cada item vira cartão */
+@media (max-width: 820px) {
+  .stats.stats-mod { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stats-mod .stat { flex-direction: row; text-align: left; padding: 10px 12px; gap: 10px; min-height: 0; }
+  .stats-mod .stat .bola { width: 40px; height: 40px; } .stats-mod .stat .bola svg { width: 20px; height: 20px; }
+  .stats-mod .stat .num { font-size: 1.4rem; } .stats-mod .stat::after { display: none; }
+  .abas-mod { display: flex; overflow-x: auto; scrollbar-width: none; gap: 6px; padding: 5px; }
+  .abas-mod::-webkit-scrollbar { display: none; }
+  .aba-mod { flex: 0 0 auto; white-space: nowrap; padding: 9px 14px; font-size: .9rem; }
+  .filtros-mod { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .filtros-mod .campo-ic:first-child, .filtros-mod .btn { grid-column: 1 / -1; }
+  .filtros-mod .campo-ic select { padding-right: 30px; text-overflow: ellipsis; }
+  .tab-mod thead { display: none; }
+  .tab-mod tbody tr { display: grid !important; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "sel cont cont" "tipo tipo quem" "data data status" "acoes acoes acoes";
+    gap: 8px 10px; padding: 12px; margin: 0 0 10px; border-radius: 18px; background: rgba(0,0,0,.18); border: 1.5px solid rgba(255,180,225,.18); }
+  .tab-mod td { display: block !important; padding: 0 !important; border: 0 !important; width: auto !important; }
+  .tab-mod td.col-sel { grid-area: sel; align-self: center; }
+  .tab-mod td.m-cont { grid-area: cont; }
+  .tab-mod td.m-tipo { grid-area: tipo; align-self: center; }
+  .tab-mod td.m-quem { grid-area: quem; align-self: center; justify-self: end; }
+  .tab-mod td.m-data { grid-area: data; align-self: center; font-size: .8rem; color: var(--mudo); }
+  .tab-mod td.m-status { grid-area: status; justify-self: end; }
+  .tab-mod td.col-acoes { grid-area: acoes; display: flex !important; gap: 8px; justify-content: flex-end; padding-top: 8px !important; border-top: 1px dashed rgba(255,170,220,.2) !important; }
+  .tab-mod td.col-acoes .btn-ic { flex: 1; max-width: 120px; height: 40px; }
+  .tab-mod .conteudo-mod b { white-space: normal; word-break: normal; }
+  .tab-mod tbody tr:not(:has(td.col-sel)) { grid-template-areas: "cont cont cont" "tipo tipo quem" "data data status" "acoes acoes acoes"; }
+}
+
+/* login no celular: texto dos campos sem o recuo enorme */
+@media (max-width: 820px) {
+  .campo-login input { padding-left: 46px; }
+  .login-card .lembrar, .login-card .linha-lembrar { flex-wrap: wrap; gap: 6px; }
+}
+
+/* menu do celular: fundo escurecido com desfoque leve e cantinho arredondado */
+@media (max-width: 1150px) {
+  .sidebar { border-radius: 0 26px 26px 0; }
+}

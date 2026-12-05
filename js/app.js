@@ -116,12 +116,19 @@ function campoHtml(c, v) {
     default: return `<label>${c.l}<input name="${c.k}" value="${esc(val)}" ${c.req ? 'required' : ''}/></label>`;
   }
 }
+// ícone fofo no topo de cada janela de formulário, conforme o assunto
+const iconeForm = (t) => (/categoria/i.test(t) ? 'tag' : /an[uú]ncio/i.test(t) ? 'megaphone' : /slide|vitrine/i.test(t) ? 'gallery-horizontal'
+  : /pacote/i.test(t) ? 'gem' : /placement|unity/i.test(t) ? 'box' : /usu[aá]rio|renomear/i.test(t) ? 'user' : 'sparkles');
 function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '', aoSalvar }) {
-  $('#modal-box').innerHTML = `<h3>${titulo}</h3><form id="form-reg">${campos.map((c) => campoHtml(c, valores[c.k])).join('')}${extra}
+  $('#modal-box').innerHTML = `<div class="form-cab"><span class="form-ic"><i data-lucide="${iconeForm(titulo)}"></i></span><h3>${titulo}</h3>
+      <button type="button" class="fechar-x" id="fechar-form" aria-label="Fechar"><i data-lucide="x"></i></button></div>
+    <form id="form-reg">${campos.map((c) => campoHtml(c, valores[c.k])).join('')}${extra}
     <div class="modal-acoes"><button type="button" class="btn" id="cancelar">Cancelar</button>
-    <button class="btn btn-primario" id="salvar">Salvar</button></div></form>`;
+    <button class="btn btn-primario" id="salvar"><i data-lucide="check"></i> Salvar</button></div></form>`;
   $('#modal').classList.remove('hidden');
-  $('#cancelar').onclick = fecharModal;
+  $('#cancelar').onclick = $('#fechar-form').onclick = fecharModal;
+  // no computador já deixa o cursor no primeiro campo (no celular não, para o teclado não pular na cara)
+  if (matchMedia('(pointer: fine)').matches) setTimeout(() => $('#form-reg input:not([type=checkbox]):not([type=file]), #form-reg select, #form-reg textarea')?.focus(), 60);
   $$('[data-img]').forEach((inp) => (inp.onchange = () => {
     const prev = inp.parentElement.querySelector('.prev');
     if (inp.files[0]) { prev.src = URL.createObjectURL(inp.files[0]); prev.hidden = false; }
@@ -144,7 +151,7 @@ function formulario({ titulo, campos, valores = {}, pasta = 'geral', extra = '',
       const ok = await aoSalvar(dados, f);
       if (ok !== false) { fecharModal(); toast('Salvo! 🌸'); }
     } catch (e2) { toast('Erro: ' + e2.message); }
-    btn.disabled = false; btn.textContent = 'Salvar';
+    btn.disabled = false; btn.innerHTML = '<i data-lucide="check"></i> Salvar';
   };
 }
 function fecharModal() { $('#modal').classList.add('hidden'); $('#modal-box').classList.remove('largo', 'modal-cap', 'modal-busca', 'modo-yaoi'); }
@@ -1906,12 +1913,12 @@ async function paginaModerado() {
         const quem = m.enviado?.nome || m.enviado?.email || m.autor || 'anônimo';
         const capa = m.tipo === 'capa' && m.dados?.capa_url ? m.dados.capa_url : m.obras?.capa_url;
         return `<tr>${pend ? `<td class="col-sel">${m.status === 'pendente' ? `<input type="checkbox" data-msel="${m.id}"/>` : ''}</td>` : ''}
-          <td><div class="conteudo-mod"><img class="capa-mini" src="${esc(capa || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
+          <td class="m-cont"><div class="conteudo-mod"><img class="capa-mini" src="${esc(capa || 'assets/moti.webp')}" loading="lazy" decoding="async"/>
             <div><b>${esc(m.titulo || m.obras?.titulo || curto(m.conteudo, 40) || 'Sem título')}</b><small>${esc(m.subtitulo || curto(m.conteudo, 60))}</small></div></div></td>
-          <td><span class="pilula-tipo"><i data-lucide="${tic}"></i> ${tn}</span></td>
-          <td><div class="pessoa"><div class="avatar pq">${esc(quem[0].toUpperCase())}</div><span>${esc(quem)}</span></div></td>
-          <td class="nowrap">${dataHora(m.created_at)}</td>
-          <td><span class="status-mod ${scor}"><i data-lucide="${sic}"></i> ${sn}</span></td>
+          <td class="m-tipo"><span class="pilula-tipo"><i data-lucide="${tic}"></i> ${tn}</span></td>
+          <td class="m-quem"><div class="pessoa"><div class="avatar pq">${esc(quem[0].toUpperCase())}</div><span>${esc(quem)}</span></div></td>
+          <td class="nowrap m-data">${dataHora(m.created_at)}</td>
+          <td class="m-status"><span class="status-mod ${scor}"><i data-lucide="${sic}"></i> ${sn}</span></td>
           <td class="col-acoes nowrap">
             ${m.status === 'pendente' ? `<button class="btn-ic ok" data-apr="${m.id}" title="Aprovar"><i data-lucide="check"></i></button>
             <button class="btn-ic perigo" data-rej="${m.id}" title="Rejeitar"><i data-lucide="x"></i></button>` : ''}
