@@ -1663,3 +1663,30 @@ body.rolou .topo { background: linear-gradient(180deg, #2a0d2b 0%, rgba(42,13,43
   .obra-na-lixeira .barra-topo { justify-content: center; }
   .filtros .btn-lixeira { grid-column: 1 / -1 !important; }
 }
+
+/* ---------- Comentários (equipe) ---------- */
+.btn-com { position: relative; }
+.btn-com em { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-style: normal;
+  font-size: 10px; font-weight: 800; line-height: 18px; text-align: center; background: #6b4a8a; color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.btn-com em:empty { display: none; }
+.btn-com em.quente { background: linear-gradient(135deg, #ff7eb6, #c86bff); }
+.menu-bolha.bolha-com { background: linear-gradient(135deg, #ff7eb6, #c86bff); }
+.tag.tag-novo { background: linear-gradient(135deg, #ff7eb6, #c86bff); color: #fff; }
+.resumo-com:empty { display: none; }
+.resumo-com-caixa { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 16px 20px; }
+.resumo-num { display: grid; padding-right: 18px; border-right: 1px dashed rgba(255, 182, 222, .25); }
+.resumo-num b { font-family: var(--fonte-fofa, inherit); font-size: 1.7em; line-height: 1.1; }
+.resumo-num small { opacity: .7; }
+.resumo-top { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.top-obra { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; cursor: pointer; font: inherit; color: inherit;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 182, 222, .18); max-width: 260px; transition: background .15s; }
+.top-obra:hover { background: rgba(255, 182, 222, .14); }
+.top-obra img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.top-obra span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: .9em; }
+.top-obra em { font-style: normal; font-size: .8em; opacity: .85; white-space: nowrap; }
+@media (max-width: 820px) {
+  .resumo-com-caixa { gap: 12px; }
+  .resumo-num { flex: 1; border-right: 0; padding-right: 0; }
+  .resumo-top { flex-basis: 100%; }
+  .top-obra { max-width: 100%; }
+}

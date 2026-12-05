@@ -22,7 +22,7 @@ let categorias = [];
 let usuarioAtual = null;
 let cargoAtual = null;
 // Moderador só envia obras: vê apenas Obras, Nova Obra e Editar Obra (apaga só as dele, pela lixeira)
-const ROTAS_MODERADOR = ['obras', 'obra'];
+const ROTAS_MODERADOR = ['obras', 'obra', 'comentarios'];
 const ehAdmin = () => cargoAtual === 'admin';
 
 // [rota, nome, ícone, seção do menu]
@@ -34,6 +34,7 @@ const MENU = [
   ['moderado', 'Moderado', 'shield-check', 'Equipe'], ['config', 'Configuração', 'settings', 'Equipe'],
 ];
 let pendentesMod = 0;
+let comNovos = 0; // comentários novos desde a última visita à página Comentários
 const STATUS_OBRA = { em_andamento: 'Em andamento', completo: 'Completo', hiato: 'Hiato' };
 
 // ================= Utilidades =================
@@ -387,7 +388,8 @@ function navegar() {
   $('#menu').innerHTML = MENU.filter(([id]) => ehAdmin() || ROTAS_MODERADOR.includes(id)).map(([id, n, ic, sec]) => {
     const titulo = ehAdmin() && sec && sec !== secao ? `<span class="menu-secao">${sec}</span>` : '';
     secao = sec;
-    const bolha = id === 'moderado' && pendentesMod ? `<em class="menu-bolha">${pendentesMod > 99 ? '99+' : pendentesMod}</em>` : '';
+    const nb = id === 'moderado' ? pendentesMod : id === 'comentarios' ? comNovos : 0;
+    const bolha = nb ? `<em class="menu-bolha${id === 'comentarios' ? ' bolha-com' : ''}">${nb > 99 ? '99+' : nb}</em>` : '';
     return `${titulo}<a href="#${id}" class="${id === menuAtivo ? 'ativo' : ''}"><i data-lucide="${ic}"></i><span>${n}</span>${bolha}</a>`;
   }).join('');
   $('#sidebar').classList.remove('aberta');
@@ -907,6 +909,7 @@ async function paginaObras() {
           <td><span class="status-pub ${cor}"><i class="ponto"></i>${pub}</span></td>
           <td class="col-acoes nowrap"><a class="btn-ic" href="#obra/${o.id}" title="Editar"><i data-lucide="pencil"></i></a>
             <a class="btn-ic" href="#obra/${o.id}/capitulos" title="Capítulos"><i data-lucide="eye"></i></a>
+            <a class="btn-ic btn-com" href="#comentarios/${o.id}" title="Comentários desta obra" data-com-obra="${o.id}"><i data-lucide="message-circle"></i><em></em></a>
             <button class="btn-ic perigo" data-del="${o.id}" title="Mandar para a lixeira"><i data-lucide="trash-2"></i></button></td></tr>`;
       }).join('')}</tbody></table>` : '<p class="vazio">Nenhuma obra encontrada 🌸</p>';
     $('#mostrando').textContent = count ? `Mostrando ${de + 1} – ${de + obras.length} de ${count.toLocaleString('pt-BR')} obras` : '';
@@ -914,6 +917,14 @@ async function paginaObras() {
     $('#sel-todos')?.addEventListener('change', (e) => { $$('[data-sel]').forEach((c) => (c.checked = e.target.checked)); atualizarLote(); });
     $$('[data-sel]').forEach((c) => (c.onchange = atualizarLote));
     $$('#tab [data-del]').forEach((b2) => (b2.onclick = () => moverLixeira(b2.dataset.del, carregar)));
+    if (obras.length) sb.rpc('comentarios_contagem', { p_ids: obras.map((o) => o.id) }).then(({ data: cont }) => {
+      if (!vivo()) return;
+      (cont || []).forEach((c) => {
+        const e = $(`[data-com-obra="${c.obra_id}"] em`); if (!e) return;
+        e.textContent = c.total > 99 ? '99+' : c.total; e.classList.toggle('quente', c.semana > 0);
+        e.parentElement.title = `${c.total} comentário(s)${c.semana ? ` · ${c.semana} nos últimos 7 dias` : ''}`;
+      });
+    });
     atualizarLote();
   }
   function paginacao(total) {
@@ -1467,6 +1478,7 @@ async function paginaObra(id, abaInicial = 'info') {
       <div class="caixa editor-rodape">
         <a href="#obras" class="btn"><i data-lucide="arrow-left"></i> Voltar</a>
         <span class="barra-topo" style="margin:0">
+          ${nova ? '' : `<a class="btn" href="#comentarios/${o.id}"><i data-lucide="message-circle"></i> Comentários</a>`}
           ${nova ? '' : '<button type="button" class="btn btn-excluir" id="excluir-obra"><i data-lucide="trash-2"></i> Apagar Obra</button>'}
           <button class="btn btn-primario" id="salvar-obra"><i data-lucide="save"></i> ${nova ? 'Criar Obra' : 'Salvar Alterações'}</button></span>
       </div>
@@ -2216,9 +2228,14 @@ async function abrirFicha(uid, depois = () => {}) {
 }
 
 // ================= Comentários =================
-async function paginaComentarios() {
+async function paginaComentarios(obraParam) {
   const vivo = navAtual();
-  $('#pagina').innerHTML = `${cabecalho('Comentários', 'O que os leitores estão falando no fim dos capítulos. Apague o que for ofensivo e abra a ficha de quem comentou.', '<button class="btn" id="exp-com"><i data-lucide="download"></i> Exportar</button>', 'message-circle')}
+  const adm = ehAdmin();
+  const desdeVisto = lerComVisto(); // o que chegou depois disso ganha o selo "novo"
+  marcarComVisto(); comNovos = 0; $('#menu a[href="#comentarios"] .menu-bolha')?.remove();
+  $('#pagina').innerHTML = `${cabecalho('Comentários', adm ? 'O que os leitores estão falando no fim dos capítulos. Apague o que for ofensivo e abra a ficha de quem comentou.'
+      : 'O que os leitores estão falando das obras que <b>você</b> publicou. Você pode apagar comentários ofensivos.', '<button class="btn" id="exp-com"><i data-lucide="download"></i> Exportar</button>', 'message-circle')}
+    <div class="resumo-com" id="k-resumo"></div>
     <div class="filtros filtros-mod">
       <div class="campo-ic"><i data-lucide="search"></i><input id="k-busca" placeholder="Buscar no texto ou pelo nome…"/></div>
       <div class="campo-ic"><i data-lucide="book-open"></i><select id="k-obra"><option value="">Todas as obras</option></select></div>
@@ -2227,12 +2244,34 @@ async function paginaComentarios() {
     <div class="caixa"><div id="k-lista" class="lista lista-com"><div class="esqueleto"><i></i><i></i><i></i></div></div>
       <div class="rodape-tab"><span id="k-info"></span><button class="btn hidden" id="k-mais">Carregar mais</button></div></div>`;
   let limite = 30, tm;
-  const { data: obrasCom } = await sb.from('obras').select('id, titulo').order('titulo').limit(1000);
+  let qo = sb.from('obras').select('id, titulo, capa_url').neq('publicacao', 'lixeira').order('titulo').limit(1000);
+  if (!adm) qo = qo.eq('criado_por', usuarioAtual.id); // moderador: só as obras dele
+  const { data: obrasCom } = await qo;
   if (!vivo()) return;
-  $('#k-obra').innerHTML += (obrasCom || []).map((o) => `<option value="${o.id}">${esc(o.titulo)}</option>`).join('');
+  const minhas = (obrasCom || []).map((o) => o.id);
+  $('#k-obra').innerHTML = `<option value="">${adm ? 'Todas as obras' : 'Todas as minhas obras'}</option>` + (obrasCom || []).map((o) => `<option value="${o.id}">${esc(o.titulo)}</option>`).join('');
+  if (obraParam && minhas.includes(Number(obraParam))) $('#k-obra').value = obraParam;
+  if (!adm && !minhas.length) {
+    $('#k-lista').innerHTML = '<p class="vazio">Você ainda não publicou nenhuma obra. Quando publicar, os comentários dos leitores aparecem aqui 🌸<br><br><a class="btn btn-primario" href="#obra/nova">Nova Obra</a></p>';
+    $('#exp-com').classList.add('hidden'); return;
+  }
+  // resumo: obras com mais comentários (moderador vê as dele)
+  sb.rpc('comentarios_contagem', { p_ids: adm ? minhas.slice(0, 1000) : minhas }).then(({ data: cont }) => {
+    if (!vivo() || !cont?.length) return;
+    const porId = Object.fromEntries((obrasCom || []).map((o) => [o.id, o]));
+    const total = cont.reduce((a, c) => a + c.total, 0), semana = cont.reduce((a, c) => a + c.semana, 0);
+    const top = [...cont].sort((a, b) => b.total - a.total).slice(0, 4);
+    $('#k-resumo').innerHTML = `<div class="caixa resumo-com-caixa">
+      <div class="resumo-num"><b>${total.toLocaleString('pt-BR')}</b><small>comentários${adm ? '' : ' nas suas obras'}</small></div>
+      <div class="resumo-num"><b>${semana.toLocaleString('pt-BR')}</b><small>nos últimos 7 dias</small></div>
+      <div class="resumo-top">${top.map((c) => `<button type="button" class="top-obra" data-kobra="${c.obra_id}" title="Ver só esta obra">
+        <img src="${esc(porId[c.obra_id]?.capa_url || 'assets/moti.webp')}" loading="lazy"/><span>${esc(porId[c.obra_id]?.titulo || 'Obra')}</span><em>💬 ${c.total}</em></button>`).join('')}</div></div>`;
+    $$('[data-kobra]').forEach((b) => (b.onclick = () => { $('#k-obra').value = b.dataset.kobra; limite = 30; carregar(); }));
+  });
   const carregar = async () => {
     let q = sb.from('comentarios').select('id, texto, created_at, user_id, autor_nome, autor_equipe, obra_id, capitulo_id, obras(titulo, capa_url), capitulos(numero)', { count: 'exact' })
       .order('created_at', { ascending: false }).limit(limite);
+    if (!adm) q = q.in('obra_id', minhas);
     const t = $('#k-busca').value.trim().replace(/[,()"\\%*]/g, ' ').trim();
     if (t) q = q.or(`texto.ilike.%${t}%,autor_nome.ilike.%${t}%`);
     if ($('#k-obra').value) q = q.eq('obra_id', $('#k-obra').value);
@@ -2242,11 +2281,11 @@ async function paginaComentarios() {
     if (error) return ($('#k-lista').innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`);
     $('#k-lista').innerHTML = ks.length ? ks.map((k) => `<div class="com-item">
         <img src="${esc(k.obras?.capa_url || 'assets/moti.webp')}" loading="lazy"/>
-        <div class="com-corpo"><div class="com-topo"><b class="link-ficha" data-ficha="${k.user_id}">${esc(k.autor_nome || 'Leitor')}</b>${k.autor_equipe ? '<span class="tag">Equipe</span>' : ''}
-          <small>em <a href="#obra/${k.obra_id}">${esc(k.obras?.titulo || 'obra')}</a> · Cap. ${k.capitulos?.numero ?? '—'} · ${atras(k.created_at)}</small></div>
+        <div class="com-corpo"><div class="com-topo">${adm ? `<b class="link-ficha" data-ficha="${k.user_id}">${esc(k.autor_nome || 'Leitor')}</b>` : `<b>${esc(k.autor_nome || 'Leitor')}</b>`}${k.autor_equipe ? '<span class="tag">Equipe</span>' : ''}${desdeVisto && k.created_at > desdeVisto && k.user_id !== usuarioAtual.id ? '<span class="tag tag-novo">Novo</span>' : ''}
+          <small>em <a href="#obra/${k.obra_id}">${esc(k.obras?.titulo || 'obra')}</a> · <a href="#obra/${k.obra_id}/capitulos">Cap. ${k.capitulos?.numero ?? '—'}</a> · ${atras(k.created_at)}</small></div>
           <p>${esc(k.texto)}</p></div>
         <button class="btn-ic perigo" data-kdel="${k.id}" title="Apagar"><i data-lucide="trash-2"></i></button></div>`).join('')
-      : `<p class="vazio">${t || $('#k-obra').value || $('#k-quem').value ? 'Nada encontrado com esse filtro.' : 'Ninguém comentou ainda. Os comentários aparecem no fim de cada capítulo do app 🌸'}</p>`;
+      : `<p class="vazio">${t || $('#k-obra').value || $('#k-quem').value ? 'Nada encontrado com esse filtro.' : `Ninguém comentou ainda${adm ? '' : ' nas suas obras'}. Os comentários aparecem no fim de cada capítulo do app 🌸`}</p>`;
     $('#k-info').textContent = count ? `Mostrando ${ks.length} de ${count.toLocaleString('pt-BR')}` : '';
     $('#k-mais').classList.toggle('hidden', !(count > ks.length));
     $$('[data-kdel]').forEach((b) => (b.onclick = async () => {
@@ -2258,7 +2297,8 @@ async function paginaComentarios() {
   $('#k-busca').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { limite = 30; carregar(); }, 350); };
   $('#k-obra').onchange = $('#k-quem').onchange = () => { limite = 30; carregar(); };
   $('#k-mais').onclick = () => { limite += 30; carregar(); };
-  $('#exp-com').onclick = () => exportarTudo('comentarios', 'autor_nome, texto, created_at, obra_id, capitulo_id', 'comentarios-motiscan', (q) => q.order('created_at', { ascending: false }));
+  $('#exp-com').onclick = () => exportarTudo('comentarios', 'autor_nome, texto, created_at, obra_id, capitulo_id', 'comentarios-motiscan',
+    (q) => (adm ? q : q.in('obra_id', minhas)).order('created_at', { ascending: false }));
   carregar();
 }
 
@@ -2337,7 +2377,20 @@ new MutationObserver((muds) => {
   if (!muds.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.('i[data-lucide]') || n.querySelector?.('i[data-lucide]'))))) return;
   clearTimeout(tIcones); tIcones = setTimeout(desenharIcones, 16);
 }).observe(document.body, { childList: true, subtree: true });
+// "visto" guardado por pessoa, para a bolinha do menu Comentários
+const chaveComVisto = () => 'motiscan_com_visto_' + (usuarioAtual?.id || '');
+function lerComVisto() { try { return localStorage.getItem(chaveComVisto()); } catch { return null; } }
+function marcarComVisto() { try { localStorage.setItem(chaveComVisto(), new Date().toISOString()); } catch { /* sem storage */ } }
+async function atualizarComentariosNovos() {
+  let desde = lerComVisto();
+  if (!desde) { marcarComVisto(); desde = new Date().toISOString(); }
+  const { data } = await sb.rpc('comentarios_novos', { p_desde: desde });
+  comNovos = location.hash.startsWith('#comentarios') ? 0 : Number(data) || 0;
+  const item = $('#menu a[href="#comentarios"]');
+  if (item) { item.querySelector('.menu-bolha')?.remove(); if (comNovos) item.insertAdjacentHTML('beforeend', `<em class="menu-bolha bolha-com">${comNovos > 99 ? '99+' : comNovos}</em>`); }
+}
 async function atualizarSino() {
+  atualizarComentariosNovos().catch(() => {});
   if (!ehAdmin()) return;
   const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', 'pendente');
   const b = $('#badge'); b.textContent = count > 99 ? '99+' : count; b.classList.toggle('hidden', !count);

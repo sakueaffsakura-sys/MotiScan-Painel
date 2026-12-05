@@ -185,3 +185,4 @@ grant execute on function public.estatisticas_obra(bigint) to authenticated;
 -- publicar_em e nº de comentários (migrations "agendar_capitulos_e_ficha_leitor" e "caps_equipe_com_agendamento").
 
 -- Lixeira de obras (apagar → lixeira por 30 dias, restaurar, admin apaga de vez): ver supabase/lixeira_obras.sql
+-- Comentários para a equipe (contagem por obra e novos; moderador só as obras dele): ver supabase/comentarios_moderador.sql
