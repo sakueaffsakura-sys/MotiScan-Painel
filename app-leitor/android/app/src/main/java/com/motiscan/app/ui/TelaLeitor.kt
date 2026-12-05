@@ -55,6 +55,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.motiscan.app.dados.Capitulo
 import com.motiscan.app.dados.Continuar
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import com.motiscan.app.dados.GemasLeitura
 import com.motiscan.app.dados.ItemContinuar
 import com.motiscan.app.dados.Downloads
 import com.motiscan.app.dados.Estado
@@ -138,6 +141,9 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     var denuncia by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
     val escopoLeitor = rememberCoroutineScope()
+    // tempo de leitura: [segundos ainda não enviados, maior página vista] e o momento da última ação da pessoa
+    val tempo = remember(capId) { intArrayOf(0, 0) }
+    val ultimaAcao = remember(capId) { longArrayOf(System.currentTimeMillis()) }
 
     var folhaGemas by remember { mutableStateOf<Capitulo?>(null) }
     val irDireto: (Capitulo) -> Unit = { alvo -> nav.navigate("ler/${alvo.id}") { popUpTo("ler/{id}") { inclusive = true } } }
@@ -164,6 +170,8 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             if (!marcado && ultimo >= c.paginas.size) {
                 marcado = true; terminou = true
                 Estado.salvarLeitura(c, terminou = true)
+                tempo[1] = c.paginas.size
+                enviarTempo(c, tempo, true)
                 val prox = proximoAtual
                 if (prox != null) Continuar.marcar(ItemContinuar(c.obra_id, vm.obraTitulo, vm.capaObra, prox.id, prox.numero, prox.titulo, 0, 0, 0, System.currentTimeMillis()))
                 else Continuar.remover(c.obra_id) // último capítulo: nada para continuar
@@ -193,9 +201,32 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis()))
         }
     }
+    // ===== tempo de leitura (gemas por leitura) =====
+    // só conta enquanto o app está aberto na tela E a pessoa mexeu na página nos últimos 45 s
+    // (celular largado com o capítulo aberto não vira gema)
+    val donoCiclo = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(Unit) { GemasLeitura.atualizarEstado() }
+    LaunchedEffect(c?.id) {
+        if (c == null) return@LaunchedEffect
+        snapshotFlow { lista.firstVisibleItemIndex * 100_000 + lista.firstVisibleItemScrollOffset }.collect { ultimaAcao[0] = System.currentTimeMillis() }
+    }
+    LaunchedEffect(c?.id) {
+        val cc = c ?: return@LaunchedEffect
+        snapshotFlow { lista.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { i -> tempo[1] = maxOf(tempo[1], minOf(i + 1, cc.paginas.size)) }
+    }
+    LaunchedEffect(c?.id) {
+        if (c == null) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            val aberto = donoCiclo.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            if (aberto && System.currentTimeMillis() - ultimaAcao[0] < 45_000) tempo[0]++
+        }
+    }
+
     // 3) ao sair: manda o progresso para a conta (aparece em outros aparelhos)
     DisposableEffect(c?.id) {
         onDispose {
+            c?.let { enviarTempo(it, tempo, terminou) }
             val cc = c
             if (cc != null && !terminou && cc.paginas.isNotEmpty()) {
                 Estado.salvarLeitura(cc, terminou = false, progresso = (lista.firstVisibleItemIndex + 1f) / cc.paginas.size)
@@ -225,7 +256,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         when {
             c != null -> LazyColumn(
                 state = lista,
-                modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { barras = !barras } },
+                modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { barras = !barras; ultimaAcao[0] = System.currentTimeMillis() } },
             ) {
                 items(c.paginas.size) { i ->
                     val p = c.paginas[i]
@@ -242,6 +273,21 @@ fun TelaLeitor(nav: NavController, capId: Long) {
 
         // linha de progresso
         Box(Modifier.fillMaxWidth(progresso).height(3.dp).background(Rosa).align(Alignment.TopStart))
+
+        // comemoração: ganhou gemas lendo
+        val premio = GemasLeitura.premio
+        LaunchedEffect(premio) { if (premio != null) { kotlinx.coroutines.delay(3800); GemasLeitura.premio = null } }
+        AnimatedVisibility(premio != null, Modifier.align(Alignment.Center), enter = fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.7f), exit = fadeOut()) {
+            Column(
+                Modifier.padding(32.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xF2221A21))
+                    .border(1.5.dp, Rosa2, RoundedCornerShape(24.dp)).toque { GemasLeitura.premio = null }.padding(horizontal = 28.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Gema(44.dp)
+                Text("+${premio ?: 0} gemas!", Modifier.padding(top = 10.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Presente por ler com carinho 🌸", Modifier.padding(top = 4.dp), fontSize = 13.sp, color = MudoClaro, textAlign = TextAlign.Center)
+            }
+        }
 
         // aviso "Continuando da página X" com opção de voltar ao começo
         val retomada = avisoRetomada
@@ -316,6 +362,7 @@ private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, promo: Promo?, nav: Nav
         MochiLogo(Modifier.size(90.dp), piscando = false)
         Spacer(Modifier.height(8.dp))
         Text("Fim do capítulo ${num(c.numero)}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        ProgressoGemas()
         Spacer(Modifier.height(16.dp))
         if (proximo != null) {
             BotaoGradiente("Próximo: Capítulo ${num(proximo.numero)}", onClick = aoProximo)
@@ -352,5 +399,38 @@ private fun TelaTravada(c: Capitulo, titulo: String, capa: String?, aoDesbloquea
             BotaoGradiente("Desbloquear capítulo", Modifier.fillMaxWidth(), onClick = aoDesbloquear)
             Text("Você tem ${milhar(Estado.gemas)} gemas", Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Mudo)
         }
+    }
+}
+
+
+/** Manda para o banco o tempo lido desde o último envio (roda fora da tela: não se perde ao sair). */
+private fun enviarTempo(c: Capitulo, tempo: IntArray, terminou: Boolean) {
+    val seg = tempo[0]
+    if (seg <= 0 && !terminou) return
+    tempo[0] = 0
+    val vistas = tempo[1]
+    Estado.lancar { GemasLeitura.registrar(c.id, seg, vistas, terminou) }
+}
+
+/** "Faltam 2 capítulos para ganhar 3 💎" com bolinhas de progresso. */
+@Composable
+private fun ProgressoGemas() {
+    val e = GemasLeitura.estado ?: return
+    if (!e.ativo || e.meta <= 0) return
+    val feitos = (e.meta - e.faltam).coerceIn(0, e.meta)
+    Row(
+        Modifier.padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1C1520)).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(e.meta) { i ->
+            Box(Modifier.padding(end = 4.dp).size(9.dp).clip(CircleShape).background(if (i < feitos) Rosa else Color(0xFF3A3540)))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (e.faltam <= 0) "Prêmio liberado! 💎" else "Faltam ${e.faltam} cap. para ganhar ${e.qtd}",
+            fontSize = 12.sp, color = MudoClaro,
+        )
+        Spacer(Modifier.width(4.dp))
+        Gema(13.dp)
     }
 }
