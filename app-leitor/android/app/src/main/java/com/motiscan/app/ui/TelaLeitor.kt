@@ -328,6 +328,8 @@ private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, promo: Promo?, nav: Nav
             Spacer(Modifier.height(22.dp))
             FaixaPromo(promo, 0) { abrirLink(ctx, nav, promo.link) }
         }
+        // comentários do capítulo
+        SecaoComentarios(c)
     }
 }
 
