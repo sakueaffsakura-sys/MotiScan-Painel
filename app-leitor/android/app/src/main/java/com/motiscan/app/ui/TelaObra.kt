@@ -459,7 +459,17 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(75.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1E171D))) {
-            Imagem(c.miniatura ?: o.capa_url, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
+            // capa inteligente: o melhor pedaço do capítulo (calculada uma vez e guardada no banco para todo mundo)
+            val mini = Miniaturas.prontas[c.id] ?: c.capitulo_miniaturas
+            val ctxMini = LocalContext.current
+            if (mini == null && !Estado.bloqueado(c)) androidx.compose.runtime.LaunchedEffect(c.id) {
+                Miniaturas.calcular(ctxMini, c, picante = o.classificacao == "18")
+            }
+            when {
+                mini != null -> Imagem(mini.url, Modifier.fillMaxSize(), alinhamento = androidx.compose.ui.BiasAlignment(0f, mini.y * 2f - 1f))
+                Miniaturas.calculando[c.id] == true -> Box(Modifier.fillMaxSize().brilho())
+                else -> Imagem(c.miniatura ?: o.capa_url, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
+            }
         }
         Column(Modifier.weight(1f).padding(start = 11.dp)) {
             Text(

@@ -1,6 +1,7 @@
 package com.motiscan.app.dados
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 
@@ -47,9 +48,23 @@ object Continuar {
     val itens = mutableStateListOf<ItemContinuar>()
     private var carregado = false
 
+    /**
+     * Obras tiradas do "Continuar lendo" (o ✕ do card): obra → quando foi tirada.
+     * Antes o ✕ só apagava a marca do aparelho e a leitura da conta trazia o card de volta na hora.
+     * O histórico (capítulos lidos) continua; a obra volta sozinha quando a pessoa ler de novo.
+     */
+    val ocultos = mutableStateMapOf<Long, Long>()
+    private fun chaveOcultos() = "${CHAVE}_ocultos"
+    fun oculto(obraId: Long, em: Long): Boolean { carregar(); val t = ocultos[obraId] ?: return false; return em <= t }
+
     fun carregar() {
         if (carregado) return
         carregado = true
+        ocultos.clear()
+        Prefs.texto(chaveOcultos())?.split(',')?.forEach { par ->
+            val (o, t) = par.split(':').let { (it.getOrNull(0)?.toLongOrNull() ?: return@forEach) to (it.getOrNull(1)?.toLongOrNull() ?: return@forEach) }
+            ocultos[o] = t
+        }
         val txt = Prefs.texto(CHAVE) ?: return
         runCatching { Api.json.decodeFromString<List<ItemContinuar>>(txt) }.getOrNull()?.let { itens.clear(); itens.addAll(it.sortedByDescending { i -> i.em }) }
     }
@@ -61,6 +76,7 @@ object Continuar {
 
     fun marcar(item: ItemContinuar) {
         carregar()
+        if (ocultos.remove(item.obra_id) != null) salvarOcultos()
         val i = itens.indexOfFirst { it.obra_id == item.obra_id }
         if (i == 0) itens[0] = item else {
             if (i > 0) itens.removeAt(i)
@@ -73,6 +89,12 @@ object Continuar {
     fun remover(obraId: Long) {
         carregar()
         if (itens.removeAll { it.obra_id == obraId }) salvar()
+        ocultos[obraId] = System.currentTimeMillis()
+        salvarOcultos()
+    }
+
+    private fun salvarOcultos() {
+        Prefs.texto(chaveOcultos(), ocultos.entries.takeLast(200).joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { null })
     }
 
     private fun salvar() {

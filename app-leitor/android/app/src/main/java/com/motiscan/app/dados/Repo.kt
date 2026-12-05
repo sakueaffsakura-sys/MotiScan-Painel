@@ -57,7 +57,7 @@ object Repo {
     suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
 
     suspend fun capitulos(obraId: Long): List<Capitulo> =
-        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco", "obra_id" to "eq.$obraId", "order" to "numero.asc")
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,capitulo_miniaturas(url,y)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
 
     /** Capítulo com as páginas. As páginas vêm da função do banco, que barra capítulo pago não desbloqueado ("BLOQUEADO"). */
     suspend fun capituloMeta(id: Long): Capitulo? =

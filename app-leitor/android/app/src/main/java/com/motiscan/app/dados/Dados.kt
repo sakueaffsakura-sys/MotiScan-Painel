@@ -54,7 +54,13 @@ data class Capitulo(
     val obra_id: Long = 0,
     /** preço em gemas (0 = grátis) */
     val preco: Int = 0,
+    /** capa escolhida pelo algoritmo (melhor pedaço do capítulo) */
+    val capitulo_miniaturas: MiniCap? = null,
 )
+
+/** Miniatura do capítulo: qual página e onde recortar (0 = topo, 1 = fim da página). */
+@Serializable
+data class MiniCap(val url: String, val y: Float)
 
 @Serializable
 data class Carteira(val gemas: Int = 0)

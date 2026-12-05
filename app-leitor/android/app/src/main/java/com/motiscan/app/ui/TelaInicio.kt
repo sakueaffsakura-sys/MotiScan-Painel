@@ -562,7 +562,7 @@ private fun ContinuarLendo(nav: NavController) {
             ItemContinuar(o.id, o.titulo, o.capa_url, l.capitulo_id!!, l.numero ?: 0.0, null, (l.progresso * 100).toInt(), 0, if (l.progresso > 0f) 100 else 0, em)
         }
     }
-    val lista = (locais + daConta).distinctBy { it.obra_id }.sortedByDescending { it.em }.take(15)
+    val lista = (locais + daConta).distinctBy { it.obra_id }.filterNot { Continuar.oculto(it.obra_id, it.em) }.sortedByDescending { it.em }.take(15)
     if (lista.isEmpty()) return
     Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -592,10 +592,15 @@ private fun CartaoContinuar(item: ItemContinuar, nav: NavController) {
                 fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
             )
             // tirar da lista
+            // área de toque maior (34dp) que o círculo, para acertar fácil
             Box(
-                Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp).clip(CircleShape).background(Color(0x99000000)).toque { Continuar.remover(item.obra_id) },
+                Modifier.align(Alignment.TopEnd).size(34.dp).toque { Continuar.remover(item.obra_id); Estado.avisar("Tirada do Continuar lendo") },
                 contentAlignment = Alignment.Center,
-            ) { Text("×", fontSize = 15.sp, lineHeight = 15.sp, color = Color.White) }
+            ) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                    Text("×", fontSize = 15.sp, lineHeight = 15.sp, color = Color.White)
+                }
+            }
             val txt = when {
                 item.total > 0 && item.total != 100 -> "pág. ${item.pagina + 1} de ${item.total}"
                 item.total == 100 -> "${item.pagina}% lido"
