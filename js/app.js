@@ -96,10 +96,16 @@ async function apagarArquivos(urls) {
 
 // ---------- Modal com formulário ----------
 // campos: {k, l, t: text|textarea|select|bool|categoria|imagem|numero, op, req}
+// "Nome — explicação" vira título em negrito + dica pequena embaixo
+const rotulo = (l) => {
+  const i = String(l).indexOf(' — ');
+  return i < 0 ? l : `<span class="rot-tit">${l.slice(0, i)}</span><small class="rot-dica">${l.slice(i + 3)}</small>`;
+};
 function campoHtml(c, v) {
   const val = v ?? '';
+  c = { ...c, l: c.t === 'nota' ? c.l : rotulo(c.l) };
   switch (c.t) {
-    case 'bool': return `<label class="check"><input type="checkbox" name="${c.k}" ${v ?? c.padrao ?? true ? 'checked' : ''}/> ${c.l}</label>`;
+    case 'bool': return `<label class="opcao ${c.perigo ? 'perigo' : ''}"><span class="chave"><input type="checkbox" name="${c.k}" ${v ?? c.padrao ?? true ? 'checked' : ''}/><span></span></span><span class="opcao-txt">${c.l}</span></label>`;
     case 'textarea': return `<label>${c.l}<textarea name="${c.k}" rows="3">${esc(val)}</textarea></label>`;
     case 'select': return `<label>${c.l}<select name="${c.k}">${c.op.map(([o, n]) => `<option value="${o}" ${o === val ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
     case 'categoria': return `<label>${c.l}<select name="${c.k}"><option value="">—</option>${categorias.map((o) => `<option value="${o.id}" ${o.id === v ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</select></label>`;
@@ -1261,9 +1267,11 @@ async function paginaObra(id, abaInicial = 'info') {
             <label>Slug (endereço no site)<input name="slug" value="${esc(o.slug)}" placeholder="gerado pelo título"/></label>
             <label>Visualizações<input name="visualizacoes" type="number" min="0" value="${esc(o.visualizacoes ?? 0)}"/></label>
           </div>
-          <label class="check"><input type="checkbox" name="destaque" ${o.destaque ? 'checked' : ''}/> Destaque — aparece na vitrine do Início e de Destaques no app</label>
-          <label class="check"><input type="checkbox" name="comentarios" ${o.comentarios !== false ? 'checked' : ''}/> Permitir comentários</label>
-          ${nova ? '' : '<div class="obra-app" id="obra-app"><b><i data-lucide="smartphone"></i> No app</b><span>Carregando…</span></div>'}
+          <div class="opcoes">
+            ${campoHtml({ k: 'destaque', t: 'bool', l: '⭐ Destaque — aparece na vitrine do Início e em Destaques no app' }, !!o.destaque)}
+            ${campoHtml({ k: 'comentarios', t: 'bool', l: '💬 Permitir comentários — leitores podem comentar nos capítulos' }, o.comentarios !== false)}
+          </div>
+          ${nova ? '' : '<div class="obra-app" id="obra-app"><b><i data-lucide="smartphone"></i> Esta obra no app</b><div class="obra-app-grade"><p class="vazio">Carregando…</p></div></div>'}
         </div>
       </section>
 
@@ -1317,9 +1325,10 @@ async function paginaObra(id, abaInicial = 'info') {
   const cont = () => ($('#contador').textContent = `${$('#sinopse').value.length} / 2000`);
   $('#sinopse').oninput = cont; cont();
   if (!nova) sb.rpc('estatisticas_obra', { p_obra: o.id }).then(({ data: n, error: e2 }) => {
-    const el = $('#obra-app span'); if (!el) return;
-    el.innerHTML = e2 ? esc(e2.message) : [['heart', n.salvos, 'salvaram'], ['bell-ring', n.alertas, 'com sino'], ['book-open-check', n.lendo, 'lendo'],
-      ['thumbs-up', n.curtidas, 'curtiram'], ['thumbs-down', n.nao_curtidas, 'não curtiram']].map(([ic, val, t]) => `<em><i data-lucide="${ic}"></i> ${val} ${t}</em>`).join('');
+    const el = $('#obra-app .obra-app-grade'); if (!el) return;
+    el.innerHTML = e2 ? `<p class="vazio">${esc(e2.message)}</p>` : [['heart', n.salvos, 'salvaram', 'rosa'], ['bell-ring', n.alertas, 'com sino', 'pessego'], ['book-open-check', n.lendo, 'lendo agora', 'ceu'],
+      ['thumbs-up', n.curtidas, 'curtiram', 'menta'], ['thumbs-down', n.nao_curtidas, 'não curtiram', 'lilas']]
+      .map(([ic, val, t, cor]) => `<div class="mini-stat cor-${cor}"><i data-lucide="${ic}"></i><b>${Number(val || 0).toLocaleString('pt-BR')}</b><small>${t}</small></div>`).join('');
   });
   const f = $('#form-obra');
   f.elements.publicacao.onchange = (e) => ($('#ponto-pub').className = 'ponto ' + PUBLICACAO[e.target.value][1]);
@@ -1997,7 +2006,7 @@ const CONFIGS = [
   { k: 'apoio', l: 'Link de apoio (Pix, Ko-fi…) — menu Mais' },
   { k: 'app_versao', l: 'Versão mais nova do app — quem tiver uma versão menor vê “Atualização disponível” (use o botão no Painel)', t: 'numero' },
   { k: 'app_link', l: 'Link para baixar o APK', padrao: APK_URL },
-  { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false },
+  { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false, perigo: true },
 ];
 async function paginaConfig() {
   $('#pagina').innerHTML = `${cabecalho('Configuração', 'Configurações gerais e do app Android.', '', 'settings')}<div class="caixa" id="cfg"><p class="vazio">Carregando…</p></div>`;
@@ -2013,10 +2022,26 @@ async function paginaConfig() {
     grupos += campoHtml(c, c.t === 'bool' ? val === 'true' : val);
   });
   $('#cfg').innerHTML = `<form id="form-cfg"><div class="cfg-grupos">${grupos}</fieldset></div>
-    <div class="cfg-rodape"><button class="btn btn-primario" id="salvar-cfg"><i data-lucide="save"></i> Salvar configurações</button></div></form>`;
+    <div class="cfg-rodape"><span class="cfg-dica">✿ As mudanças aparecem no app na próxima vez que ele abrir.</span><button class="btn btn-primario" id="salvar-cfg"><i data-lucide="save"></i> Salvar configurações</button></div></form>`;
+  // prévia da marca (logo + nome + slogan) no grupo Geral, atualizando enquanto digita
+  const geral = $('#form-cfg .cfg-grupo');
+  geral?.insertAdjacentHTML('beforeend', `<div class="cfg-prev"><span class="cfg-prev-rot">Prévia</span>
+    <img id="cp-logo" src="assets/moti.webp" alt=""/><div><b id="cp-nome"></b><small id="cp-slogan"></small></div></div>`);
+  const fc = $('#form-cfg');
+  const previa = () => {
+    if (!$('#cp-nome')) return;
+    $('#cp-nome').textContent = fc.elements.nome_site?.value || 'MotiScan';
+    $('#cp-slogan').textContent = fc.elements.slogan?.value || '';
+    const lg = fc.elements.logo_url?.value.trim();
+    if (lg && !$('[data-img="logo_url"]')?.files[0]) $('#cp-logo').src = lg;
+  };
+  fc.addEventListener('input', previa); previa();
   $$('[data-img]').forEach((inp) => (inp.onchange = () => {
     const prev = inp.parentElement.querySelector('.prev');
-    if (inp.files[0]) { prev.src = URL.createObjectURL(inp.files[0]); prev.hidden = false; }
+    if (inp.files[0]) {
+      const u = URL.createObjectURL(inp.files[0]); prev.src = u; prev.hidden = false;
+      if (inp.dataset.img === 'logo_url' && $('#cp-logo')) $('#cp-logo').src = u;
+    }
   }));
   $('#form-cfg').onsubmit = async (e) => {
     e.preventDefault();
