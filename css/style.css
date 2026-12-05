@@ -1529,3 +1529,20 @@ td select { background-position: right 10px center !important; }
 
 /* moderador: no Better Mangá só importa (sincronizar e publicar obras dos outros é do admin) */
 body.papel-moderador #bm-sinc, body.papel-moderador #bm-auto, body.papel-moderador [data-bmsinc], body.papel-moderador [data-bmpub] { display: none !important; }
+
+/* Gemas por leitura */
+#g-leitura .resumo-gemas { margin: 12px 0 16px; }
+.r-gl-validas_7d svg { background: rgba(143,240,207,.18); color: var(--fofo-menta); }
+.r-gl-recusadas_7d svg { background: rgba(255,111,143,.18); color: #ff8fa8; }
+.r-gl-gemas_7d svg { background: rgba(142,197,255,.2); color: #b9e0ff; }
+.r-gl-tempo_medio svg { background: rgba(255,196,154,.2); color: var(--fofo-pessego); }
+.r-gl-tempo_total_h svg { background: rgba(201,162,255,.2); color: var(--fofo-lilas); }
+.gl-config { padding: 14px; border-radius: 20px; background: rgba(0,0,0,.16); border: 1.5px dashed rgba(255,180,225,.25); }
+.gl-campos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.gl-campos label { margin: 0; font-size: .85rem; }
+.gl-campos input { text-align: center; font-weight: 800; }
+.gl-listas { margin-top: 18px; gap: 18px; }
+.sub-tit { margin: 0 0 10px; font-family: var(--fonte-fofa); font-weight: 600; font-size: 1.05rem; }
+.pos-rank { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 12px; font-weight: 800; background: rgba(255,160,215,.12); }
+@media (max-width: 1100px) { .gl-campos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .gl-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

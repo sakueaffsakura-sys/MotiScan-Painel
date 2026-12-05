@@ -577,6 +577,26 @@ async function paginaGemas() {
       <div class="ck-dias">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label class="ck-dia ${d === 7 ? 'ck-coroa' : ''}"><span class="ck-rot">${d === 7 ? '👑 Dia 7' : 'Dia ' + d}</span><span class="ck-gema">${d === 7 ? '🎁' : '💎'}</span><input type="number" min="0" step="1" data-ck="${d}" aria-label="Gemas do dia ${d}"/></label>`).join('')}</div>
       <div class="ck-rodape"><button class="btn btn-rosa" id="ck-salvar"><i data-lucide="save"></i> Salvar check-in</button><small id="ck-info"></small></div>
     </div>
+    <div class="caixa caixa-app" id="g-leitura"><h2><i data-lucide="book-open-check"></i> Gemas por leitura</h2>
+      <p class="desc">O app mede o tempo que cada leitor passa <b>lendo de verdade</b> (app aberto e rolando a página). A leitura só vale se chegou ao fim, ficou o tempo mínimo e é a primeira vez naquele capítulo. A cada 3–4 leituras válidas, o leitor ganha gemas.</p>
+      <div class="resumo-us resumo-gemas" id="gl-resumo">${[['validas_7d', 'Leituras válidas (7d)', 'circle-check'], ['recusadas_7d', 'Recusadas (7d)', 'circle-x'], ['gemas_7d', 'Gemas pagas (7d)', 'gem'], ['tempo_medio', 'Tempo médio por capítulo', 'timer'], ['tempo_total_h', 'Horas lidas (7d)', 'clock']]
+        .map(([k, n, ic]) => `<div class="resumo-item r-gl-${k}"><i data-lucide="${ic}"></i><span><b id="gl-${k}">…</b>${n}</span></div>`).join('')}</div>
+      <div class="gl-config">
+        ${campoHtml({ k: 'gl-ativo', t: 'bool', l: 'Gemas por leitura ligadas — desligado, o app continua medindo o tempo mas não paga' }, true)}
+        <div class="gl-campos">
+          <label>Gemas por prêmio<input type="number" min="0" id="gl-qtd"/></label>
+          <label>A cada (mín.) capítulos<input type="number" min="1" id="gl-min"/></label>
+          <label>A cada (máx.) capítulos<input type="number" min="1" id="gl-max"/></label>
+          <label>Limite de gemas por dia<input type="number" min="0" id="gl-limite"/></label>
+          <label>Segundos mínimos por página<input type="number" min="0" step="0.1" id="gl-seg"/></label>
+        </div>
+        <div class="ck-rodape"><button class="btn btn-rosa" id="gl-salvar"><i data-lucide="save"></i> Salvar</button><small>Entre o mínimo e o máximo, o número é sorteado a cada prêmio.</small></div>
+      </div>
+      <div class="duas gl-listas">
+        <div><h3 class="sub-tit">🏆 Quem mais leu (7 dias)</h3><div id="gl-top" class="lista"></div></div>
+        <div><h3 class="sub-tit">⏱️ Tempo médio por obra (30 dias)</h3><div id="gl-obras" class="lista"></div></div>
+      </div>
+    </div>
     <div class="caixa caixa-app"><h2><i data-lucide="package"></i> Pacotes de gemas (aparecem no app)</h2><div id="g-pacotes" class="grade-pacotes"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>
     <div class="caixa caixa-app"><h2><i data-lucide="history"></i> Últimas movimentações</h2><div id="g-trans" class="tabela-wrap"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div></div>`;
   $('#novo-pacote').onclick = () => formPacote();
@@ -586,6 +606,7 @@ async function paginaGemas() {
     sb.from('pacotes_gemas').select('*').order('ordem').order('gemas'),
   ]);
   if (!$('#g-saldos')) return; // saiu da página
+  carregarGemasLeitura();
   sb.rpc('painel_atividade', { p_dias: 7 }).then(({ data: at }) => {
     if (!at?.gemas) return $('#g-resumo')?.remove();
     Object.entries(at.gemas).forEach(([k, v]) => { const el = $('#gr-' + k); if (el) el.textContent = Number(v).toLocaleString('pt-BR'); });
@@ -652,6 +673,37 @@ async function paginaGemas() {
     toast(`Pronto! ${u.email} agora tem 💎 ${saldo}`); recarregar();
   };
 }
+// ----- Gemas por leitura (painel) -----
+const minSeg = (s) => { s = Math.round(Number(s) || 0); return s >= 60 ? `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+async function carregarGemasLeitura() {
+  const chaves = { 'gl-qtd': ['leitura_gemas_qtd', 3], 'gl-min': ['leitura_caps_min', 3], 'gl-max': ['leitura_caps_max', 4], 'gl-limite': ['leitura_limite_dia', 30], 'gl-seg': ['leitura_seg_pagina', 1.5] };
+  const [{ data: cfg }, { data: r, error }] = await Promise.all([
+    sb.from('configuracoes').select('chave, valor').like('chave', 'leitura_%'),
+    sb.rpc('leitura_resumo'),
+  ]);
+  if (!$('#g-leitura')) return;
+  if (error) { $('#g-leitura').remove(); return; } // banco sem o sistema: some sem quebrar
+  const v = Object.fromEntries((cfg || []).map((c) => [c.chave, c.valor]));
+  $('[name="gl-ativo"]').checked = (v.leitura_gemas_ativo ?? 'true') === 'true';
+  Object.entries(chaves).forEach(([id, [k, p]]) => ($('#' + id).value = v[k] ?? p));
+  Object.entries(r || {}).forEach(([k, val]) => {
+    const el = $('#gl-' + k); if (!el || typeof val === 'object') return;
+    el.textContent = k === 'tempo_medio' ? minSeg(val) : Number(val).toLocaleString('pt-BR');
+  });
+  $('#gl-top').innerHTML = r?.top?.length ? r.top.map((u, i) => `<div class="item"><span class="pos-rank">${['🥇', '🥈', '🥉'][i] || i + 1}</span>
+      <div><b>${esc(u.nome || u.email || 'Leitor')}</b><small>${minSeg(u.segundos)} lendo · ${u.caps} capítulo(s) válidos</small></div></div>`).join('')
+    : '<p class="vazio">Ninguém leu nesta semana ainda.</p>';
+  $('#gl-obras').innerHTML = r?.obras?.length ? r.obras.map((o) => `<div class="item"><span class="pos-rank">📖</span>
+      <div><b>${esc(o.titulo)}</b><small>${minSeg(o.medio)} por capítulo · ${o.leituras} leitura(s)</small></div></div>`).join('')
+    : '<p class="vazio">Sem leituras válidas ainda.</p>';
+  $('#gl-salvar').onclick = async () => {
+    const linhas = [{ chave: 'leitura_gemas_ativo', valor: String($('[name="gl-ativo"]').checked) },
+      ...Object.entries(chaves).map(([id, [k]]) => ({ chave: k, valor: String($('#' + id).value || '0') }))];
+    if (Number($('#gl-max').value) < Number($('#gl-min').value)) return toast('O máximo de capítulos precisa ser maior ou igual ao mínimo.');
+    if (!erro((await sb.from('configuracoes').upsert(linhas)).error)) toast('Gemas por leitura salvas! 💎');
+  };
+}
+
 function formPacote(k = null) {
   formulario({
     titulo: k ? 'Editar pacote' : 'Novo pacote de gemas', valores: k || { ativo: true, ordem: 0, bonus: 0 },
