@@ -742,7 +742,7 @@ async function paginaObras() {
       <div class="campo-ic"><i data-lucide="tag"></i><select id="f-cat"><option value="">Todas as categorias</option>${categorias.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
       <div class="campo-ic"><i data-lucide="heart"></i><select id="f-publico"><option value="">Shoujo e Yaoi</option><option value="shoujo">🌸 Só Shoujo</option><option value="yaoi">💙 Só Yaoi</option></select></div>
       <div class="campo-ic"><i data-lucide="layers"></i><select id="f-status"><option value="">Todos os status</option>${Object.entries(PUBLICACAO).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>
-      <button class="btn" id="importar-bm"><i data-lucide="flower"></i> Better Mangá</button>
+      ${ehAdmin() ? '<button class="btn" id="importar-bm"><i data-lucide="flower"></i> Better Mangá</button>' : ''}
       <button class="btn" id="importar"><i data-lucide="download"></i> AniList</button>
       <button class="btn btn-rosa" id="nova"><i data-lucide="plus"></i> Nova Obra</button>
     </div>
@@ -755,7 +755,7 @@ async function paginaObras() {
     </div>`;
   $('#nova').onclick = () => formObra();
   $('#importar').onclick = () => abrirAniList();
-  $('#importar-bm').onclick = () => abrirBetterManga();
+  $('#importar-bm')?.addEventListener('click', () => abrirBetterManga()); // só admin vê o Better Mangá
   $('#exp-obras')?.addEventListener('click', () => exportarTudo('obras', 'id, titulo, titulo_original, tipo, publico, status, classificacao, publicacao, autor, artista, visualizacoes, ultimo_cap_num, ultimo_cap_em, created_at', 'obras-motiscan', (q) => q.order('id')));
 
   const selecionados = () => [...$$('[data-sel]:checked')].map((c) => Number(c.dataset.sel));
