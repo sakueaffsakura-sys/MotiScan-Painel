@@ -99,6 +99,15 @@ object Repo {
         return txt.trim().toIntOrNull() ?: 0
     }
 
+    /** "Você também pode gostar": mesmo público e gêneros em comum, as mais parecidas primeiro. */
+    suspend fun parecidas(o: Obra, qtd: Int = 12): List<Obra> {
+        val f = mutableListOf("id" to "neq.${o.id}", "publico" to "eq.${o.publico}")
+        if (o.categoria_ids.isNotEmpty()) f += "categoria_ids" to "ov.{${o.categoria_ids.joinToString(",")}}"
+        return obras(*f.toTypedArray(), ordem = "visualizacoes.desc", qtd = 40)
+            .sortedByDescending { x -> x.categoria_ids.count { it in o.categoria_ids } * 100_000L + minOf(x.visualizacoes, 99_999L) }
+            .take(qtd)
+    }
+
     suspend fun obrasPorIds(ids: Collection<Long>, tipo: String? = null): List<Obra> {
         if (ids.isEmpty()) return emptyList()
         val f = mutableListOf("id" to "in.(${ids.joinToString(",")})")
@@ -126,7 +135,7 @@ object Repo {
     private suspend fun naOrdem(ids: List<Long>, tipo: String? = null): List<Obra> {
         if (ids.isEmpty()) return emptyList()
         val porId = obrasPorIds(ids, tipo).associateBy { it.id }
-        return ids.mapNotNull { porId[it] }
+        return ids.mapNotNull { porId[it] }.filterNot { Prefs.ocultar18 && it.classificacao == "18" }
     }
 
     /** "Em alta agora": atividade dos últimos dias (leituras, obras salvas, comentários) com peso maior para o que é recente. */
@@ -261,6 +270,7 @@ object Estado {
     // perfis de leitura da conta
     val perfis = mutableStateListOf<PerfilLeitor>()
     var perfilAtual by mutableStateOf<PerfilLeitor?>(null)
+    var versaoFiltro by mutableStateOf(0)            // muda quando liga/desliga as obras +18 (as listas recarregam)
     var escolherPerfil by mutableStateOf(false)      // mostra a tela "Quem vai ler hoje?"
     private var perguntouNestaAbertura = false
 

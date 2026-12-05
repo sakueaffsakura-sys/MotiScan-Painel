@@ -197,6 +197,24 @@ object Prefs {
         get() = p.getLong("ultima_checagem", 0L)
         set(v) { p.edit().putLong("ultima_checagem", v).apply() }
 
+    /** Esconde as obras +18 de todas as listas (Mais › Mostrar obras +18). */
+    var ocultar18: Boolean
+        get() = ::p.isInitialized && p.getBoolean("ocultar18", false)
+        set(v) { p.edit().putBoolean("ocultar18", v).apply() }
+    /** A pessoa já confirmou que tem 18 anos ou mais. */
+    var confirmou18: Boolean
+        get() = p.getBoolean("confirmou18", false)
+        set(v) { p.edit().putBoolean("confirmou18", v).apply() }
+    var buscasRecentes: List<String>
+        get() = p.getString("buscas_recentes", null)?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+        set(v) { p.edit().putString("buscas_recentes", v.joinToString("\n")).apply() }
+    /** Tempo no leitor, por perfil (para "Minhas conquistas"). */
+    fun segundosLidos(perfil: String?): Long = p.getLong("seg_lidos_${perfil ?: "visitante"}", 0L)
+    fun somarLeitura(perfil: String?, seg: Long) {
+        val k = "seg_lidos_${perfil ?: "visitante"}"
+        p.edit().putLong(k, p.getLong(k, 0L) + seg).apply()
+    }
+
     fun texto(k: String): String? = p.getString(k, null)
     fun texto(k: String, v: String?) {
         val ed = p.edit()

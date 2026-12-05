@@ -148,6 +148,7 @@ class LeitorVM(val capId: Long) : ViewModel() {
 @Composable
 fun TelaLeitor(nav: NavController, capId: Long) {
     val vm: LeitorVM = viewModel(key = "ler-$capId") { LeitorVM(capId) }
+    ContarTempoLeitura(capId)
     val c = vm.cap
     var barras by remember { mutableStateOf(true) }
     var denuncia by remember { mutableStateOf(false) }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -66,6 +67,7 @@ import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
 import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
+import com.motiscan.app.dados.Prefs
 import com.motiscan.app.dados.Promo
 import com.motiscan.app.dados.Repo
 import com.motiscan.app.dados.num
@@ -81,6 +83,19 @@ class BuscaVM : ViewModel() {
     var resultados by mutableStateOf<List<Obra>?>(null); private set
     var top by mutableStateOf<List<Obra>>(emptyList()); private set
     private var tarefa: Job? = null
+    var recentes by mutableStateOf(Prefs.buscasRecentes); private set
+
+    /** Guarda o termo em "Pesquisas recentes" (o mais novo primeiro, até 10). */
+    fun lembrar(t: String = termo) {
+        val x = t.trim()
+        if (x.length < 2) return
+        recentes = (listOf(x) + recentes.filterNot { it.equals(x, ignoreCase = true) }).take(10)
+        Prefs.buscasRecentes = recentes
+    }
+    fun esquecer(t: String?) {
+        recentes = if (t == null) emptyList() else recentes - t
+        Prefs.buscasRecentes = recentes
+    }
 
     init { viewModelScope.launch { top = runCatching { Repo.topVistas() }.getOrDefault(emptyList()) } }
 
@@ -110,6 +125,7 @@ fun TelaBusca(nav: NavController) {
                     vm.termo, vm::mudar, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = Texto, fontSize = 15.5.sp, fontFamily = Poppins),
                     cursorBrush = SolidColor(Rosa), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { vm.lembrar() }),
                 )
             }
             // ⊗ branco como no modelo
@@ -121,6 +137,9 @@ fun TelaBusca(nav: NavController) {
         val res = vm.resultados
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
             if (vm.termo.isBlank()) {
+                if (vm.recentes.isNotEmpty()) item {
+                    BuscasRecentes(vm.recentes, aoTocar = { vm.mudar(it) }, aoRemover = { vm.esquecer(it) }, aoLimpar = { vm.esquecer(null) })
+                }
                 item {
                     Text(stringResource(R.string.categorias), Modifier.padding(start = 15.dp, top = 10.dp, bottom = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     FlowRow(
@@ -156,7 +175,7 @@ fun TelaBusca(nav: NavController) {
                                 Modifier.padding(start = 15.dp, top = 18.dp, bottom = 22.dp), fontSize = 14.sp, color = Color(0xFF8E8A93),
                             )
                         }
-                        items(lista, key = { it.id }) { o -> LinhaResultado(o) { nav.navigate("obra/${o.id}") } }
+                        items(lista, key = { it.id }) { o -> LinhaResultado(o) { vm.lembrar(); nav.navigate("obra/${o.id}") } }
                     }
                 }
             }

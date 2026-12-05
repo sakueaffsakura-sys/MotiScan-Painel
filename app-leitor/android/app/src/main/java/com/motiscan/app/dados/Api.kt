@@ -154,13 +154,18 @@ object Api {
     }.getOrDefault("Erro $codigo")
 
     // a leitura do JSON roda fora da tela (listas grandes não travam a rolagem)
+    /** Com "esconder +18" ligado, as listas de obras não trazem as +18 (uma obra pedida pelo id abre normal). */
+    fun filtro18(alvo: String, q: List<Pair<String, String>>): List<Pair<String, String>> =
+        if (Prefs.ocultar18 && (alvo == "obras" || alvo == "buscar_obras") && q.none { it.first == "id" && (it.second.startsWith("eq.") || it.second.startsWith("in.")) })
+            q + ("classificacao" to "neq.18") else q
+
     suspend inline fun <reified T> lista(tabela: String, vararg q: Pair<String, String>): List<T> {
-        val txt = pedir("GET", "/rest/v1/$tabela", q.toList()).first
+        val txt = pedir("GET", "/rest/v1/$tabela", filtro18(tabela, q.toList())).first
         return withContext(Dispatchers.Default) { json.decodeFromString<List<T>>(txt) }
     }
 
     suspend fun contar(tabela: String, vararg q: Pair<String, String>): Long {
-        val consulta = q.toList() + listOf("select" to "id", "limit" to "1")
+        val consulta = filtro18(tabela, q.toList()) + listOf("select" to "id", "limit" to "1")
         val (_, h) = pedir("GET", "/rest/v1/$tabela", consulta, extras = mapOf("Prefer" to "count=exact"))
         return h["Content-Range"]?.substringAfter('/')?.toLongOrNull() ?: 0L
     }
@@ -188,7 +193,7 @@ object Api {
 
     /** Função do banco que devolve linhas de uma tabela (dá para pedir colunas e relações com "select"). */
     suspend inline fun <reified T> rpcLista(nome: String, corpo: JsonObject, vararg q: Pair<String, String>): List<T> =
-        json.decodeFromString<List<T>>(pedir("POST", "/rest/v1/rpc/$nome", q.toList(), corpo.toString()).first)
+        json.decodeFromString<List<T>>(pedir("POST", "/rest/v1/rpc/$nome", filtro18(nome, q.toList()), corpo.toString()).first)
 
     /** Chama uma função do banco e devolve a resposta (JSON) como texto. */
     suspend fun rpcTexto(nome: String, corpo: JsonObject): String =

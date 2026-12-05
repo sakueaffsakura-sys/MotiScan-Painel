@@ -115,6 +115,7 @@ class ObraVM(val id: Long) : ViewModel() {
     var erro by mutableStateOf<String?>(null); private set
     var carregando by mutableStateOf(true); private set
     var previa by mutableStateOf<List<String>?>(null); private set
+    var parecidas by mutableStateOf<List<Obra>>(emptyList()); private set
 
     init { carregar() }
 
@@ -128,6 +129,7 @@ class ObraVM(val id: Long) : ViewModel() {
                     obra = o.await(); caps = c.await()
                 }
                 erro = if (obra == null) "Obra não encontrada" else null
+                obra?.let { ob -> if (parecidas.isEmpty()) launch { parecidas = runCatching { Repo.parecidas(ob) }.getOrDefault(emptyList()) } }
                 if (Estado.logado) voto = runCatching { Repo.meuVoto(id) }.getOrDefault(0)
                 Repo.contarVisualizacao(id)
             } catch (e: Exception) {
@@ -195,6 +197,9 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
     val caps = if (crescente) vm.caps else vm.caps.reversed()
     val trocarAba: (String) -> Unit = { nova -> aba = nova; if (nova == "previa") vm.carregarPrevia() }
     androidx.compose.runtime.LaunchedEffect(aba, vm.caps.size) { if (aba == "previa") vm.carregarPrevia() }
+    // obra +18: confirma a idade na primeira vez
+    var pedir18 by remember(o.id) { mutableStateOf(o.classificacao == "18" && !com.motiscan.app.dados.Prefs.confirmou18) }
+    if (pedir18) Aviso18(aoConfirmar = { com.motiscan.app.dados.Prefs.confirmou18 = true; pedir18 = false }, aoVoltar = { pedir18 = false; nav.popBackStack() })
 
     Box(Modifier.fillMaxSize().background(Fundo)) {
         LazyColumn(state = lista, modifier = Modifier.fillMaxSize()) {
@@ -310,6 +315,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                     LinhaCapitulo(o, c, lido = c.numero in lidos, atual = continuar?.id == c.id) { abrirCap(c) }
                 }
             }
+            if (vm.parecidas.isNotEmpty()) item(key = "parecidas") { ObrasParecidas(vm.parecidas) { nav.navigate("obra/$it") } }
             item { Spacer(Modifier.height(40.dp)); Spacer(Modifier.barraNavegacao()) }
         }
 

@@ -84,8 +84,10 @@ private val ABAS_MINHAS = listOf(
     "lendo" to "Lendo agora", "downloads" to "Downloads",
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TelaMinhas(nav: NavController, abaInicial: String) {
+    var atualizando by remember { mutableStateOf(false) }
     var aba by rememberSaveable { mutableStateOf(if (ABAS_MINHAS.any { it.first == abaInicial }) abaInicial else "salvas") }
     var filtro by rememberSaveable { mutableStateOf("") }
     var ordem by rememberSaveable { mutableStateOf("atualizadas") }
@@ -180,12 +182,19 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
             else -> {
                 val lista = ordenar(obras ?: emptyList(), aba, ordem)
                 if (lista.isEmpty()) VazioAba(aba)
-                else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-                    if (sugestoes.isNotEmpty()) item { Inspirado(sugestoes, lista) { nav.navigate("obra/$it") } }
-                    items(lista, key = { it.id }) { o ->
-                        if (aba == "lendo") LinhaLendo(o, editar, nav) {
-                            escopo.launch { runCatching { Repo.removerLeitura(o.id) }; Estado.leituras.remove(o.id) }
-                        } else LinhaObra(o, aba) { nav.navigate("obra/${o.id}") }
+                // puxar para baixo atualiza a lista
+                else androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                    isRefreshing = atualizando,
+                    onRefresh = { atualizando = true; escopo.launch { runCatching { Estado.carregarBiblioteca() }; atualizando = false } },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+                        if (sugestoes.isNotEmpty()) item { Inspirado(sugestoes, lista) { nav.navigate("obra/$it") } }
+                        items(lista, key = { it.id }) { o ->
+                            if (aba == "lendo") LinhaLendo(o, editar, nav) {
+                                escopo.launch { runCatching { Repo.removerLeitura(o.id) }; Estado.leituras.remove(o.id) }
+                            } else LinhaObra(o, aba) { nav.navigate("obra/${o.id}") }
+                        }
                     }
                 }
             }

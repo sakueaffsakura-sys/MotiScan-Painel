@@ -80,6 +80,7 @@ import com.motiscan.app.dados.Promo
 import com.motiscan.app.dados.Repo
 import com.motiscan.app.dados.TIPOS
 import com.motiscan.app.dados.msgErro
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Lista paginada de obras (Início, Novos, Completos, Em alta, Gênero). */
@@ -152,6 +153,7 @@ class InicioVM : ViewModel() {
     }
 
     fun recarregar() { carregarTopo(); grade.reiniciar() }
+    var filtroVisto = Estado.versaoFiltro
 }
 
 private sealed interface ItemGrade {
@@ -173,9 +175,14 @@ private fun montar(obras: List<Obra>, promos: List<Promo>, comLendo: Boolean, co
     return lista
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TelaInicio(nav: NavController) {
     val vm: InicioVM = viewModel()
+    // ligou/desligou as obras +18 em Mais: a tela inicial recarrega
+    LaunchedEffect(Estado.versaoFiltro) { if (vm.filtroVisto != Estado.versaoFiltro) { vm.filtroVisto = Estado.versaoFiltro; vm.recarregar() } }
+    var atualizando by remember { mutableStateOf(false) }
+    val estadoPuxar = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     // trocou de perfil (ou entrou na conta): recomendações do perfil novo
     LaunchedEffect(Estado.perfilAtual?.id, Estado.logado) { vm.perfilMudou() }
     val estadoGrade = rememberLazyGridState()
@@ -221,6 +228,29 @@ fun TelaInicio(nav: NavController) {
                 }
             }
         }
+        // puxar para baixo atualiza tudo (vitrine, listas, gemas e check-in)
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = atualizando,
+            onRefresh = {
+                atualizando = true
+                escopo.launch {
+                    vm.recarregar()
+                    if (Estado.logado) launch { runCatching { Estado.carregarBiblioteca() } }
+                    kotlinx.coroutines.delay(700)
+                    snapshotFlow { vm.grade.carregando }.first { !it }
+                    atualizando = false
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            state = estadoPuxar,
+            indicator = {
+                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                    state = estadoPuxar, isRefreshing = atualizando,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 30.dp),
+                    containerColor = Color(0xFF1C1B20), color = Rosa,
+                )
+            },
+        ) {
         Box(Modifier.fillMaxSize()) {
             val itens = montar(vm.grade.obras, vm.promos, vm.maisLidas.isNotEmpty(), vm.paraVoce.size >= 3)
             LazyVerticalGrid(
@@ -282,6 +312,8 @@ fun TelaInicio(nav: NavController) {
                 Spacer(Modifier.width(16.dp))
                 Text("Em alta", Modifier.toque { nav.navigate("lista/alta") }, fontSize = 15.sp, color = Color.White, style = sombra)
             }
+            BotaoTopo(estadoGrade, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
+        }
         }
     }
     CarregarAoRolar(estadoGrade) { vm.grade.mais() }

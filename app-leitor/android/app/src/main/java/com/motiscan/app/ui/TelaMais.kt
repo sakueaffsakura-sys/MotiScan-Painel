@@ -80,6 +80,9 @@ fun TelaMais(nav: NavController) {
     var alertas by remember { mutableStateOf(Prefs.alertas) }
     var texto by remember { mutableStateOf<Pair<String, String>?>(null) }
     var folhaGemas by remember { mutableStateOf(false) }
+    var mostrar18 by remember { mutableStateOf(!Prefs.ocultar18) }
+    var perguntar18 by remember { mutableStateOf(false) }
+    val trocar18: (Boolean) -> Unit = { v -> mostrar18 = v; Prefs.ocultar18 = !v; Estado.versaoFiltro++ }
     val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         alertas = ok; Prefs.alertas = ok
     }
@@ -211,6 +214,8 @@ fun TelaMais(nav: NavController) {
             Grupo(Modifier.padding(top = 12.dp)) {
                 val ck = Estado.checkin
                 Linha("Check-in diário", valor = if (ck?.pode == true && ck.ativo) "Disponível 💎" else null) { nav.navigate("checkin") }
+                val conquistas = listaConquistas()
+                Linha("Minhas conquistas", valor = "${conquistas.count { it.feita }}/${conquistas.size} 🏅") { nav.navigate("conquistas") }
                 Linha("Continuar lendo") { nav.navigate("minhas?aba=lendo") }
                 Linha("Minha lista") { nav.aba("minhas") }
                 Linha("Downloads", valor = Downloads.itens.size.takeIf { it > 0 }?.toString()) { nav.navigate("minhas?aba=downloads") }
@@ -218,6 +223,9 @@ fun TelaMais(nav: NavController) {
                     val novo = !alertas
                     if (novo && Build.VERSION.SDK_INT >= 33) permissao.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else { alertas = novo; Prefs.alertas = novo }
+                }
+                Linha("Mostrar obras +18", chave = mostrar18) {
+                    if (!mostrar18 && !Prefs.confirmou18) perguntar18 = true else trocar18(!mostrar18)
                 }
                 Linha("Limpar imagens guardadas") {
                     ctx.imageLoader.memoryCache?.clear()
@@ -274,6 +282,7 @@ fun TelaMais(nav: NavController) {
         }
     }
 
+    if (perguntar18) Aviso18(aoConfirmar = { Prefs.confirmou18 = true; perguntar18 = false; trocar18(true) }, aoVoltar = { perguntar18 = false })
     if (folhaGemas) FolhaGemas(null, emptyList(), null, { folhaGemas = false }) { }
     texto?.let { (t, corpo) ->
         Dialog(onDismissRequest = { texto = null }) {

@@ -170,6 +170,11 @@ fun AppMoti() {
                 ) { e -> TelaMinhas(nav, e.arguments?.getString("aba") ?: "salvas") }
                 composable("mais") { TelaMais(nav) }
                 composable(
+                    "conquistas",
+                    enterTransition = { slideInHorizontally(tween(media)) { it } + fadeIn(tween(curta)) },
+                    popExitTransition = { slideOutHorizontally(tween(media)) { it } + fadeOut(tween(media)) },
+                ) { TelaConquistas(nav) }
+                composable(
                     "checkin",
                     enterTransition = { scaleIn(tween(media), initialScale = 0.92f) + fadeIn(tween(media)) },
                     popExitTransition = { scaleOut(tween(curta), targetScale = 0.92f) + fadeOut(tween(curta)) },
