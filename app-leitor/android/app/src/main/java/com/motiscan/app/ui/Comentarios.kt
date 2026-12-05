@@ -1,6 +1,15 @@
 package com.motiscan.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +62,7 @@ private val CORES_AVATAR = listOf(
 )
 
 /** Comentários no fim do capítulo: escrever, ler (20 por vez) e apagar os próprios. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun SecaoComentarios(c: Capitulo) {
     val escopo = rememberCoroutineScope()
@@ -64,6 +74,15 @@ fun SecaoComentarios(c: Capitulo) {
     var indisponivel by remember(c.id) { mutableStateOf(false) }
     var texto by remember(c.id) { mutableStateOf("") }
     var enviando by remember { mutableStateOf(false) }
+    // ao tocar para escrever, a caixa sobe e fica visível acima do teclado
+    val trazerParaVista = remember { BringIntoViewRequester() }
+    var focado by remember { mutableStateOf(false) }
+    val tecladoAberto = WindowInsets.isImeVisible
+    val foco = LocalFocusManager.current
+    LaunchedEffect(focado, tecladoAberto) {
+        if (focado) { delay(if (tecladoAberto) 120 else 350); runCatching { trazerParaVista.bringIntoView() } }
+    }
+    LaunchedEffect(tecladoAberto) { if (!tecladoAberto && focado) foco.clearFocus() }
 
     LaunchedEffect(c.id) {
         runCatching {
@@ -91,8 +110,8 @@ fun SecaoComentarios(c: Capitulo) {
         // escrever
         if (Estado.logado) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1520))
-                    .border(1.dp, Color(0xFF3A2D38), RoundedCornerShape(14.dp)).padding(12.dp),
+                Modifier.fillMaxWidth().bringIntoViewRequester(trazerParaVista).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1520))
+                    .border(1.dp, if (focado) Rosa else Color(0xFF3A2D38), RoundedCornerShape(14.dp)).padding(12.dp),
             ) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                     if (texto.isEmpty()) Text("O que achou do capítulo ${num(c.numero)}? ✿", color = Mudo, fontSize = 14.sp)
@@ -101,7 +120,7 @@ fun SecaoComentarios(c: Capitulo) {
                         textStyle = TextStyle(color = Texto, fontSize = 14.sp, fontFamily = Poppins),
                         cursorBrush = SolidColor(Rosa), maxLines = 6,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { focado = it.isFocused },
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -115,7 +134,7 @@ fun SecaoComentarios(c: Capitulo) {
                                 enviando = true
                                 escopo.launch {
                                     runCatching { ComentariosRepo.enviar(c.id, texto) }
-                                        .onSuccess { novo -> lista.add(0, novo); total++; texto = "" }
+                                        .onSuccess { novo -> lista.add(0, novo); total++; texto = ""; foco.clearFocus() }
                                         .onFailure { Estado.avisar(msgErro(it)) }
                                     enviando = false
                                 }

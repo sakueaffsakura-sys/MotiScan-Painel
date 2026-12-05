@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -133,6 +137,7 @@ class LeitorVM(val capId: Long) : ViewModel() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TelaLeitor(nav: NavController, capId: Long) {
     val vm: LeitorVM = viewModel(key = "ler-$capId") { LeitorVM(capId) }
@@ -151,6 +156,10 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     val indice = vm.todos.indexOfFirst { it.id == capId }
     val anterior = if (indice > 0) vm.todos[indice - 1] else null
     val proximo = if (indice >= 0 && indice < vm.todos.size - 1) vm.todos[indice + 1] else null
+
+    // teclado aberto (escrevendo comentário): as barras saem da frente e a lista encolhe acima do teclado
+    val tecladoAberto = WindowInsets.isImeVisible
+    LaunchedEffect(tecladoAberto) { if (tecladoAberto) barras = false }
 
     // esconde as barras ao rolar para baixo e mostra ao voltar
     LaunchedEffect(lista) {
@@ -256,7 +265,8 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         when {
             c != null -> LazyColumn(
                 state = lista,
-                modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { barras = !barras; ultimaAcao[0] = System.currentTimeMillis() } },
+                modifier = Modifier.fillMaxSize().imePadding()
+                    .pointerInput(Unit) { detectTapGestures { if (!tecladoAberto) barras = !barras; ultimaAcao[0] = System.currentTimeMillis() } },
             ) {
                 items(c.paginas.size) { i ->
                     val p = c.paginas[i]
@@ -322,7 +332,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                 }
             }
         }
-        AnimatedVisibility(barras, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        AnimatedVisibility(barras && !tecladoAberto, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             Row(
                 Modifier.fillMaxWidth().background(Color(0xF20B0509)).barraNavegacao().padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
