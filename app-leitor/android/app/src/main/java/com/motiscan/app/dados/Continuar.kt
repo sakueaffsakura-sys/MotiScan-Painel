@@ -94,7 +94,7 @@ object Continuar {
     }
 
     private fun salvarOcultos() {
-        Prefs.texto(chaveOcultos(), ocultos.entries.takeLast(200).joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { null })
+        Prefs.texto(chaveOcultos(), ocultos.entries.toList().takeLast(200).joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { null })
     }
 
     private fun salvar() {
