@@ -1772,3 +1772,29 @@ body.sem-comentarios .btn-com, body.sem-comentarios .link-com { display: none !i
 }
 .equipe-lista > .caixa { margin: 0; }
 .apk-grade:has(.apk-qr.hidden) { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- Criar conta de moderador ---------- */
+.novo-mod { margin-bottom: 18px; }
+.abas-novo-mod { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 18px; background: rgba(0,0,0,.2); margin-bottom: 16px; }
+.abas-novo-mod button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 10px; border: 0; border-radius: 14px; cursor: pointer;
+  background: none; color: inherit; font: inherit; font-weight: 700; opacity: .75; transition: background .2s, opacity .2s; }
+.abas-novo-mod button svg { width: 18px; height: 18px; }
+.abas-novo-mod button.ativa { opacity: 1; background: linear-gradient(135deg, #ff8fd0, #b05ee0); box-shadow: 0 4px 14px rgba(214, 90, 180, .35); }
+.form-novo-mod .desc { margin: 0 0 14px; }
+.form-novo-mod .add-mod-form { max-width: none; }
+.novo-mod-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.novo-mod-campos label { margin: 0; }
+.campo-senha { position: relative; }
+.campo-senha input { padding-right: 52px; font-family: ui-monospace, Menlo, monospace; letter-spacing: .5px; }
+.campo-senha .btn-ic { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; }
+.nm-pronto { margin-top: 16px; padding: 16px 18px; border-radius: 18px; display: grid; gap: 12px;
+  background: linear-gradient(135deg, rgba(120, 230, 170, .14), rgba(255, 143, 208, .12)); border: 1.5px solid rgba(140, 235, 180, .45); }
+.nm-pronto b { display: flex; align-items: center; gap: 8px; }
+.nm-pronto pre { margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.28); white-space: pre-wrap; word-break: break-word; font-size: .9em; line-height: 1.5; }
+.nm-pronto small { opacity: .7; }
+@media (max-width: 820px) {
+  .novo-mod-campos { grid-template-columns: minmax(0, 1fr); }
+  .abas-novo-mod button { font-size: .86em; padding: 10px 6px; }
+}
+.form-novo-mod .rot-tit { display: inline-flex; align-items: center; gap: 6px; }
+.form-novo-mod .rot-tit svg { width: 16px; height: 16px; }

@@ -2297,16 +2297,84 @@ async function paginaComentarios(obraParam) {
 // ================= Equipe: acesso dos moderadores =================
 async function paginaEquipe() {
   const vivo = navAtual();
-  $('#pagina').innerHTML = `${cabecalho('Equipe', 'Quem tem acesso ao painel e o que cada moderador pode fazer. As mudanças valem na hora no banco; o painel do moderador se ajusta quando ele recarregar.', '', 'users-round')}
-    <div class="caixa add-mod">
-      <div class="add-mod-txt"><b><i data-lucide="user-plus"></i> Dar acesso de moderador</b><small>A pessoa precisa ter criado conta no app. Digite o e-mail dela.</small></div>
-      <form class="add-mod-form" id="form-add-mod">
-        <div class="campo-ic"><i data-lucide="mail"></i><input type="email" id="add-mod-email" placeholder="email@exemplo.com" required/></div>
-        <button class="btn btn-rosa" type="submit"><i data-lucide="shield-plus"></i> Tornar moderador</button>
+  $('#pagina').innerHTML = `${cabecalho('Equipe', 'Crie contas de moderador, veja quem tem acesso ao painel e o que cada um pode fazer. As mudanças valem na hora no banco; o painel do moderador se ajusta quando ele recarregar.', '', 'users-round')}
+    <div class="caixa novo-mod">
+      <div class="abas-novo-mod">
+        <button type="button" class="ativa" data-nm="criar"><i data-lucide="user-plus"></i> Criar conta de moderador</button>
+        <button type="button" data-nm="existe"><i data-lucide="user-check"></i> Já tem conta no app</button>
+      </div>
+      <form class="form-novo-mod" id="form-criar-mod" autocomplete="off">
+        <p class="desc">Crie a conta aqui e mande o e-mail e a senha para a pessoa. Ela já entra no painel na hora, sem confirmar e-mail.</p>
+        <div class="novo-mod-campos">
+          <label>Nome<div class="campo-ic"><i data-lucide="user"></i><input id="nm-nome" placeholder="Como vai aparecer na equipe" maxlength="40" required/></div></label>
+          <label>E-mail<div class="campo-ic"><i data-lucide="mail"></i><input type="email" id="nm-email" placeholder="email@exemplo.com" required autocomplete="off"/></div></label>
+          <label>Senha<div class="campo-ic campo-senha"><i data-lucide="lock"></i><input id="nm-senha" minlength="6" required autocomplete="new-password"/>
+            <button type="button" class="btn-ic" id="nm-gerar" title="Gerar outra senha"><i data-lucide="dices"></i></button></div></label>
+        </div>
+        <div class="opcoes">${PERMISSOES.map(([k, l, d, padrao, ic]) => `<label class="opcao ${k === 'publicar_direto' ? 'perigo' : ''}">
+          <span class="chave"><input type="checkbox" data-nmperm="${k}" ${padrao ? 'checked' : ''}/><span></span></span>
+          <span class="opcao-txt"><span class="rot-tit"><i data-lucide="${ic}"></i> ${l}</span><small class="rot-dica">${d}</small></span></label>`).join('')}</div>
+        <div class="modal-acoes"><button class="btn btn-rosa" type="submit" id="nm-criar"><i data-lucide="sparkles"></i> Criar moderador</button></div>
+        <div id="nm-pronto"></div>
+      </form>
+      <form class="form-novo-mod hidden" id="form-add-mod">
+        <p class="desc">Para quem já criou conta no app: digite o e-mail e ela vira moderador.</p>
+        <div class="add-mod-form">
+          <div class="campo-ic"><i data-lucide="mail"></i><input type="email" id="add-mod-email" placeholder="email@exemplo.com" required/></div>
+          <button class="btn btn-rosa" type="submit"><i data-lucide="shield-plus"></i> Tornar moderador</button>
+        </div>
       </form>
     </div>
     <div id="equipe-lista" class="equipe-lista"><div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div></div>`;
 
+  // ---- criar conta nova
+  const gerarSenha = () => {
+    const sil = ['mo', 'ti', 'sa', 'ku', 'ra', 'lu', 'na', 'fi', 'mi', 'ko', 'yu', 'ri', 'pe', 'to'];
+    const r = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+    return Array.from({ length: 4 }, () => sil[r(sil.length)]).join('') + (r(900) + 100) + '!';
+  };
+  $('#nm-senha').value = gerarSenha();
+  $('#nm-gerar').onclick = () => { $('#nm-senha').value = gerarSenha(); };
+  $$('[data-nm]').forEach((b) => (b.onclick = () => {
+    $$('[data-nm]').forEach((x) => x.classList.toggle('ativa', x === b));
+    $('#form-criar-mod').classList.toggle('hidden', b.dataset.nm !== 'criar');
+    $('#form-add-mod').classList.toggle('hidden', b.dataset.nm !== 'existe');
+  }));
+  $('[data-nmperm="publicar_direto"]').onchange = (e) => {
+    if (e.target.checked && !confirm('Deixar este moderador publicar SEM aprovação?\n\nObras, capítulos e edições dele vão direto para o app.')) e.target.checked = false;
+  };
+  $('#form-criar-mod').onsubmit = async (e) => {
+    e.preventDefault();
+    const nome = $('#nm-nome').value.trim(), email = $('#nm-email').value.trim().toLowerCase(), senha = $('#nm-senha').value;
+    if (!nome || !email) return toast('Preencha nome e e-mail.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('E-mail inválido.');
+    if (senha.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.');
+    const permissoes = Object.fromEntries([...$$('[data-nmperm]')].map((c) => [c.dataset.nmperm, c.checked]));
+    const btn = $('#nm-criar'); btn.disabled = true;
+    const { error } = await sb.rpc('criar_moderador', { p_email: email, p_senha: senha, p_nome: nome, p_permissoes: permissoes });
+    btn.disabled = false;
+    if (error) {
+      if (/já tem conta/i.test(error.message)) {
+        if (confirm('Esse e-mail já tem conta no app.\n\nQuer só dar acesso de moderador para essa conta? (a senha continua a que a pessoa já usa)')) {
+          $('[data-nm="existe"]').click(); $('#add-mod-email').value = email; $('#form-add-mod').requestSubmit();
+        }
+        return;
+      }
+      return erro(error);
+    }
+    const link = location.origin + location.pathname;
+    const texto = `Oi, ${nome}! Sua conta de moderador da MotiScan está pronta 🌸\n\nPainel: ${link}\nE-mail: ${email}\nSenha: ${senha}\n\nSe quiser trocar a senha, use "Esqueceu a senha?" na tela de login.`;
+    $('#nm-pronto').innerHTML = `<div class="nm-pronto"><b><i data-lucide="party-popper"></i> Conta criada! Mande estes dados para ${esc(nome)}:</b>
+      <pre>${esc(texto)}</pre>
+      <div class="barra-topo" style="margin:0"><button type="button" class="btn btn-rosa" id="nm-copiar"><i data-lucide="copy"></i> Copiar mensagem</button>
+      <button type="button" class="btn" id="nm-outro"><i data-lucide="user-plus"></i> Criar outro</button></div>
+      <small>A senha não aparece de novo depois que você sair desta página.</small></div>`;
+    $('#nm-copiar').onclick = async () => { try { await navigator.clipboard.writeText(texto); toast('Copiado! 🌸'); } catch { prompt('Copie:', texto); } };
+    $('#nm-outro').onclick = () => { $('#nm-pronto').innerHTML = ''; $('#nm-nome').value = ''; $('#nm-email').value = ''; $('#nm-senha').value = gerarSenha(); $('#nm-nome').focus(); };
+    toast('Moderador criado! 🌸'); carregar();
+  };
+
+  // ---- dar acesso a uma conta que já existe
   $('#form-add-mod').onsubmit = async (e) => {
     e.preventDefault();
     const email = $('#add-mod-email').value.trim().toLowerCase(); if (!email) return;
@@ -2350,7 +2418,7 @@ async function paginaEquipe() {
           ${p.pendentes ? '<a class="btn" href="#moderado"><i data-lucide="shield-check"></i> Ver o que está esperando</a>' : ''}
           <button class="btn btn-perigo" data-tirar="${p.id}"><i data-lucide="user-minus"></i> Tirar acesso</button></div>`}
       </div>`;
-    }).join('') + (mods.length ? '' : '<p class="vazio">Ainda não tem moderadores. Use o campo acima para dar acesso a alguém 🌸</p>');
+    }).join('') + (mods.length ? '' : '<p class="vazio">Ainda não tem moderadores. Crie a primeira conta acima 🌸</p>');
 
     $$('[data-perm]').forEach((c) => (c.onchange = async () => {
       const m = lista.find((p) => p.id === c.dataset.quem);
