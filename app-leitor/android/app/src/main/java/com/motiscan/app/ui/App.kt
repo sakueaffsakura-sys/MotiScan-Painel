@@ -110,10 +110,19 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** Muda de aba sem empilhar telas (como a barra de baixo do modelo). */
-fun NavController.aba(rota: String) = navigate(rota) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+/**
+ * Troca de aba: volta até o Início e abre a aba pedida (uma só por vez).
+ * Antes salvava/restaurava a pilha de cada aba; quando outra tela abria "Minhas Obras" com um filtro
+ * (ex.: Continuar lendo), a restauração trazia a tela errada e parecia que o botão não respondia.
+ */
+fun NavController.aba(rota: String) {
+    val atual = currentBackStackEntry?.destination?.route?.substringBefore('?')
+    val destino = rota.substringBefore('?')
+    if (atual == destino && !rota.contains('?')) return
+    navigate(rota) {
+        popUpTo(graph.findStartDestination().id)
+        launchSingleTop = true
+    }
 }
 
 /** Abas da barra de baixo: ícones desenhados em res/drawable (iguais aos do modelo) e nomes em res/values/strings.xml. */
@@ -241,7 +250,8 @@ private fun BarraBaixo(rota: String?, nav: NavController) {
                         if (sel) { pulo.snapTo(0.78f); pulo.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 520f)) }
                     }
                     Box(Modifier.graphicsLayer { scaleX = pulo.value; scaleY = pulo.value }) {
-                        Icon(painterResource(if (sel) a.cheio else a.vazio), nome, Modifier.size(dimensionResource(R.dimen.icone_barra_baixo)), tint = cor)
+                        // ícone cheio tem detalhes recortados em preto: sem tingir (tingir pintava tudo de branco, virando uma bolinha)
+                        Icon(painterResource(if (sel) a.cheio else a.vazio), nome, Modifier.size(dimensionResource(R.dimen.icone_barra_baixo)), tint = if (sel) Color.Unspecified else cor)
                         if (a.rota == "minhas" && Estado.novidade) {
                             Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(Vermelho, CircleShape))
                         }

@@ -242,9 +242,9 @@ fun TelaMais(nav: NavController) {
                 LaunchedEffect(Estado.perfilAtual?.id) { runCatching { Estado.medalhas = Repo.medalhas() } }
                 val md = Estado.medalhas?.medalhas.orEmpty()
                 Linha("Minhas conquistas", Icons.Outlined.EmojiEvents, valor = if (md.isEmpty()) null else "${md.count { it.ganha }}/${md.size} 🏅") { nav.navigate("conquistas") }
-                Linha("Continuar lendo", Icons.Outlined.AutoStories) { nav.navigate("minhas?aba=lendo") }
+                Linha("Continuar lendo", Icons.Outlined.AutoStories) { nav.aba("minhas?aba=lendo") }
                 Linha("Minha lista", Icons.Outlined.BookmarkBorder) { nav.aba("minhas") }
-                Linha("Downloads", Icons.Outlined.FileDownload, valor = Downloads.itens.size.takeIf { it > 0 }?.toString(), ultima = true) { nav.navigate("minhas?aba=downloads") }
+                Linha("Downloads", Icons.Outlined.FileDownload, valor = Downloads.itens.size.takeIf { it > 0 }?.toString(), ultima = true) { nav.aba("minhas?aba=downloads") }
             }
 
             // ===== Preferências =====

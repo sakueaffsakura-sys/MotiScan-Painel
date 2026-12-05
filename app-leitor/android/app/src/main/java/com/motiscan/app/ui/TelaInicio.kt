@@ -386,7 +386,7 @@ private fun Atalhos(nav: NavController) {
         }) { nav.navigate("checkin") },
         Atalho("Continuar lendo", cor(0xFFFF5BC0, 0xFFF0379A), ponto = Estado.leituras.isNotEmpty(), desenho = {
             Icon(Icons.Outlined.MenuBook, null, Modifier.size(30.dp), tint = Color.White)
-        }) { nav.navigate("minhas?aba=lendo") { launchSingleTop = true } },
+        }) { nav.aba("minhas?aba=lendo") },
         Atalho("Minha lista", cor(0xFF7FD0FF, 0xFF3FA3F2), ponto = Estado.novidade, desenho = {
             Text("MINHA\nLISTA", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFFF27A), textAlign = TextAlign.Center,
                 style = TextStyle(shadow = Shadow(Color(0xFF1F4F9E), Offset(1.5f, 1.5f), 0f)))
@@ -590,7 +590,7 @@ private fun ContinuarLendo(nav: NavController) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(Rosa))
             Text("Continuar lendo", Modifier.weight(1f).padding(start = 9.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Row(Modifier.toque { nav.navigate("minhas?aba=lendo") }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.toque { nav.aba("minhas?aba=lendo") }, verticalAlignment = Alignment.CenterVertically) {
                 Text("Ver tudo", fontSize = 13.sp, color = Color(0xFFE6E3EE))
                 Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp), tint = Color.White)
             }

@@ -89,6 +89,8 @@ private val ABAS_MINHAS = listOf(
 fun TelaMinhas(nav: NavController, abaInicial: String) {
     var atualizando by remember { mutableStateOf(false) }
     var aba by rememberSaveable { mutableStateOf(if (ABAS_MINHAS.any { it.first == abaInicial }) abaInicial else "salvas") }
+    // aberta de novo com outra aba pedida (ex.: "Continuar lendo" estando já em Minhas Obras): troca para ela
+    LaunchedEffect(abaInicial) { if (ABAS_MINHAS.any { it.first == abaInicial }) aba = abaInicial }
     var filtro by rememberSaveable { mutableStateOf("") }
     var ordem by rememberSaveable { mutableStateOf("atualizadas") }
     var editar by remember { mutableStateOf(false) }
