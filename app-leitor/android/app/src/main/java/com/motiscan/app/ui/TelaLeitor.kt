@@ -346,7 +346,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                     val p = c.paginas[i]
                     PaginaImagem(if (p.startsWith("/")) File(p) else p)
                 }
-                item { FimCapitulo(c, proximo, vm.promo, nav, aoProximo = { proximo?.let(irPara) }, aoVoltar = { nav.popBackStack() }) }
+                item { FimCapitulo(c, anterior, proximo, vm.promo, nav, aoAnterior = { anterior?.let(irPara) }, aoProximo = { proximo?.let(irPara) }, aoVoltar = { nav.popBackStack() }) }
             }
             vm.travado != null -> TelaTravada(vm.travado!!, vm.obraTitulo, vm.capa) { folhaGemas = vm.travado }
             vm.erro != null -> Vazio(Icons.Outlined.WifiOff, vm.erro ?: "", "Baixe capítulos para ler sem conexão.", Modifier.align(Alignment.Center), botao = "Meus downloads") {
@@ -455,29 +455,53 @@ private fun BotaoLeitor(texto: String, ativo: Boolean, antes: Boolean, onClick: 
 }
 
 @Composable
-private fun FimCapitulo(c: Capitulo, proximo: Capitulo?, promo: Promo?, nav: NavController, aoProximo: () -> Unit, aoVoltar: () -> Unit) {
+private fun FimCapitulo(
+    c: Capitulo, anterior: Capitulo?, proximo: Capitulo?, promo: Promo?, nav: NavController,
+    aoAnterior: () -> Unit, aoProximo: () -> Unit, aoVoltar: () -> Unit,
+) {
     val ctx = LocalContext.current
     Column(
-        Modifier.fillMaxWidth().background(Fundo).padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 120.dp),
+        Modifier.fillMaxWidth().background(Fundo).padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 120.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MochiLogo(Modifier.size(90.dp), piscando = false)
-        Spacer(Modifier.height(8.dp))
+        MochiLogo(Modifier.size(80.dp), piscando = false)
+        Spacer(Modifier.height(6.dp))
         Text("Fim do capítulo ${num(c.numero)}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         ProgressoGemas()
-        Spacer(Modifier.height(16.dp))
-        if (proximo != null) {
-            BotaoGradiente("Próximo: Capítulo ${num(proximo.numero)}", onClick = aoProximo)
-        } else {
-            Text("Você está em dia! Ative as notificações para saber do próximo.", fontSize = 13.sp, color = Mudo, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(14.dp))
-            BotaoCinza("Voltar à obra", Modifier.fillMaxWidth(), onClick = aoVoltar)
+        Spacer(Modifier.height(18.dp))
+        // Anterior | Próximo (como no modelo)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1B20))
+                    .apertar(0.96f) { if (anterior != null) aoAnterior() },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val cor = if (anterior != null) Color.White else Color(0x59FFFFFF)
+                Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(22.dp), tint = cor)
+                Text(" Anterior", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = cor)
+            }
+            Row(
+                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (proximo != null) GradienteHorizontal else androidx.compose.ui.graphics.SolidColor(Color(0xFF1C1B20)))
+                    .apertar(0.96f) { if (proximo != null) aoProximo() },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val cor = if (proximo != null) Color.White else Color(0x59FFFFFF)
+                Text("Próximo ", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cor)
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp), tint = cor)
+            }
         }
+        if (proximo == null) Text(
+            "Você está em dia! Ative o sino da obra para saber do próximo.", Modifier.padding(top = 10.dp),
+            fontSize = 12.5.sp, color = Mudo, textAlign = TextAlign.Center,
+        )
+        Text("Voltar para a obra", Modifier.padding(top = 14.dp).toque(aoVoltar).padding(8.dp), fontSize = 14.sp, color = Color(0xFFB9B4BC))
         if (promo != null) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
             FaixaPromo(promo, 0) { abrirLink(ctx, nav, promo.link) }
         }
-        // comentários do capítulo
+        // reações e comentários do capítulo
+        ReacoesCapitulo(c.id)
         SecaoComentarios(c)
     }
 }

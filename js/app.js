@@ -2915,6 +2915,7 @@ const CONFIGS = [
   { k: 'app_versao', l: 'Versão mais nova do app — quem tiver uma versão menor vê “Atualização disponível” (use o botão no Painel)', t: 'numero' },
   { k: 'app_link', l: 'Link para baixar o APK', padrao: APK_URL },
   { k: 'app_obrigatoria', l: 'Atualização obrigatória — quem estiver com versão antiga fica bloqueado numa tela “Atualização obrigatória” até instalar a nova', t: 'bool', padrao: true },
+  { k: 'superchat_preco', l: 'Preço do Super chat (gemas) — comentário em destaque no fim do capítulo', t: 'numero', padrao: 50 },
   { k: 'manutencao', l: 'Em manutenção — o app mostra a tela de manutenção (admins e moderadores continuam entrando)', t: 'bool', padrao: false, perigo: true },
 ];
 async function paginaConfig() {

@@ -147,6 +147,25 @@ object Api {
         }
     }
 
+    /** Envia um arquivo para o armazenamento (bucket "midia") e devolve o link público. */
+    suspend fun enviarArquivo(caminho: String, bytes: ByteArray, tipo: String): String {
+        val token = tokenAtual()
+        val req = Request.Builder()
+            .url("$URL/storage/v1/object/midia/$caminho")
+            .post(bytes.toRequestBody(tipo.toMediaType()))
+            .header("apikey", CHAVE)
+            .header("Authorization", "Bearer $token")
+            .header("x-upsert", "false")
+            .header("cache-control", "max-age=31536000")
+            .build()
+        withContext(Dispatchers.IO) {
+            http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw ErroApi(r.code, mensagemErro(r.body?.string().orEmpty(), r.code))
+            }
+        }
+        return "$URL/storage/v1/object/public/midia/$caminho"
+    }
+
     private fun mensagemErro(txt: String, codigo: Int): String = runCatching {
         val o = json.parseToJsonElement(txt).jsonObject
         listOf("msg", "message", "error_description", "error")

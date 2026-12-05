@@ -155,16 +155,19 @@ fun TelaMinhas(nav: NavController, abaInicial: String) {
         HorizontalDivider(color = Linha)
         // Todos | Manhwa | Mangá | Manhua        Atualizadas ⌄ / Editar
         Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            (listOf("" to "Todos") + TIPOS).forEachIndexed { i, (k, n) ->
-                if (i > 0) Box(Modifier.padding(horizontal = 9.dp).width(1.dp).height(11.dp).background(Color(0xFF5A575E)))
-                Text(n, Modifier.toque { filtro = k }, fontSize = 14.sp, color = if (filtro == k) Color.White else Color(0xFF6E6B72))
+            // os tipos rolam para o lado; antes empurravam "Atualizadas" até ela virar uma letra por linha
+            Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                (listOf("" to "Todos") + TIPOS).forEachIndexed { i, (k, n) ->
+                    if (i > 0) Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(11.dp).background(Color(0xFF5A575E)))
+                    Text(n, Modifier.toque { filtro = k }, fontSize = 13.5.sp, color = if (filtro == k) Color.White else Color(0xFF6E6B72), maxLines = 1, softWrap = false)
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
             if (aba == "lendo" || aba == "downloads") {
-                Text(if (editar) "Pronto" else "Editar", Modifier.toque { editar = !editar }, fontSize = 14.sp)
+                Text(if (editar) "Pronto" else "Editar", Modifier.toque { editar = !editar }, fontSize = 14.sp, maxLines = 1, softWrap = false)
             } else {
                 Row(Modifier.toque { ordem = mapOf("atualizadas" to "adicionadas", "adicionadas" to "az", "az" to "atualizadas")[ordem] ?: "atualizadas" }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(mapOf("atualizadas" to "Atualizadas", "adicionadas" to "Adicionadas", "az" to "A–Z")[ordem] ?: "", fontSize = 14.sp)
+                    Text(mapOf("atualizadas" to "Atualizadas", "adicionadas" to "Adicionadas", "az" to "A–Z")[ordem] ?: "", fontSize = 13.5.sp, maxLines = 1, softWrap = false)
                     Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp))
                 }
             }
