@@ -188,7 +188,10 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
     val fav = Estado.favoritos[o.id]
     val leitura = Estado.leituras[o.id]
     val lidos = leitura?.lidos?.toSet() ?: emptySet()
-    val continuar = leitura?.capitulo_id?.let { cid -> vm.caps.firstOrNull { it.id == cid } }
+    // onde parou: primeiro o que está no aparelho (sabe até a página), depois o que está na conta
+    val noAparelho = remember(o.id, com.motiscan.app.dados.Continuar.itens.size) { com.motiscan.app.dados.Continuar.daObra(o.id) }
+    val continuar = (noAparelho?.cap_id ?: leitura?.capitulo_id)?.let { cid -> vm.caps.firstOrNull { it.id == cid } }
+    val paginaParou = noAparelho?.takeIf { it.cap_id == continuar?.id && it.pagina > 0 && it.total > 0 }?.pagina
     val caps = if (crescente) vm.caps else vm.caps.reversed()
     val trocarAba: (String) -> Unit = { nova -> aba = nova; if (nova == "previa") vm.carregarPrevia() }
     androidx.compose.runtime.LaunchedEffect(aba, vm.caps.size) { if (aba == "previa") vm.carregarPrevia() }
@@ -284,7 +287,7 @@ private fun ConteudoObra(nav: NavController, vm: ObraVM, o: Obra, abaInicial: St
                             Text(
                                 when {
                                     primeiroPago != null -> "Desbloquear tudo"
-                                    continuar != null -> "Continuar · Cap. ${num(continuar.numero)}"
+                                    continuar != null -> "Continuar · Cap. ${num(continuar.numero)}" + (paginaParou?.let { " · pág. ${it + 1}" } ?: "")
                                     vm.caps.isNotEmpty() -> "Ler do começo"
                                     else -> "Em breve"
                                 },

@@ -54,6 +54,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.motiscan.app.dados.Capitulo
+import com.motiscan.app.dados.Continuar
+import com.motiscan.app.dados.ItemContinuar
 import com.motiscan.app.dados.Downloads
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.Promo
@@ -63,6 +65,11 @@ import com.motiscan.app.dados.num
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.width
 import java.io.File
 
 class LeitorVM(val capId: Long) : ViewModel() {
@@ -75,6 +82,8 @@ class LeitorVM(val capId: Long) : ViewModel() {
     /** capítulo pago ainda não desbloqueado */
     var travado by mutableStateOf<Capitulo?>(null); private set
     var capa by mutableStateOf<String?>(null); private set
+    /** capa da obra, para o cartão de "Continuar lendo" no Início */
+    var capaObra by mutableStateOf<String?>(null); private set
 
     init {
         // anúncio "Fim do capítulo" do painel
@@ -88,6 +97,7 @@ class LeitorVM(val capId: Long) : ViewModel() {
                 offline = true
                 cap = Capitulo(capId, local.numero, local.titulo, paginas = local.arquivos, obra_id = local.obra_id)
                 obraTitulo = local.obra_titulo
+                capaObra = local.capa
                 todos = runCatching { Repo.capitulos(local.obra_id) }.getOrElse {
                     Downloads.itens.values.filter { it.obra_id == local.obra_id }.map { Capitulo(it.cap_id, it.numero, obra_id = it.obra_id) }.sortedBy { it.numero }
                 }
@@ -98,7 +108,9 @@ class LeitorVM(val capId: Long) : ViewModel() {
                     coroutineScope {
                         val o = async { Repo.obra(c.obra_id) }
                         val t = async { Repo.capitulos(c.obra_id) }
-                        obraTitulo = o.await()?.titulo ?: ""
+                        val obra = o.await()
+                        obraTitulo = obra?.titulo ?: ""
+                        capaObra = obra?.capa_url
                         todos = t.await()
                     }
                 } catch (e: Exception) {
@@ -125,6 +137,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     var barras by remember { mutableStateOf(true) }
     var denuncia by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
+    val escopoLeitor = rememberCoroutineScope()
 
     var folhaGemas by remember { mutableStateOf<Capitulo?>(null) }
     val irDireto: (Capitulo) -> Unit = { alvo -> nav.navigate("ler/${alvo.id}") { popUpTo("ler/{id}") { inclusive = true } } }
@@ -141,12 +154,52 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             antes = agora
         }
     }
-    // chegou ao fim: marca como lido
+    val proximoAtual by rememberUpdatedState(proximo)
+    // chegou ao fim: marca como lido e o "Continuar lendo" passa a apontar para o próximo capítulo
+    var terminou by remember(capId) { mutableStateOf(false) }
     LaunchedEffect(lista, c) {
         if (c == null) return@LaunchedEffect
         var marcado = false
         snapshotFlow { lista.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { ultimo ->
-            if (!marcado && ultimo >= c.paginas.size) { marcado = true; Estado.salvarLeitura(c, terminou = true) }
+            if (!marcado && ultimo >= c.paginas.size) {
+                marcado = true; terminou = true
+                Estado.salvarLeitura(c, terminou = true)
+                val prox = proximoAtual
+                if (prox != null) Continuar.marcar(ItemContinuar(c.obra_id, vm.obraTitulo, vm.capaObra, prox.id, prox.numero, prox.titulo, 0, 0, 0, System.currentTimeMillis()))
+                else Continuar.remover(c.obra_id) // último capítulo: nada para continuar
+            }
+        }
+    }
+
+    // ===== continuar de onde parei =====
+    // 1) ao abrir: volta para a página onde a pessoa estava
+    var avisoRetomada by remember(capId) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(c?.id) {
+        val cc = c ?: return@LaunchedEffect
+        val m = Continuar.marca(cc.id)
+        if (m != null && m.pagina in 1 until cc.paginas.size) {
+            lista.scrollToItem(m.pagina, m.desloc)
+            avisoRetomada = m.pagina + 1
+            kotlinx.coroutines.delay(4500)
+            avisoRetomada = null
+        }
+    }
+    // 2) enquanto lê: guarda a posição (espera a rolagem parar um pouco para não gravar a cada pixel)
+    LaunchedEffect(c?.id) {
+        val cc = c ?: return@LaunchedEffect
+        snapshotFlow { lista.firstVisibleItemIndex to lista.firstVisibleItemScrollOffset }.collectLatest { (pag, desl) ->
+            kotlinx.coroutines.delay(700)
+            if (terminou || pag >= cc.paginas.size) return@collectLatest
+            Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis()))
+        }
+    }
+    // 3) ao sair: manda o progresso para a conta (aparece em outros aparelhos)
+    DisposableEffect(c?.id) {
+        onDispose {
+            val cc = c
+            if (cc != null && !terminou && cc.paginas.isNotEmpty()) {
+                Estado.salvarLeitura(cc, terminou = false, progresso = (lista.firstVisibleItemIndex + 1f) / cc.paginas.size)
+            }
         }
     }
     // pré-carrega as próximas 3 páginas enquanto a pessoa lê (menos espera ao rolar)
@@ -189,6 +242,24 @@ fun TelaLeitor(nav: NavController, capId: Long) {
 
         // linha de progresso
         Box(Modifier.fillMaxWidth(progresso).height(3.dp).background(Rosa).align(Alignment.TopStart))
+
+        // aviso "Continuando da página X" com opção de voltar ao começo
+        val retomada = avisoRetomada
+        AnimatedVisibility(retomada != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp), enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xF0221A21)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("🌸 Continuando da página ${retomada ?: 1}", fontSize = 13.sp, color = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Do início",
+                    Modifier.clip(RoundedCornerShape(50)).background(Rosa).toque { avisoRetomada = null; escopoLeitor.launch { lista.scrollToItem(0) } }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                )
+            }
+        }
 
         AnimatedVisibility(barras, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
             Row(Modifier.fillMaxWidth().background(Color(0xF20B0509)).barraStatus().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

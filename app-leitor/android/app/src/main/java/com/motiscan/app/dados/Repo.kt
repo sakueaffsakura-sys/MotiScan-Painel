@@ -284,11 +284,11 @@ object Estado {
     fun nomeCat(id: Long): String? = categorias.firstOrNull { it.id == id }?.nome
     fun naoLidos(o: Obra): Long { val l = leituras[o.id] ?: return 0; return (o.totalCaps - l.lidos.size).coerceAtLeast(0) }
 
-    fun salvarLeitura(c: Capitulo, terminou: Boolean) {
+    fun salvarLeitura(c: Capitulo, terminou: Boolean, progresso: Float = if (terminou) 1f else 0f) {
         if (!logado) return
         val atual = leituras[c.obra_id]
         val lidos = (atual?.lidos ?: emptyList()).toMutableSet().apply { if (terminou) add(c.numero) }.sorted()
-        val nova = Leitura(c.obra_id, c.id, c.numero, if (terminou) 1f else 0f, lidos, Instant.now().toString())
+        val nova = Leitura(c.obra_id, c.id, c.numero, if (terminou) 1f else progresso.coerceIn(0f, 1f), lidos, Instant.now().toString())
         leituras[c.obra_id] = nova
         escopo.launch { runCatching { Repo.salvarLeitura(nova) } }
     }

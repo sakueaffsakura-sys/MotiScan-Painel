@@ -1,0 +1,69 @@
+package com.motiscan.app.dados
+
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+
+/**
+ * "Continuar de onde parei": guarda no aparelho em que página de qual capítulo a pessoa parou
+ * em cada obra. Funciona sem login e sem internet. Com login, o progresso também vai para o banco
+ * (tabela leituras), para aparecer em outros aparelhos.
+ */
+@Serializable
+data class ItemContinuar(
+    val obra_id: Long,
+    val obra_titulo: String = "",
+    val capa: String? = null,
+    val cap_id: Long,
+    val numero: Double = 0.0,
+    val titulo_cap: String? = null,
+    /** página (item da lista) onde parou e quanto já tinha rolado dentro dela */
+    val pagina: Int = 0,
+    val desloc: Int = 0,
+    val total: Int = 0,
+    val em: Long = 0,
+) {
+    /** 0..1 do capítulo já lido */
+    val fracao: Float get() = if (total <= 1) 0f else ((pagina + 1).toFloat() / total).coerceIn(0f, 1f)
+}
+
+object Continuar {
+    private const val CHAVE = "continuar_v1"
+    private const val MAX = 30
+
+    /** Mais recente primeiro. Uma entrada por obra. */
+    val itens = mutableStateListOf<ItemContinuar>()
+    private var carregado = false
+
+    fun carregar() {
+        if (carregado) return
+        carregado = true
+        val txt = Prefs.texto(CHAVE) ?: return
+        runCatching { Api.json.decodeFromString<List<ItemContinuar>>(txt) }.getOrNull()?.let { itens.clear(); itens.addAll(it.sortedByDescending { i -> i.em }) }
+    }
+
+    /** Onde parou neste capítulo (null se nunca abriu ou se já terminou e passou para o próximo). */
+    fun marca(capId: Long): ItemContinuar? { carregar(); return itens.firstOrNull { it.cap_id == capId } }
+
+    fun daObra(obraId: Long): ItemContinuar? { carregar(); return itens.firstOrNull { it.obra_id == obraId } }
+
+    fun marcar(item: ItemContinuar) {
+        carregar()
+        val i = itens.indexOfFirst { it.obra_id == item.obra_id }
+        if (i == 0) itens[0] = item else {
+            if (i > 0) itens.removeAt(i)
+            itens.add(0, item)
+            while (itens.size > MAX) itens.removeAt(itens.lastIndex)
+        }
+        salvar()
+    }
+
+    fun remover(obraId: Long) {
+        carregar()
+        if (itens.removeAll { it.obra_id == obraId }) salvar()
+    }
+
+    private fun salvar() {
+        runCatching { Prefs.texto(CHAVE, Api.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ItemContinuar.serializer()), itens.toList())) }
+    }
+}

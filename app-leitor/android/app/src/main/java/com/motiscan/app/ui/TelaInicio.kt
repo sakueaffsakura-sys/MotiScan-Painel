@@ -67,6 +67,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.NOME_TIPO
+import com.motiscan.app.dados.Continuar
+import com.motiscan.app.dados.num
+import androidx.compose.ui.text.style.TextOverflow
+import com.motiscan.app.dados.ItemContinuar
 import com.motiscan.app.dados.filtroTipo
 import com.motiscan.app.dados.ItemVitrine
 import com.motiscan.app.dados.Obra
@@ -213,6 +217,7 @@ fun TelaInicio(nav: NavController) {
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav) }
+                item(span = { GridItemSpan(maxLineSpan) }) { ContinuarLendo(nav) }
                 items(itens.size, span = { i -> if (itens[i] is ItemGrade.O) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { i ->
                     when (val item = itens[i]) {
                         is ItemGrade.O -> CartaoCapa(item.obra) { nav.navigate("obra/${item.obra.id}") }
@@ -423,5 +428,75 @@ private fun TodoMundoLendo(obras: List<Obra>, nav: NavController) {
                 }
             }
         }
+    }
+}
+
+
+/**
+ * "Continuar lendo" no Início: as obras que a pessoa começou, na ordem da última leitura.
+ * Toque abre o capítulo exatamente na página onde parou. Vem do aparelho e, com login, também da conta.
+ */
+@Composable
+private fun ContinuarLendo(nav: NavController) {
+    LaunchedEffect(Unit) { Continuar.carregar() }
+    val locais = Continuar.itens
+    var daConta by remember { mutableStateOf<List<ItemContinuar>>(emptyList()) }
+    LaunchedEffect(Estado.leituras.size, locais.size) {
+        val faltam = Estado.leituras.values
+            .filter { l -> l.capitulo_id != null && l.progresso < 1f && locais.none { it.obra_id == l.obra_id } }
+            .sortedByDescending { it.atualizado_em ?: "" }.take(12)
+        if (faltam.isEmpty()) { daConta = emptyList(); return@LaunchedEffect }
+        val obras = runCatching { Repo.obrasPorIds(faltam.map { it.obra_id }) }.getOrDefault(emptyList()).associateBy { it.id }
+        daConta = faltam.mapNotNull { l ->
+            val o = obras[l.obra_id] ?: return@mapNotNull null
+            val em = runCatching { java.time.OffsetDateTime.parse(l.atualizado_em).toInstant().toEpochMilli() }.getOrDefault(0L)
+            ItemContinuar(o.id, o.titulo, o.capa_url, l.capitulo_id!!, l.numero ?: 0.0, null, (l.progresso * 100).toInt(), 0, if (l.progresso > 0f) 100 else 0, em)
+        }
+    }
+    val lista = (locais + daConta).distinctBy { it.obra_id }.sortedByDescending { it.em }.take(15)
+    if (lista.isEmpty()) return
+    Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(Rosa))
+            Text("Continuar lendo", Modifier.weight(1f).padding(start = 9.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Row(Modifier.toque { nav.navigate("minhas?aba=lendo") }, verticalAlignment = Alignment.CenterVertically) {
+                Text("Ver tudo", fontSize = 13.sp, color = Color(0xFFE6E3EE))
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp), tint = Color.White)
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(lista, key = { it.obra_id }) { item -> CartaoContinuar(item, nav) }
+        }
+    }
+}
+
+@Composable
+private fun CartaoContinuar(item: ItemContinuar, nav: NavController) {
+    Column(Modifier.width(108.dp).toque { nav.navigate("ler/${item.cap_id}") }) {
+        Box(Modifier.width(108.dp).height(146.dp).clip(RoundedCornerShape(10.dp)).background(Cartao)) {
+            Imagem(item.capa, Modifier.matchParentSize())
+            // escurece embaixo para o texto aparecer
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xD9000000))))
+            Text(
+                "Cap. ${num(item.numero)}",
+                Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(Color(0xE6FF6FB5)).padding(horizontal = 7.dp, vertical = 2.dp),
+                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            )
+            // tirar da lista
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp).clip(CircleShape).background(Color(0x99000000)).toque { Continuar.remover(item.obra_id) },
+                contentAlignment = Alignment.Center,
+            ) { Text("×", fontSize = 15.sp, lineHeight = 15.sp, color = Color.White) }
+            val txt = when {
+                item.total > 0 && item.total != 100 -> "pág. ${item.pagina + 1} de ${item.total}"
+                item.total == 100 -> "${item.pagina}% lido"
+                else -> "Começar ▸"
+            }
+            Text(txt, Modifier.align(Alignment.BottomStart).padding(start = 7.dp, bottom = 9.dp), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            // barrinha de progresso
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF)))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (item.total == 100) item.pagina / 100f else item.fracao).height(3.dp).background(Rosa))
+        }
+        Text(item.obra_titulo, Modifier.padding(top = 6.dp), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
     }
 }
