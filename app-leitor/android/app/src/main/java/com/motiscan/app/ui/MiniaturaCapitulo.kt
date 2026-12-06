@@ -216,7 +216,7 @@ object Miniaturas {
                 if (lc >= r.lado && (rx0 > r.x + 0.5 || rx0 + lc < r.x + r.lado - 0.5 || ry0 > r.y + 0.5 || ry0 + lc < r.y + r.lado - 0.5)) continue
                 val mr = medidasRecorte(px, w, h, lisas, r, lc, rx0, ry0)
                 val dxc = fx - (rx0 + lc / 2); val dyc = fy - (ry0 + lc / 2)
-                val custo = 3.0 * max(0.0, mr[0] - 0.2) + 30.0 * mr[3] + 4.0 * mr[4] + 2.0 * sqrt(dxc * dxc + dyc * dyc) / lc + 0.6 * (1.0 - k)
+                val custo = 3.0 * max(0.0, mr[0] - 0.2) + 30.0 * mr[3] + 4.0 * mr[4] + 2.0 * sqrt(dxc * dxc + dyc * dyc) / lc + 0.6 * (1.0 - k) + 3.0 * max(0.0, 0.42 - lc / w) // pequeno demais borra
                 if (custo < melhorCusto - 1e-9) { melhorCusto = custo; melhor = Recorte(lc, rx0, ry0, mr) }
             }
         }

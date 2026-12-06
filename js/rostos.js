@@ -293,7 +293,7 @@
         const ry0 = Math.min(Math.max(cy - lc / 2, 0), Math.max(0, h - lc));
         if (lc >= r.lado && (rx0 > r.x + 0.5 || rx0 + lc < r.x + r.lado - 0.5 || ry0 > r.y + 0.5 || ry0 + lc < r.y + r.lado - 0.5)) continue;
         const mr = medidasRecorte(px, w, h, lisas, r, lc, rx0, ry0);
-        const custo = sujeira(mr) + 2 * Math.hypot(fx - (rx0 + lc / 2), fy - (ry0 + lc / 2)) / lc + 0.6 * (1 - k);
+        const custo = sujeira(mr) + 2 * Math.hypot(fx - (rx0 + lc / 2), fy - (ry0 + lc / 2)) / lc + 0.6 * (1 - k) + 3 * Math.max(0, 0.42 - lc / w); // pequeno demais borra
         if (!melhor || custo < melhor.custo - 1e-9) melhor = { custo, lado: lc, rx0, ry0, mr };
       }
     }

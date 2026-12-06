@@ -276,7 +276,8 @@ def escolher_recorte(rgb, lisas, x, y, lado, quadro):
                     continue  # o rosto tem que caber inteiro
                 mr = medidas_recorte(rgb, lisas, x, y, lado, lc, rx0, ry0)
                 fora_centro = math.hypot(fx - (rx0 + lc / 2.0), fy - (ry0 + lc / 2.0)) / lc
-                custo = sujeira(mr) + 2.0 * fora_centro + 0.6 * (1.0 - k)
+                # quadrado pequeno demais na página (menos de 42% da largura) fica borrado no app
+                custo = sujeira(mr) + 2.0 * fora_centro + 0.6 * (1.0 - k) + 3.0 * max(0.0, 0.42 - lc / w)
                 if melhor is None or custo < melhor[0] - 1e-9:
                     melhor = (custo, lc, rx0, ry0, mr)
     if melhor is None:
