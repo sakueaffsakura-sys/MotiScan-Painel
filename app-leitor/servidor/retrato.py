@@ -1,5 +1,5 @@
 """
-Escolha da capa do capítulo: o melhor RETRATO de personagem (versão 3.4).
+Escolha da capa do capítulo: o melhor RETRATO de personagem (versão 3.5).
 
 O mesmo algoritmo existe em três lugares e precisa dar o mesmo resultado:
   - aqui (servidor, GitHub Actions + OpenCV);
@@ -15,16 +15,26 @@ Como escolhe:
      positivo, gato, objeto) perdem bastante; EXPRESSÃO FOFA (bochecha corada, olhos grandes e brilhantes) ganha;
   4. enquadra como retrato: rosto CENTRALIZADO no quadrado, com o cabelo e o queixo dentro.
 Sem rosto em nenhuma página, usa o melhor quadrado por pele + contornos.
+
+Versão 3.5 (06/12, pedido do dono: "mais preciso, pegando as melhores partes, rosto"):
+  - o recorte fica DENTRO DO QUADRINHO do rosto: as faixas lisas entre quadrinhos (calha branca/preta) limitam o
+    quadrado, que aproxima (zoom) em vez de pegar pedaço do quadrinho de cima ou de baixo; o que ainda sobrar de
+    calha no recorte perde ponto;
+  - balão de fala POR CIMA do rosto (branco neutro dentro da caixa do rosto) e TEXTO no recorte perdem ponto;
+  - rosto cortado pela borda da página (quadrinho dividido entre duas páginas) perde ponto;
+  - o servidor procura rostos também na página espelhada e no dobro da resolução (acha rostos de lado e médios);
+  - olha mais páginas (até 32, pelo menos 16 antes de parar num retrato excelente).
 """
 import math
 
 import cv2
 import numpy as np
 
-VERSAO = '3.4'        # versão do algoritmo (o banco refaz as capas automáticas de versões antigas)
+VERSAO = '3.5'        # versão do algoritmo (o banco refaz as capas automáticas de versões antigas)
 LARG = 300            # largura de análise (igual ao app e ao painel)
-MAX_PAGINAS = 24      # páginas olhadas por capítulo
-MIN_PAGINAS = 12      # olha pelo menos isso antes de parar num retrato excelente
+MAX_PAGINAS = 32      # páginas olhadas por capítulo
+MIN_PAGINAS = 16      # olha pelo menos isso antes de parar num retrato excelente
+DETALHE = 2           # o servidor procura rostos também no dobro da largura (rostos médios e de lado)
 EXCELENTE = 17.5      # nota de um close nítido, de olhos abertos e limpo: dá para parar de procurar
 
 
@@ -106,19 +116,59 @@ def _grade(rgb, x0, y0, x1, y1, s):
     return ys, xs
 
 
-def recorte(w, h, x, y, lado):
-    """Quadrado do retrato: rosto centralizado, cabelo e queixo dentro. Devolve (lado_c, rx0, ry0, cx, cy)."""
+def calhas(rgb):
+    """Linha a linha: True onde a linha é lisa de ponta a ponta (calha entre quadrinhos, branca, preta ou de cor)."""
+    l = lum(*(rgb[:, ::2, k].astype(np.float32) for k in range(3)))
+    return l.std(axis=1) < 6.0
+
+
+def quadro_do_rosto(lisas, y, lado):
+    """Topo e fim do quadrinho do rosto: a 1ª faixa de 3+ linhas lisas acima e abaixo do rosto (ou a página)."""
+    h = len(lisas)
+    a = int(min(max(y + lado * 0.3, 0), h - 1))
+    b = int(min(max(y + lado * 0.7, 0), h - 1))
+    topo, run = 0, 0
+    for i in range(a, -1, -1):
+        run = run + 1 if lisas[i] else 0
+        if run >= 3:
+            topo = i + run
+            break
+    fim, run = h, 0
+    for i in range(b, h):
+        run = run + 1 if lisas[i] else 0
+        if run >= 3:
+            fim = i - run + 1
+            break
+    return topo, max(fim, topo + 1)
+
+
+def recorte(w, h, x, y, lado, quadro=None):
+    """Quadrado do retrato: rosto centralizado, cabelo e queixo dentro e, com `quadro` (topo, fim), sem sair do
+    quadrinho (aproxima se o quadrinho for baixo). Devolve (lado_c, rx0, ry0, cx, cy) com cx, cy = centro do quadrado."""
     lado_c = min(max(lado * 1.9, w * 0.3), w)
     cx = x + lado / 2.0
     cy = y + lado * 0.45  # um pouco acima do centro da caixa: o cabelo cabe no quadro
+    if quadro is not None:
+        t, b = quadro
+        alto = b - t
+        if alto < lado_c:
+            # quadrinho baixo: o quadrado encolhe até a altura dele, mas nunca corta o rosto
+            lado_c = max(alto, min(lado * 1.25, w))
+        if lado_c <= alto:
+            cy = min(max(cy, t + lado_c / 2.0), b - lado_c / 2.0)
     rx0 = min(max(cx - lado_c / 2.0, 0.0), w - lado_c)
     ry0 = min(max(cy - lado_c / 2.0, 0.0), max(0.0, h - lado_c))
-    return lado_c, rx0, ry0, cx, cy
+    # o rosto inteiro sempre dentro
+    ry0 = min(max(ry0, y + lado - lado_c), y) if lado_c >= lado else ry0
+    ry0 = min(max(ry0, 0.0), max(0.0, h - lado_c))
+    return lado_c, rx0, ry0, rx0 + lado_c / 2.0, ry0 + lado_c / 2.0
 
 
-def metricas_rosto(rgb, x, y, lado, viz):
+def metricas_rosto(rgb, x, y, lado, viz, lisas=None):
     """Medidas do rosto e do recorte (na largura LARG) usadas na nota de retrato."""
     h, w = rgb.shape[:2]
+    if lisas is None:
+        lisas = calhas(rgb)
     s = max(1, lado // 24)
     ys, xs = _grade(rgb, x, y, x + lado, y + lado, s)
     if len(ys) == 0 or len(xs) == 0:
@@ -149,19 +199,36 @@ def metricas_rosto(rgb, x, y, lado, viz):
     ld = lum(D[..., 0], D[..., 1], D[..., 2]); lb = lum(B[..., 0], B[..., 1], B[..., 2])
     claro_escuro = ((l > 225) & ((ld < 90) | (lb < 90))) | ((l < 90) & ((ld > 225) | (lb > 225)))
     brilho = float((claro_escuro & faixa).sum() / max(1, faixa.sum()))
-    # recorte final: branco em volta do rosto (balão de fala, margem), tela preta e cena escura atrapalham
-    lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado)
+    # 3.5: balão de fala por cima do rosto = branco NEUTRO (pele clara tem cor) dentro da caixa, fora dos olhos
+    neutro = (P.min(axis=2) > 236) & (sat < 10)
+    balao = float((neutro & ~faixa).mean())
+    # recorte final (dentro do quadrinho): branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
+    quadro = quadro_do_rosto(lisas, y, lado)
+    lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado, quadro)
     sc = max(1, int(lado_c) // 30)
     ys2, xs2 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, sc)
-    branco = preto = 0.0; media = 128.0
+    branco = preto = texto = 0.0; media = 128.0
     if len(ys2) and len(xs2):
         Q = rgb[np.ix_(ys2, xs2)].astype(np.int32)
         lq = lum(Q[..., 0], Q[..., 1], Q[..., 2])
         fora = ~(((ys2 >= y) & (ys2 < y + lado))[:, None] & ((xs2 >= x) & (xs2 < x + lado))[None, :])
         branco = float((lq > 235)[fora].mean()) if fora.any() else 0.0
         preto = float((lq < 18).mean()); media = float(lq.mean())
+        # texto: traço escuro com branco puro logo ao lado (letras dentro de balão), fora do rosto
+        ys3, xs3 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, max(1, int(lado_c) // 90))
+        if len(ys3) > 2 and len(xs3) > 2:
+            L = lum(*(rgb[np.ix_(ys3, xs3)][..., k].astype(np.float32) for k in range(3)))
+            esc = L < 80
+            bra = L > 238
+            viz_b = np.zeros_like(bra)
+            viz_b[:, 1:] |= bra[:, :-1]; viz_b[:, :-1] |= bra[:, 1:]; viz_b[1:, :] |= bra[:-1, :]; viz_b[:-1, :] |= bra[1:, :]
+            fora3 = ~(((ys3 >= y) & (ys3 < y + lado))[:, None] & ((xs3 >= x) & (xs3 < x + lado))[None, :])
+            texto = float((esc & viz_b & fora3).mean())
+    yi0, yi1 = int(max(0, ry0)), int(min(h, ry0 + lado_c))
+    calha = float(lisas[yi0:yi1].mean()) if yi1 > yi0 else 0.0
+    cortado = y <= 1 or y + lado >= h - 1  # quadrinho dividido entre duas páginas: o rosto sai cortado
     return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, rubor=rubor, brilho=brilho, branco=branco, preto=preto,
-                media=media)
+                media=media, balao=balao, texto=texto, calha=calha, cortado=cortado, recorte=(lado_c, rx0, ry0))
 
 
 def fofura(m):
@@ -187,6 +254,12 @@ def nota_retrato(m):
         nota -= 0.8  # detecção fraca
     if m['pele'] < 0.12 and m['viz'] < 8:
         nota -= 3.5  # "rosto" quase sem pele e com detecção fraca: quase sempre engano (vulto, objeto, olho em close)
+    # 3.5: as melhores partes — sem balão no rosto, sem texto, sem pedaço de outro quadrinho, rosto inteiro
+    nota -= 6.0 * max(0.0, m.get('balao', 0.0) - 0.08)
+    nota -= 30.0 * max(0.0, m.get('texto', 0.0) - 0.012)
+    nota -= 4.0 * max(0.0, m.get('calha', 0.0) - 0.06)
+    if m.get('cortado'):
+        nota -= 2.0
     return float(nota)
 
 
@@ -196,9 +269,9 @@ def avaliar_rosto(rgb, x, y, lado, viz):
     return -1e9 if m is None else nota_retrato(m)
 
 
-def enquadrar(w, h, x, y, lado):
+def enquadrar(w, h, x, y, lado, quadro=None):
     """Converte o rosto no formato que o app e o painel desenham (janela quadrada + zoom em volta da origem)."""
-    lado_c, _, _, cx, cy = recorte(w, h, x, y, lado)
+    lado_c, _, _, cx, cy = recorte(w, h, x, y, lado, quadro)
     zoom = min(max(lado_c / w, 0.3), 1.0)
     topo = min(max(cy - w / 2.0, 0.0), max(0.0, h - w))
     # o app amplia em volta da "origem" (fx, fy): escolhida para o rosto ficar no CENTRO do quadrado
@@ -211,38 +284,68 @@ def enquadrar(w, h, x, y, lado):
 
 
 def preparar(img_bgr):
-    """Redimensiona para a largura de análise e limita páginas gigantes. Devolve (rgb, cinza)."""
+    """Redimensiona para a largura de análise e limita páginas gigantes. Devolve (rgb, cinza, cinza no dobro)."""
     h0, w0 = img_bgr.shape[:2]
     h = max(1, round(h0 * LARG / w0))
     img = cv2.resize(img_bgr, (LARG, h), interpolation=cv2.INTER_AREA)[:LARG * 22]
-    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB), cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    l2 = LARG * DETALHE
+    img2 = cv2.resize(img_bgr, (l2, max(1, round(h0 * l2 / w0))), interpolation=cv2.INTER_AREA if w0 >= l2 else cv2.INTER_CUBIC)[:l2 * 22]
+    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB), cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), cv2.cvtColor(img2, cv2.COLOR_BGR2GRAY)
 
 
-def rostos_da_pagina(cascata, rgb, cinza):
+def _iou(a, b):
+    ax, ay, al = a[:3]; bx, by, bl = b[:3]
+    ix = max(0, min(ax + al, bx + bl) - max(ax, bx)); iy = max(0, min(ay + al, by + bl) - max(ay, by))
+    inter = ix * iy
+    return inter / float(al * al + bl * bl - inter) if inter else 0.0
+
+
+def detectar(cascata, cinza, cinza2=None):
+    """Rostos (x, y, lado, vizinhos) na escala de `cinza`: na página e na página espelhada (rosto de lado), e no
+    dobro da resolução quando o servidor tem `cinza2`. Caixas repetidas viram uma (a com mais vizinhos)."""
+    caixas = []
+    fontes = [(cinza, 1.0)] + ([(cinza2, cinza.shape[1] / float(cinza2.shape[1]))] if cinza2 is not None else [])
+    for img, k in fontes:
+        w = img.shape[1]
+        eq = cv2.equalizeHist(img)
+        for espelho in (False, True):
+            fonte = cv2.flip(eq, 1) if espelho else eq
+            cx, vz = cascata.detectMultiScale2(fonte, scaleFactor=1.1, minNeighbors=3, minSize=(max(24, int(w * 0.15)),) * 2)
+            for (x, y, lado, _), v in zip(cx, np.ravel(vz)):
+                x = w - x - lado if espelho else x
+                caixas.append((int(round(x * k)), int(round(y * k)), int(round(lado * k)), int(v)))
+    caixas.sort(key=lambda c: -c[3])
+    unicas = []
+    for c in caixas:
+        if all(_iou(c, u) < 0.35 for u in unicas):
+            unicas.append(c)
+    return unicas
+
+
+def rostos_da_pagina(cascata, rgb, cinza, cinza2=None):
     """Todos os rostos da página com nota de retrato, do melhor para o pior."""
     h, w = cinza.shape[:2]
     if h <= w:
         return []
-    caixas, vizinhos = cascata.detectMultiScale2(cv2.equalizeHist(cinza), scaleFactor=1.1, minNeighbors=3,
-                                                 minSize=(max(24, int(w * 0.15)),) * 2)
+    lisas = calhas(rgb)
     achados = []
-    for (x, y, lado, _), v in zip(caixas, np.ravel(vizinhos)):
-        x, y, lado, v = int(x), int(y), int(lado), int(v)
-        m = metricas_rosto(rgb, x, y, lado, v)
+    for x, y, lado, v in detectar(cascata, cinza, cinza2):
+        m = metricas_rosto(rgb, x, y, lado, v, lisas)
         if m is None:
             continue
-        achados.append(dict(x=x, y=y, lado=lado, vizinhos=v, nota=nota_retrato(m), fofura=fofura(m)))
+        achados.append(dict(x=x, y=y, lado=lado, vizinhos=v, nota=nota_retrato(m), fofura=fofura(m),
+                            quadro=quadro_do_rosto(lisas, y, lado)))
     return sorted(achados, key=lambda a: -a['nota'])
 
 
 def melhor_da_pagina(cascata, img_bgr, url):
     """Melhor capa de uma página: o melhor retrato, ou o melhor quadrado sem rosto."""
-    rgb, cinza = preparar(img_bgr)
+    rgb, cinza, cinza2 = preparar(img_bgr)
     h, w = cinza.shape[:2]
-    rostos = rostos_da_pagina(cascata, rgb, cinza)
+    rostos = rostos_da_pagina(cascata, rgb, cinza, cinza2)
     if rostos:
         r = rostos[0]
-        return dict(url=url, rosto=True, nota=r['nota'], fofura=r['fofura'], **enquadrar(w, h, r['x'], r['y'], r['lado']))
+        return dict(url=url, rosto=True, nota=r['nota'], fofura=r['fofura'], **enquadrar(w, h, r['x'], r['y'], r['lado'], r['quadro']))
     if h <= w:
         return dict(url=url, y=0.5, fx=0.5, fy=0.5, zoom=1.0, rosto=False, fofura=0.0, nota=nota_px(rgb, 0, h))
     melhor, melhor_topo = -1e9, 0
