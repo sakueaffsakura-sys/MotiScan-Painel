@@ -23,6 +23,8 @@ Versão 3.5 (06/12, pedido do dono: "mais preciso, pegando as melhores partes, r
   - balão de fala POR CIMA do rosto (branco neutro dentro da caixa do rosto) e TEXTO no recorte perdem ponto;
   - rosto cortado pela borda da página (quadrinho dividido entre duas páginas) perde ponto;
   - o servidor procura rostos também na página espelhada e no dobro da resolução (acha rostos de lado e médios);
+  - o quadrado não fica preso no rosto centralizado: testa deslocar e aproximar e fica com o que tem menos balão,
+    texto, margem branca e calha (sempre com o rosto inteiro dentro);
   - olha mais páginas (até 32, pelo menos 16 antes de parar num retrato excelente).
 """
 import math
@@ -204,9 +206,19 @@ def metricas_rosto(rgb, x, y, lado, viz, lisas=None):
     # 3.5: balão de fala por cima do rosto = branco NEUTRO (pele clara tem cor) dentro da caixa, fora dos olhos
     neutro = (P.min(axis=2) > 236) & (sat < 10)
     balao = float((neutro & ~faixa).mean())
-    # recorte final (dentro do quadrinho): branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
+    # recorte final: o melhor quadrado em volta do rosto (dentro do quadrinho, longe de balão, texto e margem)
     quadro = quadro_do_rosto(lisas, y, lado)
-    lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado, quadro)
+    lado_c, rx0, ry0, mr = escolher_recorte(rgb, lisas, x, y, lado, quadro)
+    branco, preto, media, texto, calha = mr['branco'], mr['preto'], mr['media'], mr['texto'], mr['calha']
+    cortado = y <= 1 or y + lado >= h - 1  # quadrinho dividido entre duas páginas: o rosto sai cortado
+    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, rubor=rubor, brilho=brilho, branco=branco, preto=preto,
+                media=media, balao=balao, texto=texto, calha=calha, cortado=cortado, recorte=(lado_c, rx0, ry0))
+
+
+def medidas_recorte(rgb, lisas, x, y, lado, lado_c, rx0, ry0):
+    """Do quadrado (lado_c em rx0, ry0): branco em volta do rosto, tela preta, brilho médio, texto (traço escuro
+    colado em branco puro, fora do rosto) e calha (linhas lisas entre quadrinhos)."""
+    h, w = rgb.shape[:2]
     sc = max(1, int(lado_c) // 30)
     ys2, xs2 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, sc)
     branco = preto = texto = 0.0; media = 128.0
@@ -216,21 +228,61 @@ def metricas_rosto(rgb, x, y, lado, viz, lisas=None):
         fora = ~(((ys2 >= y) & (ys2 < y + lado))[:, None] & ((xs2 >= x) & (xs2 < x + lado))[None, :])
         branco = float((lq > 235)[fora].mean()) if fora.any() else 0.0
         preto = float((lq < 18).mean()); media = float(lq.mean())
-        # texto: traço escuro com branco puro logo ao lado (letras dentro de balão), fora do rosto
-        ys3, xs3 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, max(1, int(lado_c) // 90))
-        if len(ys3) > 2 and len(xs3) > 2:
-            L = lum(*(rgb[np.ix_(ys3, xs3)][..., k].astype(np.float32) for k in range(3)))
-            esc = L < 80
-            bra = L > 238
-            viz_b = np.zeros_like(bra)
-            viz_b[:, 1:] |= bra[:, :-1]; viz_b[:, :-1] |= bra[:, 1:]; viz_b[1:, :] |= bra[:-1, :]; viz_b[:-1, :] |= bra[1:, :]
-            fora3 = ~(((ys3 >= y) & (ys3 < y + lado))[:, None] & ((xs3 >= x) & (xs3 < x + lado))[None, :])
-            texto = float((esc & viz_b & fora3).mean())
+    ys3, xs3 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, max(1, int(lado_c) // 90))
+    if len(ys3) > 2 and len(xs3) > 2:
+        L = lum(*(rgb[np.ix_(ys3, xs3)][..., k].astype(np.float32) for k in range(3)))
+        esc = L < 80
+        bra = L > 238
+        viz_b = np.zeros_like(bra)
+        viz_b[:, 1:] |= bra[:, :-1]; viz_b[:, :-1] |= bra[:, 1:]; viz_b[1:, :] |= bra[:-1, :]; viz_b[:-1, :] |= bra[1:, :]
+        fora3 = ~(((ys3 >= y) & (ys3 < y + lado))[:, None] & ((xs3 >= x) & (xs3 < x + lado))[None, :])
+        texto = float((esc & viz_b & fora3).mean())
     yi0, yi1 = int(max(0, ry0)), int(min(h, ry0 + lado_c))
     calha = float(lisas[yi0:yi1].mean()) if yi1 > yi0 else 0.0
-    cortado = y <= 1 or y + lado >= h - 1  # quadrinho dividido entre duas páginas: o rosto sai cortado
-    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, rubor=rubor, brilho=brilho, branco=branco, preto=preto,
-                media=media, balao=balao, texto=texto, calha=calha, cortado=cortado, recorte=(lado_c, rx0, ry0))
+    return dict(branco=branco, preto=preto, media=media, texto=texto, calha=calha)
+
+
+# deslocamentos (fração do quadrado) e tamanhos testados para fugir de balão, texto e margem
+DESLOCAS = (-0.2, -0.1, 0.0, 0.1, 0.2)
+TAMANHOS = (1.0, 0.85, 0.72)
+
+
+def sujeira(mr):
+    """O que atrapalha no quadrado: margem/balão branco, texto e pedaço de outro quadrinho."""
+    return 3.0 * max(0.0, mr['branco'] - 0.2) + 30.0 * mr['texto'] + 4.0 * mr['calha']
+
+
+def escolher_recorte(rgb, lisas, x, y, lado, quadro):
+    """O melhor quadrado em volta do rosto: começa no retrato centralizado e testa deslocar (até 20%) e aproximar
+    (85% e 72%), sempre com o rosto inteiro dentro e sem sair do quadrinho; fica com o que tem menos balão, texto,
+    margem e calha, preferindo o rosto perto do centro. Devolve (lado_c, rx0, ry0, medidas)."""
+    h, w = rgb.shape[:2]
+    base, _, _, _, _ = recorte(w, h, x, y, lado, quadro)
+    fx, fy = x + lado / 2.0, y + lado * 0.45
+    t, b = quadro if quadro is not None else (0, h)
+    melhor = None
+    for k in TAMANHOS:
+        lc = base * k
+        if k < 1.0 and (lc < min(lado * 1.25, w) or lc < w * 0.3):
+            continue
+        for dy in DESLOCAS:
+            for dx in DESLOCAS:
+                cx, cy = fx + dx * lc, fy + dy * lc
+                if lc <= b - t:
+                    cy = min(max(cy, t + lc / 2.0), b - lc / 2.0)
+                rx0 = min(max(cx - lc / 2.0, 0.0), max(0.0, w - lc))
+                ry0 = min(max(cy - lc / 2.0, 0.0), max(0.0, h - lc))
+                if lc >= lado and (rx0 > x + 0.5 or rx0 + lc < x + lado - 0.5 or ry0 > y + 0.5 or ry0 + lc < y + lado - 0.5):
+                    continue  # o rosto tem que caber inteiro
+                mr = medidas_recorte(rgb, lisas, x, y, lado, lc, rx0, ry0)
+                fora_centro = math.hypot(fx - (rx0 + lc / 2.0), fy - (ry0 + lc / 2.0)) / lc
+                custo = sujeira(mr) + 2.0 * fora_centro + 0.6 * (1.0 - k)
+                if melhor is None or custo < melhor[0] - 1e-9:
+                    melhor = (custo, lc, rx0, ry0, mr)
+    if melhor is None:
+        lc, rx0, ry0, _, _ = recorte(w, h, x, y, lado, quadro)
+        return lc, rx0, ry0, medidas_recorte(rgb, lisas, x, y, lado, lc, rx0, ry0)
+    return melhor[1], melhor[2], melhor[3], melhor[4]
 
 
 def fofura(m):
@@ -271,9 +323,9 @@ def avaliar_rosto(rgb, x, y, lado, viz):
     return -1e9 if m is None else nota_retrato(m)
 
 
-def enquadrar(w, h, x, y, lado, quadro=None):
-    """Converte o rosto no formato que o app e o painel desenham (janela quadrada + zoom em volta da origem)."""
-    lado_c, _, _, cx, cy = recorte(w, h, x, y, lado, quadro)
+def enquadrar(w, h, lado_c, rx0, ry0):
+    """Converte o quadrado escolhido no formato que o app e o painel desenham (janela quadrada + zoom em volta da origem)."""
+    cx, cy = rx0 + lado_c / 2.0, ry0 + lado_c / 2.0
     zoom = min(max(lado_c / w, 0.3), 1.0)
     topo = min(max(cy - w / 2.0, 0.0), max(0.0, h - w))
     # o app amplia em volta da "origem" (fx, fy): escolhida para o rosto ficar no CENTRO do quadrado
@@ -335,8 +387,7 @@ def rostos_da_pagina(cascata, rgb, cinza, cinza2=None):
         m = metricas_rosto(rgb, x, y, lado, v, lisas)
         if m is None:
             continue
-        achados.append(dict(x=x, y=y, lado=lado, vizinhos=v, nota=nota_retrato(m), fofura=fofura(m),
-                            quadro=quadro_do_rosto(lisas, y, lado)))
+        achados.append(dict(x=x, y=y, lado=lado, vizinhos=v, nota=nota_retrato(m), fofura=fofura(m), recorte=m['recorte']))
     return sorted(achados, key=lambda a: -a['nota'])
 
 
@@ -347,7 +398,7 @@ def melhor_da_pagina(cascata, img_bgr, url):
     rostos = rostos_da_pagina(cascata, rgb, cinza, cinza2)
     if rostos:
         r = rostos[0]
-        return dict(url=url, rosto=True, nota=r['nota'], fofura=r['fofura'], **enquadrar(w, h, r['x'], r['y'], r['lado'], r['quadro']))
+        return dict(url=url, rosto=True, nota=r['nota'], fofura=r['fofura'], **enquadrar(w, h, *r['recorte']))
     if h <= w:
         return dict(url=url, y=0.5, fx=0.5, fy=0.5, zoom=1.0, rosto=False, fofura=0.0, nota=nota_px(rgb, 0, h))
     melhor, melhor_topo = -1e9, 0
