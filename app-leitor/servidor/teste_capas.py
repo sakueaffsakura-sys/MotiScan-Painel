@@ -13,7 +13,7 @@ cache = {}
 def baixar(url):
     if url not in cache:
         r = s.get('https://hrafsdtarqqtvcqnvukb.supabase.co/functions/v1/teste-imagem', params={'url': url},
-                  headers={'x-teste': '8b0234464152eadd5794bb50da115962'}, timeout=60); r.raise_for_status()
+                  headers={'x-teste': '8b0234464152eadd5794bb50da115962', 'x-region': 'sa-east-1'}, timeout=60); r.raise_for_status()
         cache[url] = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
     return cache[url]
 
