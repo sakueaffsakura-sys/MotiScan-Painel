@@ -29,6 +29,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- vigia que limpa o cache quando o app é arrastado para fora dos recentes -->
+        <service android:name=".dados.Sentinela" android:exported="false" android:stopWithTask="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.arquivos"

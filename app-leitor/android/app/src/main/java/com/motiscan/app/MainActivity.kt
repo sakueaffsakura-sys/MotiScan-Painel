@@ -24,8 +24,17 @@ import com.motiscan.app.ui.MotiTema
 
 class MainActivity : ComponentActivity() {
     // ao voltar para o app, confere de novo as configurações (atualização obrigatória, manutenção, avisos)
+    override fun onDestroy() {
+        // fechou de verdade (voltar até sair): limpa o cache
+        if (isFinishing) com.motiscan.app.dados.Limpeza.aoFechar(applicationContext)
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        // vigia para limpar o cache quando o app for arrastado para fora dos recentes
+        // (só dá para iniciar com o app na frente; se falhar, a limpeza acontece na próxima abertura)
+        runCatching { startService(Intent(this, com.motiscan.app.dados.Sentinela::class.java)) }
         // voltou da tela "Instalar apps desconhecidos": continua a atualização
         com.motiscan.app.dados.Atualizador.aoVoltar(this)
         lifecycleScope.launch { runCatching { Estado.config = com.motiscan.app.dados.Repo.config() } }

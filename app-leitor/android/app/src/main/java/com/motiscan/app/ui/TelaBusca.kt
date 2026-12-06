@@ -86,6 +86,11 @@ class BuscaVM : ViewModel() {
     var top by mutableStateOf<List<Obra>>(emptyList()); private set
     private var tarefa: Job? = null
     var recentes by mutableStateOf(Prefs.buscasRecentes); private set
+    /** termos que muita gente buscou esta semana */
+    var emAltaBuscas by mutableStateOf<List<String>>(emptyList()); private set
+    /** "você quis dizer" quando a busca não acha nada: texto e (se for obra) o id */
+    var sugestao by mutableStateOf<Repo.SugestaoBusca?>(null); private set
+    private var registro: Job? = null
     var generos by mutableStateOf<List<com.motiscan.app.dados.GeneroDestaque>>(emptyList()); private set
     fun carregarGeneros() {
         if (Estado.categorias.isEmpty()) return
@@ -93,9 +98,16 @@ class BuscaVM : ViewModel() {
     }
 
     /** Guarda o termo em "Pesquisas recentes" (o mais novo primeiro, até 10). */
-    fun lembrar(t: String = termo) {
+    fun lembrar(t: String = termo, achou: Int? = null) {
         val x = t.trim()
         if (x.length < 2) return
+        // conta a busca uma vez só, com o número certo de resultados (espera a busca em andamento terminar)
+        registro?.cancel()
+        val pendente = tarefa
+        viewModelScope.launch {
+            if (achou == null) pendente?.join()
+            Repo.registrarBusca(x, achou ?: resultados?.size ?: 0)
+        }
         recentes = (listOf(x) + recentes.filterNot { it.equals(x, ignoreCase = true) }).take(10)
         Prefs.buscasRecentes = recentes
     }
@@ -104,13 +116,27 @@ class BuscaVM : ViewModel() {
         Prefs.buscasRecentes = recentes
     }
 
-    init { viewModelScope.launch { top = runCatching { Repo.topVistas() }.getOrDefault(emptyList()) } }
+    init {
+        viewModelScope.launch { top = runCatching { Repo.topVistas() }.getOrDefault(emptyList()) }
+        viewModelScope.launch { emAltaBuscas = runCatching { Repo.buscasEmAlta() }.getOrDefault(emptyList()) }
+    }
 
     fun mudar(t: String) {
         termo = t
         tarefa?.cancel()
+        registro?.cancel()
+        sugestao = null
         if (t.isBlank()) { resultados = null; return }
-        tarefa = viewModelScope.launch { delay(350); resultados = runCatching { Repo.busca(t) }.getOrDefault(emptyList()) }
+        tarefa = viewModelScope.launch {
+            delay(350)
+            val r = runCatching { Repo.busca(t) }.getOrDefault(emptyList())
+            resultados = r
+            if (r.isEmpty()) {
+                sugestao = runCatching { Repo.sugerirBusca(t) }.getOrNull()
+                // parou de digitar e não achou nada: anota (a equipe vê o que as leitoras procuram e não temos)
+                registro = viewModelScope.launch { delay(1500); if (termo == t) Repo.registrarBusca(t, 0) }
+            }
+        }
     }
 }
 
@@ -150,6 +176,7 @@ fun TelaBusca(nav: NavController) {
                 if (vm.recentes.isNotEmpty()) item {
                     BuscasRecentes(vm.recentes, aoTocar = { vm.mudar(it) }, aoRemover = { vm.esquecer(it) }, aoLimpar = { vm.esquecer(null) })
                 }
+                if (vm.emAltaBuscas.isNotEmpty()) item { BuscasEmAlta(vm.emAltaBuscas) { vm.mudar(it); vm.lembrar(it, achou = 1) } }
                 item {
                     // no lugar do paredão de categorias: 8 cartões dos gêneros mais lidos + "Ver todos" (lista com busca)
                     Row(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +205,30 @@ fun TelaBusca(nav: NavController) {
                 val lista = res?.filter { vm.tipo.isBlank() || it.combina(vm.tipo) }
                 when {
                     lista == null -> item { Carregando() }
-                    lista.isEmpty() -> item { Vazio(Icons.Outlined.SearchOff, "Nada encontrado", "Tente outro nome ou procure pelas categorias.") }
+                    lista.isEmpty() -> item {
+                        Column {
+                            vm.sugestao?.let { s ->
+                                // "você quis dizer": corrige erro de digitação
+                                Row(
+                                    Modifier.padding(start = 15.dp, end = 15.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF1C1B20)).toque {
+                                            when {
+                                                s.obraId != null -> { vm.lembrar(s.texto, achou = 1); nav.navigate("obra/${s.obraId}") }
+                                                s.categoriaId != null -> nav.navigate("genero/${s.categoriaId}")
+                                                else -> vm.mudar(s.texto)
+                                            }
+                                        }
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Você quis dizer ", fontSize = 14.sp, color = Mudo)
+                                    Text(s.texto, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Rosa2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("›", fontSize = 18.sp, color = Rosa2)
+                                }
+                            }
+                            Vazio(Icons.Outlined.SearchOff, "Nada encontrado", "Tente outro nome ou procure pelas categorias. A equipe vê o que você procurou 💌")
+                        }
+                    }
                     else -> {
                         item {
                             Text(

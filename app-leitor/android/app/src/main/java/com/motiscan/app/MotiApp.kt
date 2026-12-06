@@ -15,6 +15,8 @@ class MotiApp : Application(), ImageLoaderFactory {
         Relatorio.iniciar(this)
         Api.iniciar(this)
         Prefs.iniciar(this)
+        // app fechado à força da última vez: limpa o cache antes de carregar qualquer imagem
+        com.motiscan.app.dados.Limpeza.naAbertura(this)
         Downloads.iniciar(this)
         Estado.iniciar()
         Alertas.agendar(this)

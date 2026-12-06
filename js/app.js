@@ -745,8 +745,23 @@ async function paginaAnalises() {
       <div class="caixa an-saude"><h3><i data-lucide="heart-pulse"></i> Saúde das obras</h3>
         <p class="dica">Problemas encontrados nas obras publicadas, dos mais urgentes para os menos. Toque para abrir a obra.</p>
         <div id="an-tipos" class="an-tipos"></div><div id="an-lista" class="an-lista"><div class="esqueleto"><i></i><i></i><i></i></div></div></div>
+    </div>
+    <div class="an-grade an-grade2">
+      <div class="caixa"><h3><i data-lucide="image"></i> Capas dos capítulos</h3>
+        <p class="dica">O servidor confere as páginas direto no site e escolhe a melhor capa (com rosto quando encontra). Capa feita pelo celular fica provisória até o servidor validar.</p>
+        <div id="an-capas"><div class="esqueleto"><i></i><i></i></div></div></div>
+      <div class="caixa"><h3><i data-lucide="bell-ring"></i> Notificações inteligentes</h3>
+        <p class="dica">Sugestões que o app mandou nos últimos 30 dias e quantas foram abertas. Se a leitora ignora, o algoritmo espera mais; e só manda no horário em que ela costuma ler.</p>
+        <div id="an-notif"><div class="esqueleto"><i></i><i></i></div></div></div>
+      <div class="caixa"><h3><i data-lucide="search"></i> O que as leitoras procuram</h3>
+        <p class="dica">Buscas sem resultado nos últimos 30 dias (obras que talvez valha a pena trazer) e as buscas em alta da semana.</p>
+        <div id="an-buscas"><div class="esqueleto"><i></i><i></i></div></div></div>
+      <div class="caixa"><h3><i data-lucide="trending-down"></i> Onde as leitoras desistem</h3>
+        <p class="dica">O capítulo em que mais gente parou de ler (sem voltar há 14+ dias, mesmo tendo capítulo novo depois). Vale revisar a tradução, a qualidade das páginas ou o ritmo desse capítulo.</p>
+        <div id="an-desist" class="an-lista"><div class="esqueleto"><i></i><i></i></div></div></div>
     </div>`;
   $('#an-atualizar').onclick = () => recarregar();
+  carregarInteligencia(vivo);
   let filtroTipo = '';
   const carregarHorario = async (dias) => {
     $$('.chip-per').forEach((b) => b.classList.toggle('sel', Number(b.dataset.dias) === dias));
@@ -786,6 +801,77 @@ async function paginaAnalises() {
     lucide.createIcons();
   };
   pintar();
+}
+
+// algoritmos novos da página Análises: capas validadas pelo site, notificações, buscas e desistências
+const TIPOS_NOTIF = { continuar: ['📖', 'Continuar lendo'], recomendacao: ['💖', 'Feito para você'], em_alta: ['🔥', 'Em alta'] };
+async function carregarInteligencia(vivo) {
+  const [cap, intel, dem, alta] = await Promise.all([
+    sb.rpc('capas_situacao'), sb.rpc('painel_inteligencia', { p_dias: 30 }),
+    sb.rpc('demanda_buscas', { p_dias: 30 }), sb.rpc('buscas_em_alta', { p_qtd: 12 }),
+  ]);
+  if (!vivo()) return;
+  const falhou = (r) => (r.error ? `<p class="vazio">Erro: ${esc(r.error.message)}</p>` : '');
+  const n = (v) => Number(v || 0).toLocaleString('pt-BR');
+
+  // capas
+  if (cap.error || !cap.data) $('#an-capas').innerHTML = falhou(cap) || '<p class="vazio">Sem dados.</p>';
+  else {
+    const c = cap.data, total = Math.max(1, c.capitulos || 0);
+    const fila = Math.max(0, (c.capitulos || 0) - (c.equipe || 0) - (c.servidor || 0) - (c.app || 0));
+    const pct = (v) => `${Math.max(0, Math.min(100, (100 * (v || 0)) / total)).toFixed(2)}%`;
+    const quebrados = intel.data?.quebrados || [];
+    $('#an-capas').innerHTML = `
+      <div class="an-barra" title="Capas por origem">
+        <i class="eq" style="width:${pct(c.equipe)}"></i><i class="sv" style="width:${pct(c.servidor)}"></i><i class="ap" style="width:${pct(c.app)}"></i></div>
+      <div class="an-legenda">
+        <span><i class="eq"></i>Equipe <b>${n(c.equipe)}</b></span><span><i class="sv"></i>Servidor <b>${n(c.servidor)}</b></span>
+        <span><i class="ap"></i>Provisórias (celular) <b>${n(c.app)}</b></span><span><i></i>Na fila <b>${n(fila)}</b></span></div>
+      <div class="an-nums"><span>🙂 ${n(c.com_rosto)} com rosto</span><span>📚 ${n(c.capitulos)} capítulos</span>
+        <span>${c.falhas ? '⚠️' : '✅'} ${n(c.falhas)} sem capa (páginas não abrem)</span>
+        <span>🕒 servidor: ${c.ultima_servidor ? atras(c.ultima_servidor) : 'ainda não rodou'}</span></div>
+      ${quebrados.length ? `<h4 class="an-sub">⚠️ Capítulos que o site não entrega (${quebrados.length})</h4>
+        <div class="an-lista an-curta">${quebrados.map((q) => `<a class="an-item" href="#obra/${q.obra_id}">
+          <img src="${esc(q.capa_url || 'assets/moti.webp')}" loading="lazy" alt=""/>
+          <div><b>${esc(q.titulo)} — cap. ${esc(q.capitulo)}</b><small>${curto(q.motivo, 70)} · ${atras(q.ultima)}</small></div>
+          <i data-lucide="chevron-right"></i></a>`).join('')}</div>` : ''}`;
+  }
+
+  // notificações
+  if (intel.error) $('#an-notif').innerHTML = falhou(intel);
+  else {
+    const ls = intel.data?.notificacoes || [];
+    const tot = ls.reduce((t, x) => t + x.enviadas, 0), abertas = ls.reduce((t, x) => t + x.abertas, 0);
+    $('#an-notif').innerHTML = ls.length ? `<div class="an-nums"><span>📨 ${n(tot)} enviadas</span><span>👆 ${n(abertas)} abertas</span>
+        <span>📈 ${tot ? Math.round((100 * abertas) / tot) : 0}% de abertura</span></div>
+      <div class="an-taxas">${ls.map((x) => `<div class="an-taxa"><span>${(TIPOS_NOTIF[x.tipo] || ['•', x.tipo])[0]} ${esc((TIPOS_NOTIF[x.tipo] || [, x.tipo])[1])}</span>
+        <div class="an-taxa-barra"><i style="width:${Math.min(100, Number(x.taxa || 0))}%"></i></div>
+        <small>${n(x.abertas)}/${n(x.enviadas)} · ${Number(x.taxa || 0).toLocaleString('pt-BR')}%</small></div>`).join('')}</div>`
+      : '<p class="vazio">Nenhuma sugestão enviada nos últimos 30 dias.</p>';
+  }
+
+  // buscas
+  const demanda = dem.data || [], emAlta = alta.data || [];
+  $('#an-buscas').innerHTML = (dem.error ? falhou(dem) : '') + `
+    <h4 class="an-sub">🔎 Procuram e não temos</h4>
+    ${demanda.length ? `<div class="an-demanda">${demanda.slice(0, 15).map((d) => `<div><b>${curto(d.termo, 40)}</b>
+      <small>${n(d.pessoas)} pessoa(s) · ${n(d.vezes)}× · ${atras(d.ultima)}</small></div>`).join('')}</div>`
+      : '<p class="vazio">Ninguém buscou algo que não temos 🎉</p>'}
+    <h4 class="an-sub">🔥 Buscas em alta (7 dias)</h4>
+    ${emAlta.length ? `<div class="an-chips">${emAlta.map((t, i) => `<span class="${i < 3 ? 'top' : ''}">${esc(t)}</span>`).join('')}</div>`
+      : '<p class="vazio">Ainda poucas buscas nesta semana.</p>'}`;
+
+  // desistências
+  if (intel.error) $('#an-desist').innerHTML = falhou(intel);
+  else {
+    const ds = intel.data?.desistencias || [];
+    $('#an-desist').innerHTML = ds.length ? ds.map((d) => `<a class="an-item" href="#obra/${d.id}">
+        <img src="${esc(d.capa_url || 'assets/moti.webp')}" loading="lazy" alt=""/>
+        <div><b>${esc(d.titulo)}</b><small>Param no cap. ${esc(d.capitulo)}: ${n(d.pararam)} de ${n(d.comecaram)} leitoras (${n(d.pct)}%)</small></div>
+        <i data-lucide="chevron-right"></i></a>`).join('')
+      : '<p class="vazio">Sem desistências marcantes: as leitoras estão acompanhando as obras 🎉</p>';
+  }
+  lucide.createIcons();
 }
 
 // ================= MEDALHAS =================

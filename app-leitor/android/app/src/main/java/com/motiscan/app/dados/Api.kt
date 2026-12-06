@@ -111,13 +111,36 @@ object Api {
     ): Pair<String, Headers> {
         val token = if (comLogin) tokenAtual() else CHAVE
         try {
-            return executar(metodo, caminho, consulta, corpo, extras, token)
+            return executarComNovaTentativa(metodo, caminho, consulta, corpo, extras, token)
         } catch (e: ErroApi) {
             // token recusado (relógio do celular errado, sessão renovada em outro lugar…):
             // renova uma vez e tenta de novo, em vez de deixar a tela com erro
             if (e.codigo != 401 || !comLogin || sessao == null) throw e
             return executar(metodo, caminho, consulta, corpo, extras, tokenAtual(forcar = true))
         }
+    }
+
+    /**
+     * Leituras (GET) e chamadas de leitura tentam de novo quando a internet oscila ou o servidor responde 5xx/429:
+     * até 2 vezes, esperando um pouco mais a cada vez. Gravações (POST/PATCH/DELETE) não repetem, para não duplicar.
+     */
+    private suspend fun executarComNovaTentativa(
+        metodo: String, caminho: String, consulta: List<Pair<String, String>>, corpo: String?,
+        extras: Map<String, String>, token: String,
+    ): Pair<String, Headers> {
+        val podeRepetir = metodo == "GET"
+        var espera = 500L
+        repeat(2) {
+            try {
+                return executar(metodo, caminho, consulta, corpo, extras, token)
+            } catch (e: ErroApi) {
+                if (!podeRepetir || (e.codigo < 500 && e.codigo != 429)) throw e
+            } catch (e: java.io.IOException) {
+                if (!podeRepetir) throw e
+            }
+            kotlinx.coroutines.delay(espera); espera *= 3
+        }
+        return executar(metodo, caminho, consulta, corpo, extras, token)
     }
 
     private suspend fun executar(

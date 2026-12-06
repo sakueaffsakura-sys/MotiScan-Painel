@@ -1991,3 +1991,31 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .rosto-achado span { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 700; background: rgba(0,0,0,.6); border-radius: 6px; padding: 1px 5px; color: #fff; }
 .rosto-achado.sel { border-color: var(--rosa, #ff6fb5); box-shadow: 0 0 0 3px rgba(255,111,181,.25); }
 .cap-lista-topo .mini-btn { margin-left: auto; padding: 6px 12px; font-size: .8rem; }
+
+/* Análises: algoritmos novos (capas, notificações, buscas, desistências) */
+.an-grade2 { margin-top: 16px; }
+.an-sub { font-size: .84rem; margin: 14px 0 8px; color: var(--mudo); font-weight: 700; letter-spacing: .01em; }
+.an-barra { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,.07); margin: 10px 0 8px; }
+.an-barra i { display: block; height: 100%; min-width: 0; transition: width .6s ease; }
+.an-barra .eq, .an-legenda i.eq { background: #ff6fb5; }
+.an-barra .sv, .an-legenda i.sv { background: #8b7bff; }
+.an-barra .ap, .an-legenda i.ap { background: #ffb547; }
+.an-legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; color: var(--mudo); margin-bottom: 8px; }
+.an-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.an-legenda i { width: 10px; height: 10px; border-radius: 3px; background: rgba(255,255,255,.18); display: inline-block; }
+.an-legenda b { color: var(--texto, #fff); }
+.an-curta { max-height: 260px; }
+.an-taxas { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.an-taxa { display: grid; grid-template-columns: 150px 1fr 110px; gap: 10px; align-items: center; font-size: .82rem; }
+.an-taxa small { color: var(--mudo); text-align: right; }
+.an-taxa-barra { height: 8px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden; }
+.an-taxa-barra i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb5, #ffa6d3); border-radius: 99px; }
+.an-demanda { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.an-demanda div { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.an-demanda b { display: block; font-size: .86rem; word-break: break-word; }
+.an-demanda small { color: var(--mudo); font-size: .74rem; }
+.an-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.an-chips span { font-size: .8rem; padding: 5px 11px; border-radius: 99px; background: rgba(255,255,255,.06); }
+.an-chips span.top { background: rgba(255,111,181,.16); color: var(--rosa2); font-weight: 700; }
+@media (max-width: 560px) { .an-taxa { grid-template-columns: 1fr; gap: 4px; } .an-taxa small { text-align: left; } }
+.an-grade > .caixa + .caixa { margin-top: 0; }

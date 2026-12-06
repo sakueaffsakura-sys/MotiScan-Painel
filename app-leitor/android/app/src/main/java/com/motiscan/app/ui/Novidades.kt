@@ -569,3 +569,24 @@ fun CartaoPrevisao(p: Previsao) {
         }
     }
 }
+
+/** "Buscas em alta": o que muita gente procurou nesta semana (toque para buscar). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BuscasEmAlta(lista: List<String>, aoTocar: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 10.dp, bottom = 8.dp)) {
+        Text("Buscas em alta", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            lista.forEachIndexed { i, t ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (i < 3) Color(0x26FF6FB5) else Color(0xFF1C1B20)).toque { aoTocar(t) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (i < 3) "🔥 " else "↗ ", fontSize = 12.sp, color = Rosa2)
+                    Text(t, fontSize = 13.5.sp, color = Color(0xFFE5E1E8), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}

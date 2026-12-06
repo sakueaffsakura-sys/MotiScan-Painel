@@ -31,6 +31,8 @@ data class Comentario(
     val respostas: Int = 0,
     val nivel: Int = 1,
     val medalhas: List<MedalhaMini> = emptyList(),
+    /** muitos 👎 da comunidade: aparece recolhido (toque para ver) */
+    val recolhido: Boolean = false,
 )
 
 /** Reações do capítulo (uma por pessoa) e a minha. */

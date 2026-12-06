@@ -51,6 +51,10 @@ object Miniaturas {
     private class Escolha(val url: String, val y: Float, val fx: Float, val fy: Float, val zoom: Float, val rosto: Boolean, val nota: Double)
 
     suspend fun calcular(ctx: Context, c: Capitulo, picante: Boolean) {
+        // o servidor da MotiScan calcula e valida as capas de todos os capítulos; o celular só ajuda no Wi-Fi
+        // (no 4G não baixa páginas extras: mostra a capa provisória até o servidor mandar a certa)
+        val rede = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        if (rede == null || rede.isActiveNetworkMetered) return
         synchronized(tentadas) { if (!tentadas.add(c.id)) return }
         calculando[c.id] = true
         try {

@@ -64,6 +64,9 @@ object Repo {
         Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,obra_id,created_at,miniatura,preco", "id" to "eq.$id").firstOrNull()
 
     // últimos capítulos abertos/pré-carregados ficam na memória: abrir o próximo é instantâneo
+    /** Esquece capítulos guardados na memória (usado pela limpeza ao fechar). */
+    fun limparMemoria() { synchronized(cacheCaps) { cacheCaps.clear() } }
+
     private val cacheCaps = object : LinkedHashMap<Long, Capitulo>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Capitulo>?) = size > 6
     }
@@ -104,6 +107,11 @@ object Repo {
 
     /** "Você também pode gostar": mesmo público e gêneros em comum, as mais parecidas primeiro. */
     suspend fun parecidas(o: Obra, qtd: Int = 12): List<Obra> {
+        // vizinhos pré-calculados no servidor (leitoras em comum + gêneros + mesmo autor); se falhar, o jeito antigo
+        runCatching {
+            val ids = Api.json.decodeFromString<List<Long>>(Api.rpcTexto("parecidas", buildJsonObject { put("p_obra", o.id); put("p_qtd", qtd) }))
+            if (ids.isNotEmpty()) return naOrdem(ids)
+        }
         val f = mutableListOf("id" to "neq.${o.id}", "publico" to "eq.${o.publico}")
         if (o.categoria_ids.isNotEmpty()) f += "categoria_ids" to "ov.{${o.categoria_ids.joinToString(",")}}"
         return obras(*f.toTypedArray(), ordem = "visualizacoes.desc", qtd = 40)
@@ -147,6 +155,26 @@ object Repo {
         val txt = Api.rpcTexto("em_alta", buildJsonObject { put("p_qtd", if (tipo == null) qtd else 40); put("p_publico", publico) })
         val ids = Api.json.decodeFromString<List<Long>>(txt)
         return naOrdem(ids, tipo).take(qtd)
+    }
+
+    // ---------- buscas ----------
+    suspend fun buscasEmAlta(): List<String> =
+        Api.json.decodeFromString(Api.rpcTexto("buscas_em_alta", buildJsonObject { put("p_qtd", 8) }))
+
+    /** Sugestão do "Você quis dizer": uma obra (obraId) ou um gênero (categoriaId). */
+    data class SugestaoBusca(val texto: String, val obraId: Long?, val categoriaId: Long?)
+
+    /** "Você quis dizer": título ou gênero parecido com o que foi digitado (tolera erro de digitação e falta de acento). */
+    suspend fun sugerirBusca(termo: String): SugestaoBusca? {
+        val o = Api.json.parseToJsonElement(Api.rpcTexto("sugerir_busca", buildJsonObject { put("p_termo", termo) }))
+        if (o !is kotlinx.serialization.json.JsonObject) return null
+        fun campo(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString || it.content != "null" }?.content
+        val texto = campo("texto") ?: return null
+        return SugestaoBusca(texto, campo("obra_id")?.toLongOrNull(), campo("categoria_id")?.toLongOrNull())
+    }
+
+    fun registrarBusca(termo: String, resultados: Int) {
+        Estado.rodar { Api.rpc("registrar_busca", buildJsonObject { put("p_termo", termo); put("p_resultados", resultados); put("p_aparelho", Prefs.aparelho) }) }
     }
 
     /** "Não me interessa": a obra some das recomendações e os gêneros dela pesam menos. */

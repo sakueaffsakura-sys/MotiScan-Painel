@@ -478,6 +478,20 @@ private fun ItemComentario(
         .border(1.5.dp, Color(0xFFFF8A3D).copy(alpha = brilho), RoundedCornerShape(16.dp)).padding(12.dp)
     else Modifier.padding(vertical = 6.dp)
 
+    // escondido pela comunidade (muitos 👎): mostra só um aviso; tocar abre
+    var abrirRecolhido by remember(k.id) { mutableStateOf(false) }
+    if (k.recolhido && !abrirRecolhido) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF121115))
+                .toque { abrirRecolhido = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("🙈", fontSize = 14.sp)
+            Text("  Comentário escondido pela comunidade", Modifier.weight(1f), fontSize = 12.5.sp, color = Mudo)
+            Text("Ver", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Rosa2)
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().then(modCartao)) {
         Box(Modifier.size(tamAvatar).clip(CircleShape).background(Brush.linearGradient(cores)), contentAlignment = Alignment.Center) {
             if (!k.autor_avatar.isNullOrBlank()) Imagem(k.autor_avatar, Modifier.size(tamAvatar))

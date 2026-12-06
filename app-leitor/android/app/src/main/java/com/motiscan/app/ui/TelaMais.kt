@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -86,6 +87,7 @@ import com.motiscan.app.R
 import com.motiscan.app.dados.Downloads
 import com.motiscan.app.dados.Estado
 import com.motiscan.app.dados.Prefs
+import kotlinx.coroutines.launch
 import com.motiscan.app.dados.Repo
 import androidx.compose.runtime.LaunchedEffect
 
@@ -105,6 +107,13 @@ fun TelaMais(nav: NavController) {
     var folhaGemas by remember { mutableStateOf(false) }
     var mostrar18 by remember { mutableStateOf(!Prefs.ocultar18) }
     var sugestoes by remember { mutableStateOf(Prefs.sugestoes) }
+    var limparAoFechar by remember { mutableStateOf(Prefs.limparAoFechar) }
+    var tamanhoCache by remember { mutableStateOf<String?>(null) }
+    val escopoMais = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.motiscan.app.dados.Limpeza.tamanho(ctx) }
+        tamanhoCache = String.format(java.util.Locale("pt", "BR"), "%.0f MB", b / 1048576.0)
+    }
     var perguntar18 by remember { mutableStateOf(false) }
     val trocar18: (Boolean) -> Unit = { v -> mostrar18 = v; Prefs.ocultar18 = !v; Estado.versaoFiltro++ }
     val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -259,10 +268,15 @@ fun TelaMais(nav: NavController) {
                 Linha("Mostrar obras +18", Icons.Outlined.Explicit, chave = mostrar18) {
                     if (!mostrar18 && !Prefs.confirmou18) perguntar18 = true else trocar18(!mostrar18)
                 }
-                Linha("Limpar imagens guardadas", Icons.Outlined.CleaningServices, ultima = true) {
-                    ctx.imageLoader.memoryCache?.clear()
-                    ctx.imageLoader.diskCache?.clear()
-                    Estado.avisar("Pronto! Imagens temporárias apagadas.")
+                Linha("Limpar cache ao fechar o app", Icons.Outlined.AutoDelete, chave = limparAoFechar) {
+                    limparAoFechar = !limparAoFechar; Prefs.limparAoFechar = limparAoFechar
+                }
+                Linha("Limpar cache agora", Icons.Outlined.CleaningServices, valor = tamanhoCache, ultima = true) {
+                    escopoMais.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.motiscan.app.dados.Limpeza.limpar(ctx, "manual"); Prefs.sessaoAberta = true }
+                        tamanhoCache = "0 MB"
+                        Estado.avisar("Pronto! Cache apagado (capítulos baixados continuam).")
+                    }
                 }
             }
 

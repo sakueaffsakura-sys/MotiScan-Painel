@@ -231,6 +231,14 @@ object Prefs {
         get() = p.getLong("ultima_checagem", 0L)
         set(v) { p.edit().putLong("ultima_checagem", v).apply() }
 
+    /** Limpa as imagens guardadas e os arquivos temporários quando o app é fechado. */
+    var limparAoFechar: Boolean
+        get() = ::p.isInitialized && p.getBoolean("limpar_ao_fechar", true)
+        set(v) { p.edit().putBoolean("limpar_ao_fechar", v).apply() }
+    /** O app estava aberto e não limpou ao fechar (fechado à força): limpa na próxima abertura. */
+    var sessaoAberta: Boolean
+        get() = ::p.isInitialized && p.getBoolean("sessao_aberta", false)
+        set(v) { p.edit().putBoolean("sessao_aberta", v).commit() }
     /** Sugestões por notificação (obra parada com capítulo novo, recomendação, em alta). */
     var sugestoes: Boolean
         get() = ::p.isInitialized && p.getBoolean("sugestoes", true)

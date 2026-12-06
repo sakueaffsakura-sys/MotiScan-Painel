@@ -4,3 +4,6 @@ app-leitor/android/build/
 app-leitor/android/app/src/main/assets/
 
 app-leitor/android/app/src/main/res/font/*.ttf
+
+__pycache__/
+*.pyc

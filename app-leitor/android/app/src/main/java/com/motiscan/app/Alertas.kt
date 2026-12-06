@@ -25,6 +25,7 @@ import com.motiscan.app.dados.Obra
 import com.motiscan.app.dados.Prefs
 import com.motiscan.app.dados.num
 import java.time.Instant
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -75,7 +76,7 @@ object Alertas {
 
     /** Notificação inteligente (escolhida pelo banco): capa grande, título e motivo. */
     @SuppressLint("MissingPermission")
-    suspend fun notificarSugestao(ctx: Context, obraId: Long, titulo: String, texto: String, capa: String?) {
+    suspend fun notificarSugestao(ctx: Context, obraId: Long, titulo: String, texto: String, capa: String?, adulto: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -101,6 +102,14 @@ object Alertas {
             .apply {
                 if (imagem != null) setLargeIcon(imagem).setStyle(NotificationCompat.BigPictureStyle().bigPicture(imagem).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(texto))
                 else setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+                if (adulto) {
+                    // obra +18: na tela de bloqueio aparece só um aviso discreto, sem título nem capa
+                    setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    setPublicVersion(
+                        NotificationCompat.Builder(ctx, CANAL_SUGESTOES).setSmallIcon(R.drawable.ic_notificacao).setColor(0xFFFF6FB5.toInt())
+                            .setContentTitle("MotiScan").setContentText("Tem uma sugestão nova para você 💖").build(),
+                    )
+                }
             }
             .build()
         NotificationManagerCompat.from(ctx).notify(900_000 + obraId.toInt(), n)
@@ -158,6 +167,8 @@ class AlertasWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 val perfil = Prefs.texto("perfil_${Api.sessao?.user_id}")
                 val txt = Api.rpcTexto("notificacao_inteligente", kotlinx.serialization.json.buildJsonObject {
                     if (perfil != null) put("p_perfil", perfil)
+                    // quem escondeu as obras +18 no app não recebe sugestão delas
+                    put("p_sem18", Prefs.ocultar18 || !Prefs.maiorIdade)
                 })
                 val o = Api.json.parseToJsonElement(txt)
                 if (o is kotlinx.serialization.json.JsonObject) {
@@ -166,6 +177,7 @@ class AlertasWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                         applicationContext, p["obra_id"]!!.jsonPrimitive.long,
                         p["titulo"]?.jsonPrimitive?.contentOrNull ?: "MotiScan", p["texto"]?.jsonPrimitive?.contentOrNull ?: "",
                         p["capa"]?.jsonPrimitive?.contentOrNull,
+                        adulto = p["adulto"]?.jsonPrimitive?.booleanOrNull == true,
                     )
                 }
             }
