@@ -119,10 +119,11 @@ def nota_rosto(cinza, x, y, lado, vizinhos):
 
 
 def baixar(url):
-    for tentativa in range(3):
+    # bloqueio do CDN: tenta só mais 1 vez, rápido (esperar muito deixava a rodada inteira lenta)
+    for tentativa in range(2):
         r = sessao.get(url, timeout=40)
         if r.status_code in (403, 429, 503):
-            time.sleep(2 + tentativa * 3)
+            if tentativa == 0: time.sleep(1.0)
             continue
         r.raise_for_status()
         return r.content
@@ -171,6 +172,8 @@ def capitulo(c):
             if melhor is None or e['nota'] > melhor['nota']: melhor = e
         except Bloqueado:
             bloqueios += 1
+            if melhor is None and bloqueios >= 2:  # CDN recusando este capítulo agora: não insiste
+                break
         except Exception as ex:  # página que não abre: tenta a próxima
             erros.append(str(ex)[:80])
     if melhor is None:
