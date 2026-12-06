@@ -9,7 +9,7 @@ on:
     paths: ['app-leitor/servidor/**', '.github/workflows/capas-avaliar.yml']
 
 permissions:
-  contents: read
+  contents: write   # guarda as folhas na branch capas-resultado (fácil de baixar pelo git)
 
 jobs:
   avaliar:
@@ -30,3 +30,10 @@ jobs:
         with:
           name: capas-comparacao
           path: saida
+      - name: Guardar as folhas na branch capas-resultado
+        run: |
+          cd saida
+          git init -q -b capas-resultado
+          git config user.name "capas-avaliacao"; git config user.email "capas@motiscan.invalid"
+          git add -A && git commit -qm "folhas ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" capas-resultado
