@@ -1,0 +1,652 @@
+[
+ {
+  "n": 0,
+  "obra": "Blooming Out",
+  "numero": 1,
+  "antiga": {
+   "url": "https://hrafsdtarqqtvcqnvukb.supabase.co/storage/v1/object/public/midia/obras/159/cap-1/1796475499022-txx4e-012.png",
+   "rosto": true,
+   "nota": 17.98449269520919,
+   "fofura": 0.9174603174603174,
+   "y": 1.0,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://hrafsdtarqqtvcqnvukb.supabase.co/storage/v1/object/public/midia/obras/159/cap-1/1796475499022-txx4e-012.png",
+   "rosto": true,
+   "nota": 18.79668228582689,
+   "fofura": 0.9174603174603174,
+   "y": 1.0,
+   "fx": 0.8287790697674419,
+   "fy": 0.9999999999999996,
+   "zoom": 0.7706666666666666
+  },
+  "seg": 18.7
+ },
+ {
+  "n": 1,
+  "obra": "A Refeição Mais Perfeita",
+  "numero": 1,
+  "antiga": {
+   "url": "https://hrafsdtarqqtvcqnvukb.supabase.co/storage/v1/object/public/midia/obras/160/cap-1/1796476656472-f32uo-018.webp",
+   "rosto": true,
+   "nota": 17.498682126780523,
+   "fofura": 0.6,
+   "y": 0.7769874476987447,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://hrafsdtarqqtvcqnvukb.supabase.co/storage/v1/object/public/midia/obras/160/cap-1/1796476656472-f32uo-018.webp",
+   "rosto": true,
+   "nota": 17.498682126780523,
+   "fofura": 0.6,
+   "y": 0.7769874476987447,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "seg": 18.3
+ },
+ {
+  "n": 2,
+  "obra": "Trapped in the Academy’s Eroge",
+  "numero": 30,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/586959/capitulo-30/page-008-1f90cc7d.webp",
+   "rosto": true,
+   "nota": 19.978945847557068,
+   "fofura": 0.6194931773879142,
+   "y": 0.6544868199663488,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/586959/capitulo-30/page-008-1f90cc7d.webp",
+   "rosto": true,
+   "nota": 19.978945847557068,
+   "fofura": 0.6194931773879142,
+   "y": 0.6544868199663488,
+   "fx": 0.8511904761904764,
+   "fy": 0.5,
+   "zoom": 0.72
+  },
+  "seg": 11.6
+ },
+ {
+  "n": 3,
+  "obra": "Trapped in the Academy’s Eroge",
+  "numero": 102,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/586959/capitulo-102/page-005-df12ac2c.webp",
+   "rosto": true,
+   "nota": 18.328781291073156,
+   "fofura": 0.7559454191033138,
+   "y": 0.3015358361774744,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/586959/capitulo-102/page-017-d462d374.webp",
+   "rosto": true,
+   "nota": 19.057130191796663,
+   "fofura": 0.65,
+   "y": 0.31632080762759396,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "seg": 11.4
+ },
+ {
+  "n": 4,
+  "obra": "Loli Succubus o Ijimeru Yuri Hentai Joshikousei",
+  "numero": 1,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/586956/capitulo-1/page-007-53c19d22.webp",
+   "rosto": true,
+   "nota": 16.958405472898225,
+   "fofura": 0.4,
+   "y": 0.0,
+   "fx": 0.09798994974874377,
+   "fy": 0.02512562814070367,
+   "zoom": 0.7346666666666666
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/586956/capitulo-1/page-007-53c19d22.webp",
+   "rosto": true,
+   "nota": 16.34367636362366,
+   "fofura": 0.4,
+   "y": 0.0,
+   "fx": 0.25702353834472286,
+   "fy": 0.20463173880030366,
+   "zoom": 0.5609999999999999
+  },
+  "seg": 18.5
+ },
+ {
+  "n": 5,
+  "obra": "Shinkon dakedo Captain no Kanojo to wa Mada Yarenai",
+  "numero": 6.5,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581233/capitulo-6-5/page-001-25e0497f.jpg",
+   "y": 0.5,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0,
+   "rosto": false,
+   "fofura": 0.0,
+   "nota": 3.1416741638540246
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581233/capitulo-6-5/page-001-25e0497f.jpg",
+   "y": 0.5,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0,
+   "rosto": false,
+   "fofura": 0.0,
+   "nota": 3.1416741638540246
+  },
+  "seg": 1.9
+ },
+ {
+  "n": 6,
+  "obra": "Shinkon dakedo Captain no Kanojo to wa Mada Yarenai",
+  "numero": 3.2,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581233/capitulo-3-2/page-002-dec6cd88.jpg",
+   "rosto": true,
+   "nota": 15.591645365025977,
+   "fofura": 0.31620553359683795,
+   "y": 0.0,
+   "fx": 0.8552330022918259,
+   "fy": 0.3323147440794501,
+   "zoom": 0.5636666666666666
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581233/capitulo-3-2/page-008-5292cabc.jpg",
+   "rosto": true,
+   "nota": 15.454462193954946,
+   "fofura": 0.0,
+   "y": 0.0,
+   "fx": 0.1620847651775487,
+   "fy": 0.1550973654066438,
+   "zoom": 0.418
+  },
+  "seg": 4.2
+ },
+ {
+  "n": 7,
+  "obra": "A Mulher Casada do Meu Trabalho de Meio Período, Akiyama-san",
+  "numero": 2,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/551770/page-027-8af778f7e702.webp",
+   "rosto": true,
+   "nota": 15.110791033553006,
+   "fofura": 0.27417027417027423,
+   "y": 0.21747967479674796,
+   "fx": 0.3030690537084399,
+   "fy": 0.5,
+   "zoom": 0.34833333333333333
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/551770/page-020-db4ff3f1b397.webp",
+   "rosto": true,
+   "nota": 14.593813579167426,
+   "fofura": 0.2729044834307992,
+   "y": 0.8612357723577235,
+   "fx": 0.3125594595674941,
+   "fy": 0.5,
+   "zoom": 0.33287999999999995
+  },
+  "seg": 16.7
+ },
+ {
+  "n": 8,
+  "obra": "A Mulher Casada do Meu Trabalho de Meio Período, Akiyama-san",
+  "numero": 1,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/551769/page-038-6a78f613035e.webp",
+   "rosto": true,
+   "nota": 15.70337973020619,
+   "fofura": 0.17543859649122806,
+   "y": 1.0,
+   "fx": 0.18800000000000006,
+   "fy": 0.8879999999999998,
+   "zoom": 0.7916666666666666
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/551769/page-038-6a78f613035e.webp",
+   "rosto": true,
+   "nota": 15.70337973020619,
+   "fofura": 0.17543859649122806,
+   "y": 1.0,
+   "fx": 0.3488372093023256,
+   "fy": 0.6879844961240309,
+   "zoom": 0.57
+  },
+  "seg": 17.2
+ },
+ {
+  "n": 9,
+  "obra": "Son of Nam",
+  "numero": 62,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/590334/capitulo-62/page-042-abb98239.webp",
+   "y": 0.29296875,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0,
+   "rosto": false,
+   "fofura": 0.0,
+   "nota": 7.786609611270515
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/590334/capitulo-62/page-075-2f594adb.webp",
+   "rosto": true,
+   "nota": 18.92592015772084,
+   "fofura": 0.6526315789473685,
+   "y": 0.81328125,
+   "fx": 0.6248439450686641,
+   "fy": 0.5,
+   "zoom": 0.8397999999999999
+  },
+  "seg": 16.1
+ },
+ {
+  "n": 10,
+  "obra": "Son of Nam",
+  "numero": 31,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/590334/capitulo-31/page-031-586d24ef.webp",
+   "rosto": true,
+   "nota": 18.57615556677404,
+   "fofura": 0.7166666666666667,
+   "y": 1.0,
+   "fx": 0.7403846153846152,
+   "fy": 0.5528846153846152,
+   "zoom": 0.8613333333333333
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/590334/capitulo-31/page-031-586d24ef.webp",
+   "rosto": true,
+   "nota": 18.57615556677404,
+   "fofura": 0.7166666666666667,
+   "y": 1.0,
+   "fx": 0.6189060642092746,
+   "fy": 0.6195005945303214,
+   "zoom": 0.7196666666666667
+  },
+  "seg": 8.5
+ },
+ {
+  "n": 11,
+  "obra": "Teisou Gyakuten Sekai de Tanomeba Yareru to Uwasa no Ore",
+  "numero": 6,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581909/capitulo-6/page-009-13beb611.jpg",
+   "rosto": true,
+   "nota": 16.676698002401153,
+   "fofura": 0.4,
+   "y": 1.0,
+   "fx": 0.0,
+   "fy": 1.0,
+   "zoom": 0.7726666666666666
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581909/capitulo-6/page-008-911f6e9b.jpg",
+   "rosto": true,
+   "nota": 16.19979558650543,
+   "fofura": 0.4,
+   "y": 0.3870229007633587,
+   "fx": 0.9999999999999999,
+   "fy": 0.5,
+   "zoom": 0.57
+  },
+  "seg": 10.8
+ },
+ {
+  "n": 12,
+  "obra": "Teisou Gyakuten Sekai de Tanomeba Yareru to Uwasa no Ore",
+  "numero": 5,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581909/capitulo-5/page-005-1ac3b2a9.jpg",
+   "rosto": true,
+   "nota": 16.218001432494184,
+   "fofura": 0.4,
+   "y": 0.2332061068702291,
+   "fx": 0.9703135423615743,
+   "fy": 0.5,
+   "zoom": 0.5003333333333333
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/581909/capitulo-5/page-005-1ac3b2a9.jpg",
+   "rosto": true,
+   "nota": 16.325166889619158,
+   "fofura": 0.4,
+   "y": 0.24160305343511454,
+   "fx": 0.8956844772125594,
+   "fy": 0.5,
+   "zoom": 0.4145166666666666
+  },
+  "seg": 16.3
+ },
+ {
+  "n": 13,
+  "obra": "Juujika no Rokunin",
+  "numero": 158,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/566767/page-013-925a2c38b053.webp",
+   "rosto": true,
+   "nota": 16.55178642683996,
+   "fofura": 0.2777777777777778,
+   "y": 0.9412213740458016,
+   "fx": 1.0,
+   "fy": 0.5,
+   "zoom": 0.5953333333333333
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/566767/page-006-3cbfe7319133.webp",
+   "rosto": true,
+   "nota": 15.300680396042713,
+   "fofura": 0.13175230566534915,
+   "y": 0.0,
+   "fx": 0.5870967741935483,
+   "fy": 0.17741935483870966,
+   "zoom": 0.38
+  },
+  "seg": 9.4
+ },
+ {
+  "n": 14,
+  "obra": "Juujika no Rokunin",
+  "numero": 161,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/566770/page-002-bbbcb5d9e04d.webp",
+   "rosto": true,
+   "nota": 17.37239041413604,
+   "fofura": 0.6303030303030303,
+   "y": 0.02125984251968495,
+   "fx": 0.7415812591508052,
+   "fy": 0.5,
+   "zoom": 0.5446666666666666
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/566770/page-002-bbbcb5d9e04d.webp",
+   "rosto": true,
+   "nota": 17.37239041413604,
+   "fofura": 0.6303030303030303,
+   "y": 0.02125984251968495,
+   "fx": 0.7415812591508052,
+   "fy": 0.5,
+   "zoom": 0.5446666666666666
+  },
+  "seg": 11.7
+ },
+ {
+  "n": 15,
+  "obra": "Kaifuku Jutsushi no Yarinaoshi",
+  "numero": 31.2,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/567724/page-016-43bb0239a3ef.webp",
+   "rosto": true,
+   "nota": 16.73985425595633,
+   "fofura": 0.4,
+   "y": 0.2875999999999999,
+   "fx": 0.7557041699449252,
+   "fy": 0.5,
+   "zoom": 0.5763333333333334
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/567724/page-016-43bb0239a3ef.webp",
+   "rosto": true,
+   "nota": 16.495299592022718,
+   "fofura": 0.4,
+   "y": 0.42591999999999985,
+   "fx": 0.6196695515342252,
+   "fy": 0.5,
+   "zoom": 0.5763333333333334
+  },
+  "seg": 9.6
+ },
+ {
+  "n": 16,
+  "obra": "Kaifuku Jutsushi no Yarinaoshi",
+  "numero": 7.1,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/567670/page-007-c3435c5a6b4b.webp",
+   "rosto": true,
+   "nota": 14.279586882084006,
+   "fofura": 0.2,
+   "y": 0.0,
+   "fx": 0.0,
+   "fy": 0.014475969889982674,
+   "zoom": 0.42433333333333334
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/567670/page-008-f822fbc05871.webp",
+   "rosto": true,
+   "nota": 14.373813996392023,
+   "fofura": 0.1652892561983471,
+   "y": 0.0,
+   "fx": 0.8805215540180946,
+   "fy": 0.08360830228845126,
+   "zoom": 0.37366666666666665
+  },
+  "seg": 11.6
+ },
+ {
+  "n": 17,
+  "obra": "Majo Taisen – 32-nin no Isai no Majo wa Koroshiau",
+  "numero": 9,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/571960/page-002-c7ff8dbd7780.webp",
+   "rosto": true,
+   "nota": 16.94995863195604,
+   "fofura": 0.16806526806526806,
+   "y": 0.44399999999999995,
+   "fx": 0.7049180327868853,
+   "fy": 0.5,
+   "zoom": 0.43066666666666664
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/571960/page-002-c7ff8dbd7780.webp",
+   "rosto": true,
+   "nota": 16.94995863195604,
+   "fofura": 0.16806526806526806,
+   "y": 0.44399999999999995,
+   "fx": 0.7049180327868853,
+   "fy": 0.5,
+   "zoom": 0.43066666666666664
+  },
+  "seg": 12.8
+ },
+ {
+  "n": 18,
+  "obra": "Majo Taisen – 32-nin no Isai no Majo wa Koroshiau",
+  "numero": 14,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/571965/page-030-4eb0897399c3.webp",
+   "rosto": true,
+   "nota": 15.93305193754469,
+   "fofura": 0.4,
+   "y": 1.0,
+   "fx": 0.04114860864416815,
+   "fy": 1.0,
+   "zoom": 0.437
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/571965/page-002-311765eccee3.webp",
+   "rosto": true,
+   "nota": 17.75942412268416,
+   "fofura": 0.4494897374154341,
+   "y": 1.0,
+   "fx": 0.5064267352185089,
+   "fy": 0.7005141388174807,
+   "zoom": 0.48133333333333334
+  },
+  "seg": 17.5
+ },
+ {
+  "n": 19,
+  "obra": "Tears on a Withered Flower",
+  "numero": 126,
+  "antiga": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/527514/capitulo-126/page-004-78b0cfd1.webp",
+   "rosto": true,
+   "nota": 15.887619619181095,
+   "fofura": 0.0,
+   "y": 0.11894697112662765,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/527514/capitulo-126/page-004-78b0cfd1.webp",
+   "rosto": true,
+   "nota": 15.887619619181095,
+   "fofura": 0.0,
+   "y": 0.11894697112662765,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "seg": 9.6
+ },
+ {
+  "n": 20,
+  "obra": "Tears on a Withered Flower",
+  "numero": 36,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/527551/page-028-c5e749daf467.webp",
+   "rosto": true,
+   "nota": 15.15980555466831,
+   "fofura": 0.0,
+   "y": 0.6753242074927953,
+   "fx": 0.4089165867689357,
+   "fy": 0.5,
+   "zoom": 0.6523333333333333
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/527551/page-031-c68fb2db5630.webp",
+   "rosto": true,
+   "nota": 15.366241317584727,
+   "fofura": 0.0,
+   "y": 1.0,
+   "fx": 0.42621222768798317,
+   "fy": 0.9170765987350662,
+   "zoom": 0.5256666666666666
+  },
+  "seg": 22.2
+ },
+ {
+  "n": 21,
+  "obra": "Isekai Meikyuu de Harem Wo",
+  "numero": 88,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/577075/page-006-0a2cb75f3f9e.webp",
+   "rosto": true,
+   "nota": 14.320406434899187,
+   "fofura": 0.01763668430335097,
+   "y": 0.0,
+   "fx": 0.5514839491217444,
+   "fy": 0.2210781344639613,
+   "zoom": 0.44966666666666666
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/577075/page-006-0a2cb75f3f9e.webp",
+   "rosto": true,
+   "nota": 12.913855474645803,
+   "fofura": 0.022222222222222227,
+   "y": 0.0,
+   "fx": 0.5492182976259409,
+   "fy": 0.2345107122177186,
+   "zoom": 0.42433333333333334
+  },
+  "seg": 2.9
+ },
+ {
+  "n": 22,
+  "obra": "Isekai Meikyuu de Harem Wo",
+  "numero": 45,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/577032/page-010-6f0bad432616.webp",
+   "rosto": true,
+   "nota": 16.56651158035498,
+   "fofura": 0.13774104683195595,
+   "y": 0.0,
+   "fx": 0.0,
+   "fy": 0.0,
+   "zoom": 0.7473333333333333
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/577032/page-012-4c2d880f5455.webp",
+   "rosto": true,
+   "nota": 16.497649518586982,
+   "fofura": 0.27272727272727276,
+   "y": 1.0,
+   "fx": 0.7199615067363211,
+   "fy": 0.7148748968930436,
+   "zoom": 0.3938333333333333
+  },
+  "seg": 8.3
+ },
+ {
+  "n": 23,
+  "obra": "MILF Exchange Plan",
+  "numero": 61,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/553462/page-015-f9c5002f8845.webp",
+   "rosto": true,
+   "nota": 19.612835081213195,
+   "fofura": 0.7104938271604938,
+   "y": 0.7092882991556092,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/553462/page-008-23b1bab86e60.webp",
+   "rosto": true,
+   "nota": 19.717232471022175,
+   "fofura": 0.5369223712876964,
+   "y": 0.050148367952522255,
+   "fx": 1.0,
+   "fy": 0.5,
+   "zoom": 0.72
+  },
+  "seg": 10.1
+ },
+ {
+  "n": 24,
+  "obra": "MILF Exchange Plan",
+  "numero": 58,
+  "antiga": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/553459/page-012-b992a70a4e62.webp",
+   "rosto": true,
+   "nota": 17.628636011063783,
+   "fofura": 0.10416666666666666,
+   "y": 0.016623376623376637,
+   "fx": 0.5,
+   "fy": 0.5,
+   "zoom": 1.0
+  },
+  "nova": {
+   "url": "https://livre.xn--c5wx58dnej.online/mui/slimeread/553459/page-012-b992a70a4e62.webp",
+   "rosto": true,
+   "nota": 17.524686468034705,
+   "fofura": 0.08771929824561403,
+   "y": 0.01740259740259741,
+   "fx": 0.6666666666666665,
+   "fy": 0.5,
+   "zoom": 0.72
+  },
+  "seg": 10.8
+ }
+]
