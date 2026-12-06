@@ -2343,7 +2343,7 @@ async function escolherCapaCapitulo(c) {
           for (const r of Rostos.rostosDaPagina(p)) {
             const item = { url: c.paginas[i], pagina: i + 1, nota: r.nota, ...Rostos.enquadrar(p.w, p.h, r) };
             // miniatura do retrato achado (o mesmo recorte que vai para o app)
-            const q = Rostos.recorte(p.w, p.h, r);
+            const q = r.recorte || Rostos.recorte(p.w, p.h, r);
             const mini = document.createElement('canvas'); mini.width = mini.height = 96;
             mini.getContext('2d').drawImage(p.canvas, q.rx0, q.ry0, q.lado, Math.min(q.lado, p.h - q.ry0), 0, 0, 96, 96);
             const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rosto-achado'; bt.title = `Página ${i + 1} · nota ${r.nota.toFixed(1)}`;

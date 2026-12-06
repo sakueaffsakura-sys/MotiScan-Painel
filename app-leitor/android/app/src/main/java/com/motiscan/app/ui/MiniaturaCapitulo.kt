@@ -147,7 +147,85 @@ object Miniaturas {
     }
 
     /** Nota de retrato (igual ao servidor e ao painel): close grande, detecção firme, nitidez, pele com cor, olhos; balão/margem e falso rosto perdem. */
-    private fun avaliarRosto(px: IntArray, w: Int, h: Int, r: DetectorRostos.Rosto, lisas: BooleanArray): Double {
+    /** Nota de retrato + o quadrado escolhido [lado, rx0, ry0]. */
+    private class Avaliacao(val nota: Double, val q: DoubleArray)
+
+    /** Do quadrado: [branco em volta do rosto, tela preta, brilho médio, texto (traço escuro colado em branco puro, fora do rosto), calha]. */
+    private fun medidasRecorte(px: IntArray, w: Int, h: Int, lisas: BooleanArray, r: DetectorRostos.Rosto, lc: Double, rx0: Double, ry0: Double): DoubleArray {
+        val sc = max(1, lc.toInt() / 30)
+        var branco = 0; var fora = 0; var preto = 0; var m = 0; var somaL = 0.0
+        var yy = ry0.toInt()
+        while (yy < (ry0 + lc).toInt()) {
+            if (yy >= 0 && yy + sc < h) {
+                var xx = rx0.toInt()
+                while (xx < (rx0 + lc).toInt()) {
+                    if (xx >= 0 && xx + sc < w) {
+                        val l = lum(px[yy * w + xx])
+                        if (!(yy >= r.y && yy < r.y + r.lado && xx >= r.x && xx < r.x + r.lado)) { fora++; if (l > 235) branco++ }
+                        if (l < 18) preto++
+                        somaL += l
+                        m++
+                    }
+                    xx += sc
+                }
+            }
+            yy += sc
+        }
+        var texto = 0.0
+        val s3 = max(1, lc.toInt() / 90)
+        val ys3 = ArrayList<Int>(); val xs3 = ArrayList<Int>()
+        var t = ry0.toInt(); while (t < (ry0 + lc).toInt()) { if (t >= 0 && t + s3 < h) ys3 += t; t += s3 }
+        t = rx0.toInt(); while (t < (rx0 + lc).toInt()) { if (t >= 0 && t + s3 < w) xs3 += t; t += s3 }
+        val nw = xs3.size; val nh = ys3.size
+        if (nw > 2 && nh > 2) {
+            val L = DoubleArray(nw * nh) { lum(px[ys3[it / nw] * w + xs3[it % nw]]) }
+            var c = 0
+            for (a in 0 until nh) for (b in 0 until nw) {
+                if (L[a * nw + b] >= 80) continue
+                val y3 = ys3[a]; val x3 = xs3[b]
+                if (y3 >= r.y && y3 < r.y + r.lado && x3 >= r.x && x3 < r.x + r.lado) continue
+                if ((b > 0 && L[a * nw + b - 1] > 238) || (b < nw - 1 && L[a * nw + b + 1] > 238) ||
+                    (a > 0 && L[(a - 1) * nw + b] > 238) || (a < nh - 1 && L[(a + 1) * nw + b] > 238)) c++
+            }
+            texto = c.toDouble() / (nw * nh)
+        }
+        val yi0 = max(0.0, ry0).toInt(); val yi1 = minOf(h.toDouble(), ry0 + lc).toInt()
+        val calha = if (yi1 > yi0) (yi0 until yi1).count { lisas[it] }.toDouble() / (yi1 - yi0) else 0.0
+        return doubleArrayOf(if (fora > 0) branco.toDouble() / fora else 0.0, if (m > 0) preto.toDouble() / m else 0.0,
+            if (m > 0) somaL / m else 128.0, texto, calha)
+    }
+
+    private class Recorte(val lado: Double, val rx0: Double, val ry0: Double, val mr: DoubleArray)
+    private val DESLOCAS = doubleArrayOf(-0.2, -0.1, 0.0, 0.1, 0.2)
+    private val TAMANHOS = doubleArrayOf(1.0, 0.85, 0.72)
+
+    /** O melhor quadrado em volta do rosto (igual ao servidor): desloca até 20% e aproxima (85%, 72%), rosto inteiro dentro, sem sair do quadrinho. */
+    private fun escolherRecorte(px: IntArray, w: Int, h: Int, lisas: BooleanArray, r: DetectorRostos.Rosto, quadro: IntArray): Recorte {
+        val base = recorte(w, h, r, quadro)[0]
+        val fx = r.x + r.lado / 2.0; val fy = r.y + r.lado * 0.45
+        val t = quadro[0].toDouble(); val b = quadro[1].toDouble()
+        var melhor: Recorte? = null; var melhorCusto = Double.MAX_VALUE
+        for (k in TAMANHOS) {
+            val lc = base * k
+            if (k < 1.0 && (lc < minOf(r.lado * 1.25, w.toDouble()) || lc < w * 0.3)) continue
+            for (dy in DESLOCAS) for (dx in DESLOCAS) {
+                val cx = fx + dx * lc; var cy = fy + dy * lc
+                if (lc <= b - t) cy = cy.coerceIn(t + lc / 2, b - lc / 2)
+                val rx0 = (cx - lc / 2).coerceIn(0.0, max(0.0, w - lc))
+                val ry0 = (cy - lc / 2).coerceIn(0.0, max(0.0, h - lc))
+                if (lc >= r.lado && (rx0 > r.x + 0.5 || rx0 + lc < r.x + r.lado - 0.5 || ry0 > r.y + 0.5 || ry0 + lc < r.y + r.lado - 0.5)) continue
+                val mr = medidasRecorte(px, w, h, lisas, r, lc, rx0, ry0)
+                val dxc = fx - (rx0 + lc / 2); val dyc = fy - (ry0 + lc / 2)
+                val custo = 3.0 * max(0.0, mr[0] - 0.2) + 30.0 * mr[3] + 4.0 * mr[4] + 2.0 * sqrt(dxc * dxc + dyc * dyc) / lc + 0.6 * (1.0 - k)
+                if (custo < melhorCusto - 1e-9) { melhorCusto = custo; melhor = Recorte(lc, rx0, ry0, mr) }
+            }
+        }
+        if (melhor != null) return melhor
+        val q = recorte(w, h, r, quadro)
+        return Recorte(q[0], q[1], q[2], medidasRecorte(px, w, h, lisas, r, q[0], q[1], q[2]))
+    }
+
+    private fun avaliarRosto(px: IntArray, w: Int, h: Int, r: DetectorRostos.Rosto, lisas: BooleanArray): Avaliacao {
         val s = max(1, r.lado / 24)
         var n = 0; var det = 0.0; var pele = 0; var faixaN = 0; var marca = 0; var bochN = 0; var rosa = 0; var brilhoN = 0; var neutro = 0
         val fy0 = r.y + r.lado * 0.25; val fy1 = r.y + r.lado * 0.62; val fx0 = r.x + r.lado * 0.12; val fx1 = r.x + r.lado * 0.88
@@ -184,59 +262,16 @@ object Miniaturas {
             }
             y += s
         }
-        if (n == 0) return Double.NEGATIVE_INFINITY
+        if (n == 0) return Avaliacao(Double.NEGATIVE_INFINITY, doubleArrayOf(0.0, 0.0, 0.0))
         val detalhe = det / n; val fPele = pele.toDouble() / n; val olhos = marca.toDouble() / max(1, faixaN)
         // expressão fofa (0 a 1): bochechas coradas + olhos grandes e brilhantes
         val fofura = 0.6 * minOf(1.0, rosa.toDouble() / max(1, bochN) / 0.12) + 0.4 * minOf(1.0, brilhoN.toDouble() / max(1, faixaN) / 0.12)
-        val quadro = quadroDoRosto(lisas, r)
-        val q = recorte(w, h, r, quadro); val lc = q[0]; val sc = max(1, lc.toInt() / 30)
-        // recorte final: branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
-        var branco = 0; var fora = 0; var preto = 0; var m = 0; var somaL = 0.0
-        var yy = q[2].toInt()
-        while (yy < (q[2] + lc).toInt()) {
-            if (yy >= 0 && yy + sc < h) {
-                var xx = q[1].toInt()
-                while (xx < (q[1] + lc).toInt()) {
-                    if (xx >= 0 && xx + sc < w) {
-                        val l = lum(px[yy * w + xx])
-                        if (!(yy >= r.y && yy < r.y + r.lado && xx >= r.x && xx < r.x + r.lado)) { fora++; if (l > 235) branco++ }
-                        if (l < 18) preto++
-                        somaL += l
-                        m++
-                    }
-                    xx += sc
-                }
-            }
-            yy += sc
-        }
-        // texto: traço escuro com branco puro ao lado (letras dentro de balão), fora do rosto
-        var texto = 0.0
-        run {
-            val s3 = max(1, lc.toInt() / 90)
-            val ys3 = ArrayList<Int>(); val xs3 = ArrayList<Int>()
-            var t = q[2].toInt(); while (t < (q[2] + lc).toInt()) { if (t >= 0 && t + s3 < h) ys3 += t; t += s3 }
-            t = q[1].toInt(); while (t < (q[1] + lc).toInt()) { if (t >= 0 && t + s3 < w) xs3 += t; t += s3 }
-            val nw = xs3.size; val nh = ys3.size
-            if (nw > 2 && nh > 2) {
-                val L = DoubleArray(nw * nh) { lum(px[ys3[it / nw] * w + xs3[it % nw]]) }
-                var c = 0
-                for (a in 0 until nh) for (b in 0 until nw) {
-                    if (L[a * nw + b] >= 80) continue
-                    val yy3 = ys3[a]; val xx3 = xs3[b]
-                    if (yy3 >= r.y && yy3 < r.y + r.lado && xx3 >= r.x && xx3 < r.x + r.lado) continue
-                    if ((b > 0 && L[a * nw + b - 1] > 238) || (b < nw - 1 && L[a * nw + b + 1] > 238) ||
-                        (a > 0 && L[(a - 1) * nw + b] > 238) || (a < nh - 1 && L[(a + 1) * nw + b] > 238)) c++
-                }
-                texto = c.toDouble() / (nw * nh)
-            }
-        }
-        val yi0 = max(0.0, q[2]).toInt(); val yi1 = minOf(h.toDouble(), q[2] + lc).toInt()
-        val calha = if (yi1 > yi0) (yi0 until yi1).count { lisas[it] }.toDouble() / (yi1 - yi0) else 0.0
+        // recorte final: o melhor quadrado em volta do rosto (dentro do quadrinho, longe de balão, texto e margem)
+        val esc = escolherRecorte(px, w, h, lisas, r, quadroDoRosto(lisas, r))
+        val mr = esc.mr
+        val fb = mr[0]; val fp = mr[1]; val media = mr[2]; val texto = mr[3]; val calha = mr[4]
         val balao = neutro.toDouble() / n
         val cortado = r.y <= 1 || r.y + r.lado >= h - 1
-        val fb = if (fora > 0) branco.toDouble() / fora else 0.0
-        val fp = if (m > 0) preto.toDouble() / m else 0.0
-        val media = if (m > 0) somaL / m else 128.0
         val rel = r.lado.toDouble() / w
         // olhos abertos e marcados valem mais que fechados; escuro demais na faixa é fundo, não olho
         val nOlhos = if (olhos <= 0.5) minOf(1.0, olhos / 0.3) else max(0.0, 1.0 - (olhos - 0.5) * 3.0)
@@ -250,7 +285,7 @@ object Miniaturas {
         // 3.5: as melhores partes — sem balão no rosto, sem texto, sem pedaço de outro quadrinho, rosto inteiro
         nota -= 6.0 * max(0.0, balao - 0.08) + 30.0 * max(0.0, texto - 0.012) + 4.0 * max(0.0, calha - 0.06)
         if (cortado) nota -= 2.0
-        return nota
+        return Avaliacao(nota, doubleArrayOf(esc.lado, esc.rx0, esc.ry0))
     }
 
     private suspend fun analisar(ctx: Context, url: String): Escolha? {
@@ -287,10 +322,11 @@ object Miniaturas {
             for (c in todas.sortedByDescending { it.vizinhos }) if (rostos.all { iou(c, it) < 0.35 }) rostos += c
             val lisas = calhas(px, w, h)
             val notas = rostos.associateWith { avaliarRosto(px, w, h, it, lisas) }
-            val melhor = rostos.maxByOrNull { notas.getValue(it) }
+            val melhor = rostos.maxByOrNull { notas.getValue(it).nota }
             if (melhor != null) {
-                // retrato: rosto no CENTRO do quadrado (o app amplia em volta da origem fx,fy), dentro do quadrinho
-                val q = recorte(w, h, melhor, quadroDoRosto(lisas, melhor))
+                // retrato: o quadrado escolhido (o app amplia em volta da origem fx,fy)
+                val e = notas.getValue(melhor).q
+                val q = doubleArrayOf(e[0], e[1], e[2], e[1] + e[0] / 2, e[2] + e[0] / 2)
                 val zoom = (q[0] / w).coerceIn(0.3, 1.0)
                 val topo = (q[4] - w / 2.0).coerceIn(0.0, max(0.0, (h - w).toDouble()))
                 var fx = 0.5; var fy = 0.5
@@ -300,7 +336,7 @@ object Miniaturas {
                 }
                 return Escolha(
                     url, y = (topo / max(1, h - w)).toFloat(), fx = fx.toFloat(), fy = fy.toFloat(),
-                    zoom = zoom.toFloat(), rosto = true, nota = notas.getValue(melhor),
+                    zoom = zoom.toFloat(), rosto = true, nota = notas.getValue(melhor).nota,
                 )
             }
         }
