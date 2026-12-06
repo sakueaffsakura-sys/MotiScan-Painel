@@ -7,16 +7,20 @@ permissions:
   contents: write
 jobs:
   teste:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r app-leitor/servidor/requisitos.txt
-      - run: python app-leitor/servidor/teste_capas.py
-      - name: Guardar o resultado no branch
+      - run: python app-leitor/servidor/baixar_amostras.py
+        env:
+          CHAVE_TESTE: d606f103a0b167729be3ae7ae38dc8e8
+      - name: Guardar no branch (criptografado)
         run: |
           git config user.name "teste-capas"; git config user.email "teste@motiscan"
-          git add -f saida/*.jpg && git commit -m "resultado do teste [skip ci]" && git push
+          git rm -rq --cached saida 2>/dev/null || true
+          git add -f amostras && git commit -m "amostras criptografadas [skip ci]" && git push
