@@ -2143,3 +2143,4 @@ body.leve .cc-gira { animation: cc-gira .8s linear infinite !important; }
   .fr-previa { max-width: 280px; margin: 0 auto; }
   .fr-filtros { margin-left: 0; }
 }
+.cc-nucleos { flex-basis: 100%; font-size: .75rem; color: var(--mudo); margin-top: 2px; }

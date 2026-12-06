@@ -28,11 +28,17 @@ const CentralCapas = (() => {
   ];
   const guardado = (k, padrao) => { try { return localStorage.getItem('cc_' + k) ?? padrao; } catch { return padrao; } };
   const guardar = (k, v) => { try { localStorage.setItem('cc_' + k, v); } catch { /* sem storage */ } };
-  const padraoJuntos = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+  // quantos capítulos ao mesmo tempo: até 100. A análise (pesada) usa um trabalhador por núcleo do processador;
+  // os capítulos a mais ficam baixando páginas enquanto isso, então o processador nunca fica parado esperando a internet.
+  const OPCOES_JUNTOS = [1, 2, 4, 6, 8, 12, 16, 24, 50, 100];
+  const NUCLEOS = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
+  const MEMORIA = navigator.deviceMemory || 8; // GB (só o Chrome informa)
+  const MAX_JUNTOS = MEMORIA <= 2 ? 12 : MEMORIA <= 4 ? 24 : 100; // aparelho com pouca memória não aguenta 100 páginas abertas
+  const padraoJuntos = Math.min(MAX_JUNTOS, Math.max(4, NUCLEOS * 2));
 
   const st = {
     rodando: false, parando: false, modo: guardado('modo', 'todas'), obra: Number(guardado('obra', 0)) || null,
-    juntos: Number(guardado('juntos', padraoJuntos)) || padraoJuntos,
+    juntos: Math.min(MAX_JUNTOS, Number(guardado('juntos', padraoJuntos)) || padraoJuntos), analisando: 0,
     feitos: 0, rostos: 0, fofos: 0, falhas: 0, minis: 0, inicio: 0, alvo: 0, ativos: {}, ultimos: [], erro: '',
     sequencia: [], seqIdx: 0, fim: false, resumo: null, obras: [],
   };
@@ -52,7 +58,8 @@ const CentralCapas = (() => {
   async function reabastecer() {
     if (!reabastecendo) reabastecendo = (async () => {
       const obra = st.modo === 'todas' ? null : st.obra;
-      const { data, error } = await sb.rpc('capas_fila_equipe', { p_qtd: 24, p_pular: [...pular], p_obra: obra, p_variado: st.modo === 'todas' });
+      const qtd = Math.min(150, Math.max(24, Math.ceil(st.juntos * 1.5)));
+      const { data, error } = await sb.rpc('capas_fila_equipe', { p_qtd: qtd, p_pular: [...pular], p_obra: obra, p_variado: st.modo === 'todas' });
       if (error) { st.erro = error.message; st.fim = true; return; }
       const novos = (data || []).filter((c) => !pular.has(c.id));
       if (!novos.length) st.fim = true;
@@ -84,13 +91,68 @@ const CentralCapas = (() => {
   // ---------- trabalhadores ----------
   const versaoArquivos = () => (document.querySelector('script[src*="js/app.js"]')?.src.match(/v=(\d+)/) || [])[1] || '';
   const novoWorker = () => new Worker(`js/capas-worker.js?v=${versaoArquivos()}`);
-  function noWorker(w, cap, auth, limite = 240000) {
-    return new Promise((ok, falha) => {
-      const t = setTimeout(() => falha(new Error('demorou demais')), limite);
-      w.onmessage = (e) => { clearTimeout(t); ok(e.data); };
-      w.onerror = (e) => { clearTimeout(t); falha(new Error(e.message || 'erro no trabalhador')); };
-      w.postMessage(cap.capa ? { id: cap.id, capa: cap.capa, auth } : { id: cap.id, paginas: cap.paginas, auth });
-    });
+  /** Trabalhadores de análise (um por núcleo): cada pedido (analisar uma página, fazer uma miniatura) vai para o primeiro livre.
+   *  Na fila, o capítulo que começou antes passa na frente: assim as capas vão ficando prontas uma a uma (e não todas no fim). */
+  function criarAnalise(n) {
+    const livres = [], espera = [], todos = [];
+    const novo = () => { const w = novoWorker(); todos.push(w); return w; };
+    function soltar(w) { const prox = espera.shift(); if (prox) rodar(w, prox); else livres.push(w); }
+    function trocar(w) { w.terminate(); const i = todos.indexOf(w); if (i >= 0) todos.splice(i, 1); soltar(novo()); }
+    function rodar(w, job) {
+      const t = setTimeout(() => { w.onmessage = w.onerror = null; trocar(w); job.falha(new Error('demorou demais')); }, 90000);
+      w.onmessage = (e) => { clearTimeout(t); soltar(w); if (e.data.ok) job.ok(e.data); else job.falha(new Error(e.data.erro || 'erro na análise')); };
+      w.onerror = (e) => { clearTimeout(t); w.onmessage = w.onerror = null; trocar(w); job.falha(new Error(e.message || 'erro no trabalhador')); };
+      w.postMessage(job.msg);
+    }
+    for (let i = 0; i < n; i++) livres.push(novo());
+    return {
+      pedir: (msg, prioridade = 0) => new Promise((ok, falha) => {
+        const job = { msg, ok, falha, prioridade }; const w = livres.pop();
+        if (w) return rodar(w, job);
+        let i = espera.findIndex((j) => j.prioridade > prioridade); if (i < 0) i = espera.length; espera.splice(i, 0, job);
+      }),
+      fechar() { todos.forEach((w) => w.terminate()); todos.length = 0; livres.length = 0; espera.splice(0).forEach((j) => j.falha(new Error('parado'))); },
+    };
+  }
+  /** No máximo n downloads de página ao mesmo tempo (o site das páginas não gosta de enxurrada). */
+  function semaforo(n) {
+    let livres = n; const fila = [];
+    return async (f) => {
+      if (livres > 0) livres--; else await new Promise((ok) => fila.push(ok));
+      try { return await f(); } finally { const prox = fila.shift(); if (prox) prox(); else livres++; }
+    };
+  }
+  async function baixarPagina(url, auth) {
+    try {
+      const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+      if (r.ok) return await r.blob();
+      if (r.status === 404 || r.status === 410) throw Object.assign(new Error(`não consegui abrir a página (${r.status})`), { definitivo: true });
+    } catch (e) { if (e.definitivo) throw e; }
+    // sem CORS ou recusada: pelo proxy da equipe
+    if (!auth?.token) throw new Error('não consegui abrir a página');
+    const r = await fetch(`${auth.base}/functions/v1/imagem-proxy?url=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${auth.token}`, apikey: auth.chave } });
+    if (!r.ok) throw new Error(`não consegui abrir a página (${r.status})`);
+    return r.blob();
+  }
+  /** Melhor retrato do capítulo: baixa 2 páginas à frente e manda cada uma para a análise. null = pausou no meio. */
+  let ordemCap = 0;
+  async function processarCapitulo(cap, auth, { analise, baixa }) {
+    const ordem = Rostos.ordemPaginas(cap.paginas.length); const vez = ++ordemCap;
+    const buscar = (k) => (k < ordem.length ? baixa(() => baixarPagina(cap.paginas[ordem[k]], auth)).then((b) => ({ b }), (e) => ({ e })) : null);
+    const fila2 = [buscar(0), buscar(1)];
+    let melhor = null, blobMelhor = null, vistas = 0; const erros = [];
+    for (let k = 0; k < ordem.length; k++) {
+      if (!st.rodando || st.parando) return null;
+      const atual = await fila2.shift(); fila2.push(buscar(k + 2));
+      if (atual.e) { erros.push(atual.e.message); if (!melhor && erros.length >= 6) break; continue; }
+      vistas++;
+      const { melhor: c } = await analise.pedir({ tipo: 'analisar', blob: atual.b, url: cap.paginas[ordem[k]] }, vez);
+      if (!melhor || c.nota > melhor.nota) { melhor = c; blobMelhor = atual.b; }
+      if (melhor.rosto && vistas >= Rostos.MIN_PAGINAS && melhor.nota >= Rostos.EXCELENTE) break;
+    }
+    let mini = null;
+    if (melhor && blobMelhor) { try { ({ mini } = await analise.pedir({ tipo: 'mini', blob: blobMelhor, melhor }, vez)); } catch (_) { /* sem miniatura */ } }
+    return { ok: !!melhor, melhor, erros, vistas, mini };
   }
   /** Guarda a miniatura (~8 KB) no armazenamento público e devolve o endereço (com ?v= para o app trocar a antiga). */
   async function enviarMiniatura(id, blob) {
@@ -144,8 +206,7 @@ const CentralCapas = (() => {
       await sb.rpc('capas_salvar_equipe', { p_itens: [], p_falhas: [{ id: cap.id, motivo }] });
     }
   }
-  async function trabalhador(n) {
-    let w = novoWorker();
+  async function vaga(n, ctx) {
     try {
       while (st.rodando && !st.parando) {
         const cap = (await proximo()) || (await proximaMini());
@@ -154,13 +215,18 @@ const CentralCapas = (() => {
         let r;
         try {
           const { data: { session } } = await sb.auth.getSession();
-          r = await noWorker(w, cap, { token: session?.access_token, base: SUPABASE_URL, chave: SUPABASE_ANON_KEY });
-        } catch (e) { w.terminate(); w = novoWorker(); r = { ok: false, erro: e.message }; }
+          const auth = { token: session?.access_token, base: SUPABASE_URL, chave: SUPABASE_ANON_KEY };
+          if (cap.capa) {
+            const blob = await ctx.baixa(() => baixarPagina(cap.capa.url, auth));
+            r = { ok: true, ...(await ctx.analise.pedir({ tipo: 'mini', blob, melhor: cap.capa })) };
+          } else r = await processarCapitulo(cap, auth, ctx);
+        } catch (e) { r = { ok: false, erro: e.message }; }
         delete st.ativos[n];
+        if (r === null) break; // pausou no meio do capítulo: ele volta para a fila
         await registrar(cap, r);
         avisar();
       }
-    } finally { w.terminate(); delete st.ativos[n]; }
+    } finally { delete st.ativos[n]; }
   }
 
   async function iniciar(opcoes = {}) {
@@ -184,8 +250,10 @@ const CentralCapas = (() => {
       if (!o) { st.rodando = false; toast('Escolha a obra primeiro.'); avisar(); return; }
     } else st.alvo = st.resumo?.pendentes || 0;
     mostrarPilula();
-    const juntos = Math.min(Math.max(st.juntos, 1), 8);
-    await Promise.all(Array.from({ length: juntos }, (_, n) => trabalhador(n)));
+    const juntos = Math.min(Math.max(st.juntos, 1), MAX_JUNTOS);
+    st.analisando = Math.min(juntos, NUCLEOS);
+    const ctx = { analise: criarAnalise(st.analisando), baixa: semaforo(Math.min(16, Math.max(2, juntos * 2))) };
+    try { await Promise.all(Array.from({ length: juntos }, (_, n) => vaga(n, ctx))); } finally { ctx.analise.fechar(); }
     const parou = st.parando;
     st.rodando = false; st.parando = false; avisar();
     toast(parou ? `Central de capas pausada: ${st.feitos} capa(s) feitas.`
@@ -239,7 +307,9 @@ const CentralCapas = (() => {
       <div class="cc-controles">
         <div class="cc-modos">${MODOS.map(([k, n, ic]) => `<button type="button" class="chip-per" data-ccmodo="${k}"><i data-lucide="${ic}"></i> ${n}</button>`).join('')}</div>
         <select id="cc-obra" class="cc-obra" hidden><option value="">Carregando obras…</option></select>
-        <div class="cc-juntos"><span>Ao mesmo tempo</span>${[1, 2, 3, 4, 6].map((n) => `<button type="button" class="chip-per" data-ccjuntos="${n}">${n}</button>`).join('')}</div>
+        <div class="cc-juntos"><span>Capítulos ao mesmo tempo</span>${OPCOES_JUNTOS.map((n) => `<button type="button" class="chip-per" data-ccjuntos="${n}"
+          ${n > MAX_JUNTOS ? `disabled title="Este aparelho tem pouca memória para ${n} de uma vez"` : ''}>${n}</button>`).join('')}
+          <small class="cc-nucleos">Análise em ${NUCLEOS} núcleo(s) do processador</small></div>
         <button type="button" class="btn btn-primario cc-iniciar" id="cc-iniciar"></button>
       </div>
       <div class="cc-status" id="cc-status"></div>
@@ -267,7 +337,7 @@ const CentralCapas = (() => {
         <div><b>${(r.equipe || 0).toLocaleString('pt-BR')}</b><small>✋ da equipe</small></div>` : '<div class="esqueleto"><i></i><i></i></div>';
       // controles
       caixa.querySelectorAll('[data-ccmodo]').forEach((b) => { b.classList.toggle('sel', b.dataset.ccmodo === st.modo); b.disabled = st.rodando; });
-      caixa.querySelectorAll('[data-ccjuntos]').forEach((b) => { b.classList.toggle('sel', Number(b.dataset.ccjuntos) === st.juntos); b.disabled = st.rodando; });
+      caixa.querySelectorAll('[data-ccjuntos]').forEach((b) => { b.classList.toggle('sel', Number(b.dataset.ccjuntos) === st.juntos); b.disabled = st.rodando || Number(b.dataset.ccjuntos) > MAX_JUNTOS; });
       const sel = caixa.querySelector('#cc-obra');
       sel.hidden = st.modo !== 'obra'; sel.disabled = st.rodando;
       if (st.obras.length && sel.dataset.pronto !== String(st.obras.length)) {
@@ -286,7 +356,8 @@ const CentralCapas = (() => {
           ${st.falhas ? `<span>⚠️ ${st.falhas} com problema</span>` : ''}<span>⚡ ${n.vel ? n.vel.toFixed(1) : '…'} por min</span>
           <span>⏳ faltam ${n.resta.toLocaleString('pt-BR')} · ~${n.eta}</span></div>
         ${st.modo === 'sequencia' && st.sequencia[st.seqIdx] ? `<p class="cc-agora">Obra ${st.seqIdx + 1} de ${st.sequencia.length}: <b>${esc(st.sequencia[st.seqIdx].titulo)}</b></p>` : ''}
-        <div class="cc-ativos">${ativos.map((a) => `<span><i class="cc-gira"></i> ${esc(a.titulo || 'obra')} · cap. ${esc(a.numero)}</span>`).join('') || '<span>Buscando a fila…</span>'}</div>`
+        <p class="cc-agora">${ativos.length} capítulo(s) em andamento · análise em ${st.analisando || 1} núcleo(s)</p>
+        <div class="cc-ativos">${ativos.slice(0, 10).map((a) => `<span><i class="cc-gira"></i> ${esc(a.titulo || 'obra')} · cap. ${esc(a.numero)}</span>`).join('') || '<span>Buscando a fila…</span>'}${ativos.length > 10 ? `<span>+${ativos.length - 10}</span>` : ''}</div>`
         : (st.erro ? `<p class="vazio">Erro: ${esc(st.erro)}</p>` : '');
       // últimas capas (desta rodada; sem rodada, as últimas salvas no banco)
       const ult = st.ultimos.length ? st.ultimos : (r?.ultimas || []);

@@ -76,6 +76,17 @@ async function capitulo({ id, paginas, auth }) {
   return { id, melhor, erros, vistas, mini };
 }
 
+/** Uma página já baixada (a Central baixa na página principal e reparte a análise entre os trabalhadores). */
+async function analisarBlob({ blob, url }) {
+  const bmp = await createImageBitmap(blob);
+  try { const c = Rostos.melhorDaPagina(paraAnalise(bmp), url); delete c.face; return { melhor: c }; } finally { bmp.close(); }
+}
+/** Miniatura (~6 KB) do recorte escolhido, de uma página já baixada. */
+async function miniDoBlob({ blob, melhor }) {
+  const bmp = await createImageBitmap(blob);
+  try { return { mini: await Rostos.miniaturaBlob(bmp, melhor) }; } finally { bmp.close(); }
+}
+
 /** Só a miniatura de uma capa que já está escolhida (capas da equipe, por exemplo). */
 async function soMiniatura({ id, capa, auth }) {
   const bmp = await createImageBitmap(await baixar(capa.url, auth));
@@ -87,8 +98,9 @@ self.onmessage = async (e) => {
     carregado = carregado || Rostos.carregar('../assets/lbpcascade_animeface.xml' + (VER ? '?v=' + VER : ''));
     await carregado;
     const d = e.data;
-    self.postMessage({ ok: true, ...(await (d.tipo === 'rostos' ? rostosDaUrl(d) : d.capa ? soMiniatura(d) : capitulo(d))) });
+    const r = d.tipo === 'analisar' ? analisarBlob(d) : d.tipo === 'mini' ? miniDoBlob(d) : d.tipo === 'rostos' ? rostosDaUrl(d) : d.capa ? soMiniatura(d) : capitulo(d);
+    self.postMessage({ ok: true, job: d.job, ...(await r) });
   } catch (err) {
-    self.postMessage({ ok: false, id: e.data?.id, url: e.data?.url, erro: err?.message || String(err) });
+    self.postMessage({ ok: false, job: e.data?.job, id: e.data?.id, url: e.data?.url, erro: err?.message || String(err) });
   }
 };
