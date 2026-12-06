@@ -1,8 +1,6 @@
 name: Teste das capas (temporário)
 on:
   workflow_dispatch:
-  push:
-    branches: [teste-capas]
 permissions:
   contents: write
 jobs:
@@ -16,9 +14,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r app-leitor/servidor/requisitos.txt
-      - run: python app-leitor/servidor/baixar_amostras.py
-        env:
-          CHAVE_TESTE: d606f103a0b167729be3ae7ae38dc8e8
+      - run: echo "teste encerrado"
       - name: Guardar no branch (criptografado)
         run: |
           git config user.name "teste-capas"; git config user.email "teste@motiscan"
