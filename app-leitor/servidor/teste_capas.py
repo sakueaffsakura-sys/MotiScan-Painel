@@ -12,7 +12,8 @@ s.headers.update({'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-A075F) Apple
 cache = {}
 def baixar(url):
     if url not in cache:
-        r = s.get(url, timeout=40); r.raise_for_status()
+        r = s.get('https://hrafsdtarqqtvcqnvukb.supabase.co/functions/v1/teste-imagem', params={'url': url},
+                  headers={'x-teste': '8b0234464152eadd5794bb50da115962'}, timeout=60); r.raise_for_status()
         cache[url] = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
     return cache[url]
 
