@@ -1,6 +1,8 @@
 name: Teste das capas (temporário)
 on:
   workflow_dispatch:
+  push:
+    branches: [teste-capas]
 jobs:
   teste:
     runs-on: ubuntu-latest
