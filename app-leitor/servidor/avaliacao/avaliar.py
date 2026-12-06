@@ -27,11 +27,23 @@ cascata = cv2.CascadeClassifier(os.path.join(os.path.dirname(AQUI), 'lbpcascade_
 cache = {}
 
 
+erros = {}
+
+
 def imagem(url):
     if url not in cache:
-        r = sessao.get(url, timeout=40)
-        r.raise_for_status()
+        for t in range(4):
+            r = sessao.get(url, timeout=40)
+            if r.status_code in (403, 429, 503):
+                erros[r.status_code] = erros.get(r.status_code, 0) + 1
+                time.sleep(2 + 3 * t)
+                continue
+            r.raise_for_status()
+            break
+        else:
+            raise RuntimeError(f'bloqueado {r.status_code}')
         cache[url] = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
+        time.sleep(0.3)
     return cache[url]
 
 
@@ -40,7 +52,8 @@ def capa(mod, paginas):
     for i in mod.ordem_paginas(len(paginas)):
         try:
             img = imagem(paginas[i])
-        except Exception:
+        except Exception as ex:
+            erros[str(ex)[:60]] = erros.get(str(ex)[:60], 0) + 1
             continue
         if img is None:
             continue
@@ -88,7 +101,7 @@ def main():
         cv2.putText(cab, sub, (6, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (180, 220, 255), 1, cv2.LINE_AA)
         linhas.append(np.vstack([cab, linha]))
         rel.append(dict(n=n, obra=c['obra'], numero=c['numero'], antiga=a, nova=b, seg=round(time.time() - t, 1)))
-        print(n, c['obra'][:30], sub, f"{rel[-1]['seg']} s", flush=True)
+        print(n, c['obra'][:30], sub, f"{rel[-1]['seg']} s", erros, flush=True)
     # folhas de 6 capítulos (3 linhas x 2 colunas)
     for f in range(0, len(linhas), 6):
         grupo = linhas[f:f + 6]
