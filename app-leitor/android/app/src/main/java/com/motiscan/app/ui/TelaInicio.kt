@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -200,7 +201,7 @@ fun TelaInicio(nav: NavController) {
     Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         // MANHWA MANGÁ MANHUA YAOI + foto do perfil. As 4 abas cabem inteiras (antes o logo cortava "MANHUA" e escondia "YAOI");
         // em tela muito estreita a fileira rola e some num degradê, sem corte seco.
-        Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 15.dp, end = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val rolagemAbas = androidx.compose.foundation.rememberScrollState()
             LaunchedEffect(vm.tipo) {
                 val i = TIPOS.indexOfFirst { it.first == vm.tipo }
@@ -219,12 +220,18 @@ fun TelaInicio(nav: NavController) {
                     .horizontalScroll(rolagemAbas),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // abas grandes como no modelo (COMIC  MANGA  NOVEL): a escolhida em branco forte, as outras em cinza;
+                // a cor muda com uma transição curta
                 TIPOS.forEachIndexed { i, (k, n) ->
+                    val sel = k == vm.tipo
+                    val cor by androidx.compose.animation.animateColorAsState(
+                        if (sel) (if (k == "yaoi") Color(0xFFB9E0FF) else Color.White) else Color(0xFF8E8A94), tween(220), label = "aba",
+                    )
                     Text(
                         n.uppercase(),
-                        Modifier.padding(end = if (i < TIPOS.lastIndex) 12.dp else 2.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
-                        fontSize = 15.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp, maxLines = 1, softWrap = false,
-                        color = if (k == vm.tipo) (if (k == "yaoi") Color(0xFFB9E0FF) else Color.White) else Inativo,
+                        Modifier.padding(end = if (i < TIPOS.lastIndex) 16.dp else 4.dp).toque { vm.trocarTipo(k); escopo.launch { estadoGrade.scrollToItem(0) } },
+                        fontSize = 19.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, letterSpacing = 0.6.sp,
+                        maxLines = 1, softWrap = false, color = cor,
                     )
                 }
             }
@@ -280,7 +287,7 @@ fun TelaInicio(nav: NavController) {
                 columns = GridCells.Fixed(3),
                 state = estadoGrade,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 48.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 52.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.5.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
@@ -318,25 +325,34 @@ fun TelaInicio(nav: NavController) {
                 item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
             }
             // Gêneros | Novos N  Completos  Em alta — fica parada no topo, por cima das capas
+            // fileira de atalhos como no modelo (Genres | Daily N  Completed  Trending): parada no topo;
+            // quando a tela rola, o fundo fica sólido para o texto não se misturar com as capas
+            val rolou by remember { derivedStateOf { estadoGrade.firstVisibleItemIndex > 0 || estadoGrade.firstVisibleItemScrollOffset > 24 } }
+            val fundoTopo by androidx.compose.animation.core.animateFloatAsState(if (rolou) 1f else 0f, tween(250), label = "fundoTopo")
             Row(
-                Modifier.fillMaxWidth().height(30.dp).background(Brush.verticalGradient(0f to Fundo, 0.35f to Fundo.copy(alpha = 0.6f), 1f to Color.Transparent))
-                    .horizontalScroll(rememberScrollState()).padding(horizontal = 15.dp),
+                Modifier.fillMaxWidth().height(44.dp)
+                    .background(Brush.verticalGradient(0f to Fundo, 0.55f to Fundo.copy(alpha = 0.55f + 0.45f * fundoTopo), 1f to Fundo.copy(alpha = 0.9f * fundoTopo)))
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val sombra = TextStyle(shadow = Shadow(Color(0xCC000000), blurRadius = 6f))
-                Row(Modifier.toque { generos = true }, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_bussola), null, Modifier.size(19.dp), tint = Color.White)
-                    Text(" Gêneros", fontSize = 15.sp, color = Color.White, style = sombra)
+                Row(Modifier.clip(RoundedCornerShape(50)).toque { generos = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_bussola), null, Modifier.size(21.dp), tint = Color.White)
+                    Text("  Gêneros", fontSize = 16.5.sp, color = Color.White, style = sombra)
                 }
-                Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(12.dp).background(Color(0xFF8A858C)))
-                Row(Modifier.padding(start = 8.dp).toque { nav.navigate("lista/novos") }) {
-                    Text("Novos", fontSize = 15.sp, color = Color.White, style = sombra)
-                    Text("N", Modifier.padding(start = 3.dp, top = 1.dp), color = VermelhoSelo, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Box(Modifier.padding(start = 12.dp, end = 4.dp).width(1.5.dp).height(14.dp).background(Color(0xFF9A95A0)))
+                Row(Modifier.padding(start = 14.dp).toque { nav.navigate("lista/novos") }.padding(vertical = 6.dp)) {
+                    Text("Novos", fontSize = 16.5.sp, color = Color.White, style = sombra)
+                    Text("N", Modifier.padding(start = 4.dp, top = 1.dp), color = VermelhoSelo, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Black)
                 }
-                Spacer(Modifier.width(17.dp))
-                Text("Completos", Modifier.toque { nav.navigate("lista/completos") }, fontSize = 15.sp, color = Color.White, style = sombra)
-                Spacer(Modifier.width(16.dp))
-                Text("Em alta", Modifier.toque { nav.navigate("lista/alta") }, fontSize = 15.sp, color = Color.White, style = sombra)
+                Spacer(Modifier.width(22.dp))
+                Text("Completos", Modifier.toque { nav.navigate("lista/completos") }.padding(vertical = 6.dp), fontSize = 16.5.sp, color = Color.White, style = sombra)
+                Spacer(Modifier.width(22.dp))
+                Text("Em alta", Modifier.toque { nav.navigate("lista/alta") }.padding(vertical = 6.dp), fontSize = 16.5.sp, color = Color.White, style = sombra)
+                Spacer(Modifier.width(22.dp))
+                Text("Aleatória", Modifier.toque {
+                    escopo.launch { runCatching { Repo.aleatoria(Estado.tipo) }.getOrNull()?.let { nav.navigate("obra/$it") } ?: Estado.avisar("Nenhuma obra ainda.") }
+                }.padding(vertical = 6.dp), fontSize = 16.5.sp, color = Color.White, style = sombra)
             }
             BotaoTopo(estadoGrade, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp))
         }
