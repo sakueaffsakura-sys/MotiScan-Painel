@@ -115,28 +115,28 @@ def recorte(w, h, x, y, lado):
     return lado_c, rx0, ry0, cx, cy
 
 
-def avaliar_rosto(rgb, x, y, lado, viz):
-    """Nota de retrato de um rosto achado (rgb na largura LARG)."""
+def metricas_rosto(rgb, x, y, lado, viz):
+    """Medidas do rosto e do recorte (na largura LARG) usadas na nota de retrato."""
     h, w = rgb.shape[:2]
     s = max(1, lado // 24)
     ys, xs = _grade(rgb, x, y, x + lado, y + lado, s)
     if len(ys) == 0 or len(xs) == 0:
-        return -1e9
+        return None
     P = rgb[np.ix_(ys, xs)].astype(np.int32)
     D = rgb[np.ix_(ys, xs + s)].astype(np.int32)
     B = rgb[np.ix_(ys + s, xs)].astype(np.int32)
     r, g, b = P[..., 0], P[..., 1], P[..., 2]
     l = lum(r, g, b)
-    detalhe = (np.abs(l - lum(D[..., 0], D[..., 1], D[..., 2])) + np.abs(l - lum(B[..., 0], B[..., 1], B[..., 2]))).mean()
+    detalhe = float((np.abs(l - lum(D[..., 0], D[..., 1], D[..., 2])) + np.abs(l - lum(B[..., 0], B[..., 1], B[..., 2]))).mean())
     pele_m = eh_pele(r, g, b)
-    pele = pele_m.mean()
+    pele = float(pele_m.mean())
     # faixa dos olhos: de 25% a 62% da altura da caixa, sem as bordas laterais
     fy = (ys >= y + lado * 0.25) & (ys < y + lado * 0.62)
     fx = (xs >= x + lado * 0.12) & (xs < x + lado * 0.88)
     faixa = fy[:, None] & fx[None, :]
     sat = P.max(axis=2) - P.min(axis=2)
     marca = ~pele_m & ((l < 80) | (sat > 90))
-    olhos = (marca & faixa).sum() / max(1, faixa.sum())
+    olhos = float((marca & faixa).sum() / max(1, faixa.sum()))
     # recorte final: branco em volta do rosto (balão de fala, margem), tela preta e cena escura atrapalham
     lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado)
     sc = max(1, int(lado_c) // 30)
@@ -149,21 +149,44 @@ def avaliar_rosto(rgb, x, y, lado, viz):
         branco = float((lq > 235)[fora].mean()) if fora.any() else 0.0
         preto = float((lq < 18).mean()); media = float(lq.mean())
         colorida = float(((Q.max(axis=2) - Q.min(axis=2)) > 40).mean()) > 0.15
-    rel = lado / w
-    n_tam = min(rel, 0.6) / 0.6
-    n_conf = min(1.0, math.log(1 + viz) / math.log(16))
-    n_det = min(1.0, detalhe / 60.0)
-    n_pele = math.exp(-((pele - 0.45) / 0.25) ** 2)
-    n_olhos = min(1.0, olhos / 0.18)  # olhos abertos e marcados valem mais que olhos fechados
-    sujo = max(0.0, branco - 0.18) + max(0.0, preto - 0.3)
+    # letras de balão: traço escuro fino com branco dos dois lados (passo de 2 px, fora do rosto)
+    ys3 = np.arange(int(ry0), int(ry0 + lado_c), 2); ys3 = ys3[(ys3 >= 0) & (ys3 < h)]
+    xs3 = np.arange(int(rx0), int(rx0 + lado_c), 2); xs3 = xs3[(xs3 >= 3) & (xs3 + 3 < w)]
+    texto = 0.0
+    if len(ys3) and len(xs3):
+        def L(dx):
+            T = rgb[np.ix_(ys3, xs3 + dx)].astype(np.int32)
+            return lum(T[..., 0], T[..., 1], T[..., 2])
+        fora3 = ~(((ys3 >= y) & (ys3 < y + lado))[:, None] & ((xs3 >= x) & (xs3 < x + lado))[None, :])
+        letra = (L(0) < 110) & (L(-3) > 230) & (L(3) > 230) & fora3
+        texto = float(letra.sum() / max(1, fora3.sum()))
+    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, branco=branco, preto=preto,
+                media=media, colorida=colorida, texto=texto)
+
+
+def nota_retrato(m):
+    """Nota de retrato a partir das medidas."""
+    n_tam = min(m['rel'], 0.6) / 0.6
+    n_conf = min(1.0, math.log(1 + m['viz']) / math.log(16))
+    n_det = min(1.0, m['detalhe'] / 60.0)
+    n_pele = math.exp(-((m['pele'] - 0.45) / 0.25) ** 2)
+    n_olhos = min(1.0, m['olhos'] / 0.18)  # olhos abertos e marcados valem mais que olhos fechados
+    sujo = max(0.0, m['branco'] - 0.18) + max(0.0, m['preto'] - 0.3)
     nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.2 * n_pele + 1.5 * n_olhos - 4.0 * sujo
-    if media < 55:
-        nota -= (55 - media) / 20.0  # cena escura: o rosto quase não aparece no quadradinho
-    if rel < 0.18:
+    nota -= min(3.0, 80.0 * m['texto'])  # balão com letras em cima do retrato
+    if m['media'] < 55:
+        nota -= (55 - m['media']) / 20.0  # cena escura: o rosto quase não aparece no quadradinho
+    if m['rel'] < 0.18:
         nota -= 1.5
-    if pele < 0.06 and (colorida or viz < 8):
+    if m['pele'] < 0.06 and (m['colorida'] or m['viz'] < 8):
         nota -= 3.5  # "rosto" sem pele numa página colorida: quase sempre engano (vulto, objeto, olho em close)
     return float(nota)
+
+
+def avaliar_rosto(rgb, x, y, lado, viz):
+    """Nota de retrato de um rosto achado (rgb na largura LARG)."""
+    m = metricas_rosto(rgb, x, y, lado, viz)
+    return -1e9 if m is None else nota_retrato(m)
 
 
 def enquadrar(w, h, x, y, lado):

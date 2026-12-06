@@ -42,7 +42,8 @@ for c in caps:
         rgb, cinza = retrato.preparar(img)
         h_, w_ = cinza.shape[:2]
         for r in retrato.rostos_da_pagina(cascata, rgb, cinza):
-            top.append((r['nota'], i, dict(url=pags[i], **retrato.enquadrar(w_, h_, r['x'], r['y'], r['lado']))))
+            m = retrato.metricas_rosto(rgb, r['x'], r['y'], r['lado'], r['vizinhos'])
+            top.append((r['nota'], i, dict(url=pags[i], m=m, **retrato.enquadrar(w_, h_, r['x'], r['y'], r['lado']))))
         e = retrato.melhor_da_pagina(cascata, img, pags[i])
         if melhor is None or e['nota'] > melhor['nota']: melhor = e
         if melhor['rosto'] and vistas >= retrato.MIN_PAGINAS and melhor['nota'] >= retrato.EXCELENTE: break
@@ -52,6 +53,8 @@ for c in caps:
     print(f"{c['titulo'][:30]:30} cap {c['numero']}: {vistas} pág em {time.time()-t0:.0f}s, nota {melhor and round(melhor['nota'],2)}, rosto={melhor and melhor['rosto']}, top3={[ (round(n,1), i) for n, i, _ in top[:3]]}", flush=True)
     a = c.get('atual')
     img_a = como_no_app(baixar(a['url']), a['y'], a['fx'], a['fy'], a['zoom']) if a else np.zeros((220, 220, 3), np.uint8)
+    for nota, i, e in top[:4]:
+        print('   ', round(nota, 2), 'p', i, {k: (round(v, 3) if isinstance(v, float) else v) for k, v in e['m'].items()}, flush=True)
     quadros = [img_a]
     for nota, i, e in top[:3]:
         q = como_no_app(baixar(e['url']), e['y'], e['fx'], e['fy'], e['zoom'])
