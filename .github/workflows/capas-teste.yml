@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [teste-capas]
+permissions:
+  contents: write
 jobs:
   teste:
     runs-on: ubuntu-latest
@@ -14,7 +16,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r app-leitor/servidor/requisitos.txt
       - run: python app-leitor/servidor/teste_capas.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: comparacao
-          path: saida/comparacao.jpg
+      - name: Guardar o resultado no branch
+        run: |
+          git config user.name "teste-capas"; git config user.email "teste@motiscan"
+          git add -f saida/*.jpg && git commit -m "resultado do teste [skip ci]" && git push

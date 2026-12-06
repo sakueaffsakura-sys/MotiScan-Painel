@@ -40,8 +40,9 @@ for c in caps:
             print('falhou', c['titulo'], i, e); continue
         vistas += 1
         rgb, cinza = retrato.preparar(img)
+        h_, w_ = cinza.shape[:2]
         for r in retrato.rostos_da_pagina(cascata, rgb, cinza):
-            top.append((r['nota'], i, r))
+            top.append((r['nota'], i, dict(url=pags[i], **retrato.enquadrar(w_, h_, r['x'], r['y'], r['lado']))))
         e = retrato.melhor_da_pagina(cascata, img, pags[i])
         if melhor is None or e['nota'] > melhor['nota']: melhor = e
         if melhor['rosto'] and vistas >= retrato.MIN_PAGINAS and melhor['nota'] >= retrato.EXCELENTE: break
@@ -51,14 +52,17 @@ for c in caps:
     print(f"{c['titulo'][:30]:30} cap {c['numero']}: {vistas} pág em {time.time()-t0:.0f}s, nota {melhor and round(melhor['nota'],2)}, rosto={melhor and melhor['rosto']}, top3={[ (round(n,1), i) for n, i, _ in top[:3]]}", flush=True)
     a = c.get('atual')
     img_a = como_no_app(baixar(a['url']), a['y'], a['fx'], a['fy'], a['zoom']) if a else np.zeros((220, 220, 3), np.uint8)
-    img_n = como_no_app(baixar(melhor['url']), melhor['y'], melhor['fx'], melhor['fy'], melhor['zoom']) if melhor else np.zeros((220, 220, 3), np.uint8)
-    faixa = np.full((240, 470, 3), 40, np.uint8); faixa[10:230, 10:230] = img_a; faixa[10:230, 240:460] = img_n
-    cv2.putText(faixa, f"{c['titulo'][:22]} {c['numero']}", (12, 236), cv2.FONT_HERSHEY_SIMPLEX, 0.32, (255, 255, 255), 1)
+    quadros = [img_a]
+    for nota, i, e in top[:3]:
+        q = como_no_app(baixar(e['url']), e['y'], e['fx'], e['fy'], e['zoom'])
+        cv2.putText(q, f'{nota:.1f} p{i}', (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
+        quadros.append(q)
+    while len(quadros) < 4: quadros.append(np.zeros((220, 220, 3), np.uint8))
+    faixa = np.full((236, 4 * 226 + 6, 3), 40, np.uint8)
+    for k, q in enumerate(quadros): faixa[6:226, 6 + k * 226:226 + k * 226] = q
+    cv2.putText(faixa, f"{c['titulo'][:30]} {c['numero']} (1o: atual no app)", (8, 234), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 255), 1)
     linhas.append(faixa)
-folhas = []
-for i in range(0, len(linhas), 3):
-    grupo = linhas[i:i + 3] + [np.full((240, 470, 3), 40, np.uint8)] * (3 - len(linhas[i:i + 3]))
-    folhas.append(np.hstack(grupo))
 os.makedirs('saida', exist_ok=True)
-cv2.imwrite('saida/comparacao.jpg', np.vstack(folhas), [cv2.IMWRITE_JPEG_QUALITY, 85])
+for k in range(0, len(linhas), 6):
+    cv2.imwrite(f'saida/comparacao{k // 6 + 1}.jpg', np.vstack(linhas[k:k + 6]), [cv2.IMWRITE_JPEG_QUALITY, 82])
 print('pronto')
