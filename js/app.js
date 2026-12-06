@@ -803,6 +803,100 @@ async function paginaAnalises() {
   pintar();
 }
 
+// ---- Capa automática no navegador (mesmo algoritmo do app e do servidor) ----
+// Sem rosto: procura o melhor quadrado da página (pele ~32%, traços e cor perto da pele, contraste; fundo liso perde).
+function ehPelePx(r, g, b) {
+  const claro = r > 200 && g > 165 && b > 130 && r - b >= 18 && r - b <= 95 && r - g >= 6 && r - g <= 60;
+  const medio = r > 120 && g > 70 && b > 45 && r - g >= 12 && r - g <= 80 && g >= b - 5 && r - b >= 25 && r - b <= 130;
+  return r >= 90 && r > g && r > b && (claro || medio);
+}
+function notaPx(px, w, h, topo, lado) {
+  const s = Math.max(1, Math.floor(w / 40)); const lu = (i) => 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+  let n = 0, bordas = 0, cor = 0, soma = 0, soma2 = 0, tracos = 0, olhos = 0, fb = 0, fp = 0, fpele = 0;
+  for (let y = topo; y < topo + lado - s && y + s < h; y += s) {
+    for (let x = 0; x < w - s; x += s) {
+      const i = (y * w + x) * 4, d = i + s * 4, b = i + s * w * 4;
+      const r = px[i], g = px[i + 1], bl = px[i + 2], l = lu(i);
+      n++; bordas += Math.abs(l - lu(d)) + Math.abs(l - lu(b)); cor += Math.abs(r - g) + Math.abs((r + g) / 2 - bl);
+      soma += l; soma2 += l * l;
+      if (ehPelePx(r, g, bl)) fpele++;
+      else if (ehPelePx(px[d], px[d + 1], px[d + 2]) || ehPelePx(px[b], px[b + 1], px[b + 2])) {
+        if (l < 75) tracos++;
+        if (Math.max(r, g, bl) - Math.min(r, g, bl) > 70 && l >= 40 && l <= 210) olhos++;
+      }
+      if (l > 232) fb++; if (l < 22) fp++;
+    }
+  }
+  if (!n) return -1e9;
+  tracos /= n; olhos /= n; fb /= n; fp /= n; fpele /= n;
+  const media = soma / n, desvio = Math.sqrt(Math.max(0, soma2 / n - media * media));
+  let nota = 2.2 * Math.exp(-(((fpele - 0.32) / 0.17) ** 2)) + Math.min(tracos, 0.12) * 22 + Math.min(olhos, 0.08) * 18;
+  nota += desvio / 70 + bordas / n / 30 + cor / n / 120;
+  if (fpele < 0.06) nota -= 1.2;
+  nota -= Math.max(0, fpele - 0.6) * 5 + Math.max(0, fb - 0.4) * 3.2 + Math.max(0, fp - 0.45) * 3.2;
+  if (desvio < 14) nota -= 1.5;
+  return nota;
+}
+// Melhor capa entre as páginas (rosto vence; sem rosto, o melhor quadrado). Devolve também os erros das que não abriram.
+async function capaAutomatica(urls) {
+  await Rostos.carregar();
+  let melhor = null; const erros = [];
+  for (const url of urls) {
+    let p;
+    try { p = await paginaParaAnalise(url); } catch (e) { erros.push(e.message); continue; }
+    const r = Rostos.capaDoRosto(p.cinza, p.w, p.h);
+    let c;
+    if (r) c = { url, y: r.y, fx: r.fx, fy: r.fy, zoom: r.zoom, rosto: true, nota: r.nota };
+    else {
+      const px = p.canvas.getContext('2d').getImageData(0, 0, p.w, p.h).data;
+      if (p.h <= p.w) c = { url, y: 0.5, fx: 0.5, fy: 0.5, zoom: 1, rosto: false, nota: notaPx(px, p.w, p.h, 0, p.h) };
+      else {
+        let mn = -1e9, mt = 0; const passo = Math.max(1, Math.floor(p.w / 4));
+        for (let t = 0; t <= p.h - p.w; t += passo) { const v = notaPx(px, p.w, p.h, t, p.w); if (v > mn) { mn = v; mt = t; } }
+        c = { url, y: mt / Math.max(1, p.h - p.w), fx: 0.5, fy: 0.5, zoom: 1, rosto: false, nota: mn };
+      }
+    }
+    if (!melhor || c.nota > melhor.nota) melhor = c;
+  }
+  return { melhor, erros };
+}
+// Fila de capas pelo navegador da equipe: o CDN do site libera as imagens (CORS), então o painel valida
+// o que o servidor não conseguiu (bloqueio do CDN) e as capas provisórias feitas pelos celulares.
+let validandoCapas = false, infoValidacao = '';
+async function validarFilaCapas(vivo) {
+  if (validandoCapas) { validandoCapas = false; const b = $('#an-validar'); if (b) b.textContent = 'Parando…'; return; }
+  validandoCapas = true;
+  const tentados = []; let ok = 0, rostos = 0, falhas = 0; const inicio = Date.now();
+  const mostrar = (txt) => { infoValidacao = txt; const i = $('#an-validar-info'); if (i) i.textContent = txt; };
+  const botao = () => { const b = $('#an-validar'); if (b) { b.textContent = validandoCapas ? '⏸ Parar' : '⚡ Validar fila agora'; b.classList.toggle('ativo', validandoCapas); } };
+  botao(); mostrar('Buscando a fila…');
+  try {
+    while (validandoCapas && vivo()) {
+      const { data: fila, error } = await sb.rpc('capas_fila_equipe', { p_qtd: 8, p_pular: tentados });
+      if (error) { toast('Erro: ' + error.message); break; }
+      if (!fila?.length) { toast('Fila de capas vazia: tudo validado 🌸'); break; }
+      const itens = [], erros = [];
+      for (const c of fila) {
+        if (!validandoCapas || !vivo()) break;
+        tentados.push(c.id);
+        const { melhor, erros: e } = await capaAutomatica(c.paginas || []);
+        if (melhor) { const { nota, ...resto } = melhor; itens.push({ id: c.id, ...resto }); ok++; if (melhor.rosto) rostos++; }
+        else { erros.push({ id: c.id, motivo: (e.join('; ') || 'sem páginas').slice(0, 200) }); falhas++; }
+        const min = (Date.now() - inicio) / 60000;
+        mostrar(`${ok} capa(s) validada(s) · ${rostos} com rosto · ${falhas} falha(s) · ${min < 1 ? 'menos de 1 min' : Math.round(min) + ' min'}`);
+      }
+      if (itens.length || erros.length) {
+        const { error: e2 } = await sb.rpc('capas_salvar_equipe', { p_itens: itens, p_falhas: erros });
+        if (e2) { toast('Erro ao salvar: ' + e2.message); break; }
+      }
+    }
+  } finally {
+    validandoCapas = false; botao();
+    if (ok || falhas) toast(`Pronto: ${ok} capa(s) validada(s) (${rostos} com rosto)${falhas ? ` · ${falhas} capítulo(s) com páginas que não abrem` : ''} 🌸`);
+    if (vivo()) carregarInteligencia(vivo);
+  }
+}
+
 // algoritmos novos da página Análises: capas validadas pelo site, notificações, buscas e desistências
 const TIPOS_NOTIF = { continuar: ['📖', 'Continuar lendo'], recomendacao: ['💖', 'Feito para você'], em_alta: ['🔥', 'Em alta'] };
 async function carregarInteligencia(vivo) {
@@ -827,6 +921,9 @@ async function carregarInteligencia(vivo) {
       <div class="an-legenda">
         <span><i class="eq"></i>Equipe <b>${n(c.equipe)}</b></span><span><i class="sv"></i>Servidor <b>${n(c.servidor)}</b></span>
         <span><i class="ap"></i>Provisórias (celular) <b>${n(c.app)}</b></span><span><i></i>Na fila <b>${n(fila)}</b></span></div>
+      <div class="an-validar">
+        <button type="button" class="btn ${validandoCapas ? 'ativo' : ''}" id="an-validar">${validandoCapas ? '⏸ Parar' : '⚡ Validar fila agora'}</button>
+        <small id="an-validar-info">${validandoCapas ? esc(infoValidacao) : 'Usa este navegador: abre as páginas direto do site, acha a melhor capa e salva como validada. Deixe a página aberta.'}</small></div>
       <div class="an-nums"><span>🙂 ${n(c.com_rosto)} com rosto</span><span>📚 ${n(c.capitulos)} capítulos</span>
         <span>${c.falhas ? '⚠️' : '✅'} ${n(c.falhas)} sem capa (páginas não abrem)</span>
         <span>🕒 servidor: ${c.ultima_servidor ? atras(c.ultima_servidor) : 'ainda não rodou'}</span></div>
@@ -835,6 +932,7 @@ async function carregarInteligencia(vivo) {
           <img src="${esc(q.capa_url || 'assets/moti.webp')}" loading="lazy" alt=""/>
           <div><b>${esc(q.titulo)} — cap. ${esc(q.capitulo)}</b><small>${curto(q.motivo, 70)} · ${atras(q.ultima)}</small></div>
           <i data-lucide="chevron-right"></i></a>`).join('')}</div>` : ''}`;
+    $('#an-validar').onclick = () => validarFilaCapas(vivo);
   }
 
   // notificações

@@ -2019,3 +2019,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .an-chips span.top { background: rgba(255,111,181,.16); color: var(--rosa2); font-weight: 700; }
 @media (max-width: 560px) { .an-taxa { grid-template-columns: 1fr; gap: 4px; } .an-taxa small { text-align: left; } }
 .an-grade > .caixa + .caixa { margin-top: 0; }
+.an-validar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
+.an-validar .btn.ativo { background: linear-gradient(135deg, #ffb547, #ff6fb5); color: #2a0b26; }
+.an-validar small { flex: 1; min-width: 180px; color: var(--mudo); font-size: .76rem; line-height: 1.35; }
