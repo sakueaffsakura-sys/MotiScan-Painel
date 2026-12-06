@@ -80,8 +80,11 @@
     if (!cascata) throw new Error('Detector não carregado');
     const ladoMin = opcoes.ladoMin || 24; const vizMin = opcoes.vizinhos ?? 3; const tam = cascata.tam;
     const g = Uint8Array.from(cinza); if (opcoes.equalizar !== false) equalizar(g);
-    const cand = []; let escala = Math.max(1, ladoMin / tam);
-    for (;;) {
+    // escalas iguais às do OpenCV: 1; 1,1; 1,21… (em double, guardadas em float), pulando as janelas menores que ladoMin
+    const cand = []; let fator = 1;
+    for (;; fator *= 1.1) {
+      const escala = Math.fround(fator);
+      if (Math.round(tam * fator) < ladoMin) continue;
       const sw = Math.round(w / escala), sh = Math.round(h / escala);
       if (sw < tam || sh < tam) break;
       const im = escala === 1 ? g : reduzir(g, w, h, sw, sh);
@@ -93,7 +96,6 @@
         if (r < 0) cand.push([Math.round(x * escala), Math.round(y * escala), Math.round(tam * escala)]);
         else if (r === 0) x += passo; // caiu logo no 1º teste: pula a vizinha (igual ao OpenCV, bem mais rápido)
       }
-      escala = Math.fround(escala * 1.1);
     }
     return opcoes.bruto ? cand : agrupar(cand, vizMin);
   }
@@ -106,25 +108,144 @@
     return (n ? soma / n / 40 : 0) + r.vizinhos * 0.05;
   }
 
+  // ---------- Capa = melhor RETRATO do capítulo (versão 2; igual ao servidor retrato.py e ao app) ----------
+  const MAX_PAGINAS = 24, MIN_PAGINAS = 12, EXCELENTE = 17.5;
+  const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+  function ehPele(r, g, b) {
+    const claro = r > 200 && g > 165 && b > 130 && r - b >= 18 && r - b <= 95 && r - g >= 6 && r - g <= 60;
+    const medio = r > 120 && g > 70 && b > 45 && r - g >= 12 && r - g <= 80 && g >= b - 5 && r - b >= 25 && r - b <= 130;
+    return r >= 90 && r > g && r > b && (claro || medio);
+  }
+  /** Páginas a olhar, em ordem que cobre o capítulo todo cedo (1/2, 1/4, 3/4, 1/8…); pula a 1ª e as últimas (créditos/anúncios). */
+  function ordemPaginas(n, maximo = MAX_PAGINAS) {
+    if (n <= 3) return Array.from({ length: n }, (_, i) => i);
+    const ini = n > 6 ? 1 : 0; const fim = n - (n > 12 ? 3 : n > 6 ? 2 : 1);
+    if (fim <= ini) return [ini];
+    const vao = fim - ini; const ordem = []; const vistos = new Set();
+    for (let k = 1; ordem.length < Math.min(maximo, vao) && k < 4096; k++) {
+      let v = 0, d = 0.5, i = k;
+      while (i) { if (i & 1) v += d; d /= 2; i >>= 1; }
+      const idx = ini + Math.min(vao - 1, Math.floor(v * vao));
+      if (!vistos.has(idx)) { vistos.add(idx); ordem.push(idx); }
+    }
+    return ordem;
+  }
+  /** Sem rosto: nota do quadrado (pele ~32%, traços e cor junto da pele, contraste; fundo liso perde). px = RGBA. */
+  function notaPx(px, w, h, topo, lado) {
+    const s = Math.max(1, Math.floor(w / 40)); const lu = (i) => lum(px[i], px[i + 1], px[i + 2]);
+    let n = 0, bordas = 0, cor = 0, soma = 0, soma2 = 0, tracos = 0, olhos = 0, fb = 0, fp = 0, fpele = 0;
+    for (let y = topo; y < topo + lado - s && y + s < h; y += s) {
+      for (let x = 0; x < w - s; x += s) {
+        const i = (y * w + x) * 4, d = i + s * 4, b = i + s * w * 4;
+        const r = px[i], g = px[i + 1], bl = px[i + 2], l = lu(i);
+        n++; bordas += Math.abs(l - lu(d)) + Math.abs(l - lu(b)); cor += Math.abs(r - g) + Math.abs((r + g) / 2 - bl);
+        soma += l; soma2 += l * l;
+        if (ehPele(r, g, bl)) fpele++;
+        else if (ehPele(px[d], px[d + 1], px[d + 2]) || ehPele(px[b], px[b + 1], px[b + 2])) {
+          if (l < 75) tracos++;
+          if (Math.max(r, g, bl) - Math.min(r, g, bl) > 70 && l >= 40 && l <= 210) olhos++;
+        }
+        if (l > 232) fb++; if (l < 22) fp++;
+      }
+    }
+    if (!n) return -1e9;
+    tracos /= n; olhos /= n; fb /= n; fp /= n; fpele /= n;
+    const media = soma / n, desvio = Math.sqrt(Math.max(0, soma2 / n - media * media));
+    let nota = 2.2 * Math.exp(-(((fpele - 0.32) / 0.17) ** 2)) + Math.min(tracos, 0.12) * 22 + Math.min(olhos, 0.08) * 18;
+    nota += desvio / 70 + bordas / n / 30 + cor / n / 120;
+    if (fpele < 0.06) nota -= 1.2;
+    nota -= Math.max(0, fpele - 0.6) * 5 + Math.max(0, fb - 0.4) * 3.2 + Math.max(0, fp - 0.45) * 3.2;
+    if (desvio < 14) nota -= 1.5;
+    return nota;
+  }
+  // pontos de amostra (passo s) dentro do retângulo, com vizinho da direita e de baixo dentro da página
+  function grade(w, h, x0, y0, x1, y1, s) {
+    const ys = [], xs = [];
+    for (let y = Math.trunc(y0); y < Math.trunc(y1); y += s) if (y >= 0 && y + s < h) ys.push(y);
+    for (let x = Math.trunc(x0); x < Math.trunc(x1); x += s) if (x >= 0 && x + s < w) xs.push(x);
+    return [ys, xs];
+  }
+  /** Quadrado do retrato: rosto centralizado, cabelo e queixo dentro. */
+  function recorte(w, h, r) {
+    const lado = Math.min(Math.max(r.lado * 1.9, w * 0.3), w);
+    const cx = r.x + r.lado / 2, cy = r.y + r.lado * 0.45;
+    const rx0 = Math.min(Math.max(cx - lado / 2, 0), w - lado);
+    const ry0 = Math.min(Math.max(cy - lado / 2, 0), Math.max(0, h - lado));
+    return { lado, rx0, ry0, cx, cy };
+  }
+  /** Nota de retrato: close grande, detecção firme, nitidez, pele com cor, olhos marcados; balão/margem e falso rosto perdem. */
+  function avaliarRosto(px, w, h, r) {
+    const s = Math.max(1, Math.floor(r.lado / 24));
+    const [ys, xs] = grade(w, h, r.x, r.y, r.x + r.lado, r.y + r.lado, s);
+    if (!ys.length || !xs.length) return -1e9;
+    let n = 0, det = 0, pele = 0, faixaN = 0, marca = 0;
+    const fy0 = r.y + r.lado * 0.25, fy1 = r.y + r.lado * 0.62, fx0 = r.x + r.lado * 0.12, fx1 = r.x + r.lado * 0.88;
+    for (const y of ys) for (const x of xs) {
+      const i = (y * w + x) * 4, d = i + s * 4, b = i + s * w * 4;
+      const R = px[i], G = px[i + 1], B = px[i + 2], l = lum(R, G, B);
+      det += Math.abs(l - lum(px[d], px[d + 1], px[d + 2])) + Math.abs(l - lum(px[b], px[b + 1], px[b + 2])); n++;
+      const ehP = ehPele(R, G, B); if (ehP) pele++;
+      if (y >= fy0 && y < fy1 && x >= fx0 && x < fx1) {
+        faixaN++;
+        if (!ehP && (l < 80 || Math.max(R, G, B) - Math.min(R, G, B) > 90)) marca++;
+      }
+    }
+    const detalhe = det / n; pele /= n; const olhos = marca / Math.max(1, faixaN);
+    // recorte final: branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
+    const q = recorte(w, h, r); const sc = Math.max(1, Math.floor(Math.trunc(q.lado) / 30));
+    const [ys2, xs2] = grade(w, h, q.rx0, q.ry0, q.rx0 + q.lado, q.ry0 + q.lado, sc);
+    let branco = 0, fora = 0, preto = 0, m = 0, somaL = 0;
+    for (const y of ys2) for (const x of xs2) {
+      const i = (y * w + x) * 4; const l = lum(px[i], px[i + 1], px[i + 2]);
+      if (!(y >= r.y && y < r.y + r.lado && x >= r.x && x < r.x + r.lado)) { fora++; if (l > 235) branco++; }
+      if (l < 18) preto++; somaL += l; m++;
+    }
+    branco = fora ? branco / fora : 0; const media = m ? somaL / m : 128; preto = m ? preto / m : 0;
+    const rel = r.lado / w;
+    // olhos abertos e marcados valem mais que fechados; escuro demais na faixa é fundo, não olho
+    const nOlhos = olhos <= 0.5 ? Math.min(1, olhos / 0.3) : Math.max(0, 1 - (olhos - 0.5) * 3);
+    let nota = 10 + 4 * (Math.min(rel, 0.6) / 0.6) + 1.5 * Math.min(1, Math.log(1 + r.vizinhos) / Math.log(16))
+      + Math.min(1, detalhe / 60) + 1.8 * Math.exp(-(((pele - 0.45) / 0.3) ** 2)) + 1.5 * nOlhos;
+    nota -= 3 * Math.max(0, branco - 0.35) + 4 * Math.max(0, preto - 0.3); // margem branca / tela preta
+    if (media < 55) nota -= (55 - media) / 20; // cena escura
+    if (rel < 0.18) nota -= 1.5;              // rosto pequeno: fica borrado no zoom
+    if (r.vizinhos <= 5) nota -= 0.8;         // detecção fraca
+    if (pele < 0.12 && r.vizinhos < 8) nota -= 3.5; // "rosto" quase sem pele e fraco: vulto, objeto, olho em close
+    return nota;
+  }
+  /** Rosto → formato que o app/painel desenham (janela quadrada em y + zoom em volta da origem fx,fy, com o rosto no CENTRO). */
+  function enquadrar(w, h, r) {
+    const q = recorte(w, h, r);
+    const zoom = Math.min(Math.max(q.lado / w, 0.3), 1);
+    const topo = Math.min(Math.max(q.cy - w / 2, 0), Math.max(0, h - w));
+    let fx = 0.5, fy = 0.5;
+    if (zoom < 0.999) {
+      fx = Math.min(Math.max((q.cx / w - zoom / 2) / (1 - zoom), 0), 1);
+      fy = Math.min(Math.max(((q.cy - topo) / w - zoom / 2) / (1 - zoom), 0), 1);
+    }
+    return { y: topo / Math.max(1, h - w), fx, fy, zoom };
+  }
+  /** Rostos da página com nota de retrato, do melhor para o pior. p = { cinza, rgba, w, h } */
+  function rostosDaPagina(p) {
+    if (p.h <= p.w) return [];
+    return detectar(p.cinza, p.w, p.h, { ladoMin: Math.max(24, Math.trunc(p.w * 0.15)) })
+      .map((r) => ({ ...r, nota: avaliarRosto(p.rgba, p.w, p.h, r) })).sort((a, b) => b.nota - a.nota);
+  }
+  /** Melhor capa da página: o melhor retrato, ou (sem rosto) o melhor quadrado por pele + contornos. */
+  function melhorDaPagina(p, url) {
+    const rs = rostosDaPagina(p);
+    if (rs.length) return { url, rosto: true, nota: rs[0].nota, face: rs[0], ...enquadrar(p.w, p.h, rs[0]) };
+    if (p.h <= p.w) return { url, y: 0.5, fx: 0.5, fy: 0.5, zoom: 1, rosto: false, nota: notaPx(p.rgba, p.w, p.h, 0, p.h) };
+    let mn = -1e9, mt = 0; const passo = Math.max(1, Math.floor(p.w / 4));
+    for (let t = 0; t <= p.h - p.w; t += passo) { const v = notaPx(p.rgba, p.w, p.h, t, p.w); if (v > mn) { mn = v; mt = t; } }
+    return { url, y: mt / Math.max(1, p.h - p.w), fx: 0.5, fy: 0.5, zoom: 1, rosto: false, nota: mn };
+  }
+
   const Rostos = {
     carregarTexto(xml) { cascata = lerCascata(xml); return cascata.est.length > 0; },
     async carregar(url = 'assets/lbpcascade_animeface.xml') { if (cascata) return true; const r = await fetch(url); return Rostos.carregarTexto(await r.text()); },
-    detectar, notaRosto,
-    /**
-     * Escolhe a capa a partir de uma página (canvas/imagem já desenhada em largura ~300):
-     * devolve { y, fx, fy, zoom, nota, rosto } igual ao app, ou null se não houver rosto.
-     */
-    capaDoRosto(cinza, w, h) {
-      if (h <= w) return null;
-      const rostos = detectar(cinza, w, h, { ladoMin: Math.max(24, Math.round(w * 0.15)) });
-      if (!rostos.length) return null;
-      const r = rostos.reduce((a, b) => (notaRosto(cinza, w, b) > notaRosto(cinza, w, a) ? b : a));
-      const cx = r.x + r.lado / 2; const cy = r.y + r.lado * 0.55;
-      const topo = Math.min(Math.max(cy - w / 2, 0), h - w);
-      const lado = Math.min(Math.max(r.lado * 1.9, w * 0.3), w);
-      return { rosto: r, todos: rostos, y: topo / Math.max(1, h - w), fx: Math.min(Math.max(cx / w, 0), 1), fy: Math.min(Math.max((cy - topo) / w, 0), 1),
-        zoom: Math.min(Math.max(lado / w, 0.3), 1), nota: 10 + notaRosto(cinza, w, r) + (r.lado / w) * 4 };
-    },
+    detectar, notaRosto, ordemPaginas, notaPx, avaliarRosto, enquadrar, recorte, rostosDaPagina, melhorDaPagina,
+    MAX_PAGINAS, MIN_PAGINAS, EXCELENTE,
   };
   raiz.Rostos = Rostos;
   if (typeof module !== 'undefined') module.exports = Rostos;

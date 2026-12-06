@@ -825,60 +825,18 @@ async function paginaAnalises() {
   pintar();
 }
 
-// ---- Capa automática no navegador (mesmo algoritmo do app e do servidor) ----
-// Sem rosto: procura o melhor quadrado da página (pele ~32%, traços e cor perto da pele, contraste; fundo liso perde).
-function ehPelePx(r, g, b) {
-  const claro = r > 200 && g > 165 && b > 130 && r - b >= 18 && r - b <= 95 && r - g >= 6 && r - g <= 60;
-  const medio = r > 120 && g > 70 && b > 45 && r - g >= 12 && r - g <= 80 && g >= b - 5 && r - b >= 25 && r - b <= 130;
-  return r >= 90 && r > g && r > b && (claro || medio);
-}
-function notaPx(px, w, h, topo, lado) {
-  const s = Math.max(1, Math.floor(w / 40)); const lu = (i) => 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-  let n = 0, bordas = 0, cor = 0, soma = 0, soma2 = 0, tracos = 0, olhos = 0, fb = 0, fp = 0, fpele = 0;
-  for (let y = topo; y < topo + lado - s && y + s < h; y += s) {
-    for (let x = 0; x < w - s; x += s) {
-      const i = (y * w + x) * 4, d = i + s * 4, b = i + s * w * 4;
-      const r = px[i], g = px[i + 1], bl = px[i + 2], l = lu(i);
-      n++; bordas += Math.abs(l - lu(d)) + Math.abs(l - lu(b)); cor += Math.abs(r - g) + Math.abs((r + g) / 2 - bl);
-      soma += l; soma2 += l * l;
-      if (ehPelePx(r, g, bl)) fpele++;
-      else if (ehPelePx(px[d], px[d + 1], px[d + 2]) || ehPelePx(px[b], px[b + 1], px[b + 2])) {
-        if (l < 75) tracos++;
-        if (Math.max(r, g, bl) - Math.min(r, g, bl) > 70 && l >= 40 && l <= 210) olhos++;
-      }
-      if (l > 232) fb++; if (l < 22) fp++;
-    }
-  }
-  if (!n) return -1e9;
-  tracos /= n; olhos /= n; fb /= n; fp /= n; fpele /= n;
-  const media = soma / n, desvio = Math.sqrt(Math.max(0, soma2 / n - media * media));
-  let nota = 2.2 * Math.exp(-(((fpele - 0.32) / 0.17) ** 2)) + Math.min(tracos, 0.12) * 22 + Math.min(olhos, 0.08) * 18;
-  nota += desvio / 70 + bordas / n / 30 + cor / n / 120;
-  if (fpele < 0.06) nota -= 1.2;
-  nota -= Math.max(0, fpele - 0.6) * 5 + Math.max(0, fb - 0.4) * 3.2 + Math.max(0, fp - 0.45) * 3.2;
-  if (desvio < 14) nota -= 1.5;
-  return nota;
-}
-// Melhor capa entre as páginas (rosto vence; sem rosto, o melhor quadrado). Devolve também os erros das que não abriram.
-async function capaAutomatica(urls) {
+// ---- Capa automática no navegador: o melhor RETRATO do capítulo (mesmo algoritmo do servidor e do app, js/rostos.js) ----
+// Olha até 24 páginas espalhadas (pula a 1ª e as últimas), dá nota de retrato a cada rosto e para cedo se achar um close excelente.
+async function capaAutomatica(urls, maximo = Rostos.MAX_PAGINAS) {
   await Rostos.carregar();
-  let melhor = null; const erros = [];
-  for (const url of urls) {
+  let melhor = null, vistas = 0; const erros = [];
+  for (const i of Rostos.ordemPaginas(urls.length, maximo)) {
     let p;
-    try { p = await paginaParaAnalise(url); } catch (e) { erros.push(e.message); continue; }
-    const r = Rostos.capaDoRosto(p.cinza, p.w, p.h);
-    let c;
-    if (r) c = { url, y: r.y, fx: r.fx, fy: r.fy, zoom: r.zoom, rosto: true, nota: r.nota };
-    else {
-      const px = p.canvas.getContext('2d').getImageData(0, 0, p.w, p.h).data;
-      if (p.h <= p.w) c = { url, y: 0.5, fx: 0.5, fy: 0.5, zoom: 1, rosto: false, nota: notaPx(px, p.w, p.h, 0, p.h) };
-      else {
-        let mn = -1e9, mt = 0; const passo = Math.max(1, Math.floor(p.w / 4));
-        for (let t = 0; t <= p.h - p.w; t += passo) { const v = notaPx(px, p.w, p.h, t, p.w); if (v > mn) { mn = v; mt = t; } }
-        c = { url, y: mt / Math.max(1, p.h - p.w), fx: 0.5, fy: 0.5, zoom: 1, rosto: false, nota: mn };
-      }
-    }
+    try { p = await paginaParaAnalise(urls[i]); } catch (e) { erros.push(e.message); if (!melhor && erros.length >= 6) break; continue; }
+    vistas++;
+    const c = Rostos.melhorDaPagina(p, urls[i]); delete c.face;
     if (!melhor || c.nota > melhor.nota) melhor = c;
+    if (melhor.rosto && vistas >= Rostos.MIN_PAGINAS && melhor.nota >= Rostos.EXCELENTE) break;
   }
   return { melhor, erros };
 }
@@ -2331,7 +2289,7 @@ async function paginaParaAnalise(url, larg = 300) {
     const px = cx.getImageData(0, 0, w, altura).data; // falha se a imagem "sujar" o canvas (sem CORS)
     const cinza = new Uint8Array(w * altura);
     for (let i = 0, j = 0; i < cinza.length; i++, j += 4) cinza[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000;
-    return { cinza, w, h: altura, canvas: cv };
+    return { cinza, rgba: px, w, h: altura, canvas: cv };
   };
   try { return desenhar(await abrir(url)); } catch (_) {
     const { data: { session } } = await sb.auth.getSession();
@@ -2341,19 +2299,10 @@ async function paginaParaAnalise(url, larg = 300) {
     try { return desenhar(await abrir(obj)); } finally { URL.revokeObjectURL(obj); }
   }
 }
-// Mesmas páginas que o app olha: pula a 1ª e a última (créditos)
-const paginasCandidatas = (n) => (n <= 2 ? [0] : [...new Set([0.12, 0.25, 0.4, 0.55].map((f) => Math.min(Math.max(Math.floor(n * f), 1), n - 2)))]);
+// Capa com rosto para o botão "Capas com rosto" da obra: o mesmo algoritmo do retrato (só aceita se achou rosto)
 async function capaComRosto(paginas) {
-  await Rostos.carregar();
-  let melhor = null;
-  for (const i of paginasCandidatas(paginas.length)) {
-    try {
-      const p = await paginaParaAnalise(paginas[i]);
-      const r = Rostos.capaDoRosto(p.cinza, p.w, p.h);
-      if (r && (!melhor || r.nota > melhor.nota)) melhor = { ...r, url: paginas[i] };
-    } catch (_) { /* página que não abre: tenta a próxima */ }
-  }
-  return melhor;
+  const { melhor } = await capaAutomatica(paginas);
+  return melhor?.rosto ? melhor : null;
 }
 
 // Capa do capítulo no app: a equipe escolhe a página e o ponto do recorte (quadrado),
@@ -2401,30 +2350,25 @@ async function escolherCapaCapitulo(c) {
   $$('.capa-cap-pag').forEach((b) => (b.onclick = () => { url = c.paginas[b.dataset.i]; y = 0.3; zoom = 1; fx = fy = 0.5; rosto = false; desenhar(); }));
   $('#cc-y').oninput = (e) => { y = Number(e.target.value) / 100; rosto = false; desenhar(); };
   $('#cc-zoom').oninput = (e) => { zoom = Math.min(1, Math.max(0.3, 1 - ((Number(e.target.value) - 30) / 70) * 0.7)); desenhar(); };
-  // detector: procura rostos em todas as páginas (até 40) e mostra cada rosto achado
+  // detector: procura rostos nas páginas do capítulo todo (até 80, espalhadas) e mostra cada retrato achado, do melhor para o pior
   $('#cc-rostos').onclick = async () => {
     const b = $('#cc-rostos'); b.disabled = true;
     try {
       await Rostos.carregar();
-      const achados = []; const total = Math.min(c.paginas.length, 40);
+      const achados = []; const ordem = Rostos.ordemPaginas(c.paginas.length, 80);
       $('#cc-achados').innerHTML = '';
-      for (let i = 0; i < total; i++) {
+      for (const [k, i] of ordem.entries()) {
         if (!$('#cc-prog')) return; // fechou a janela
-        $('#cc-prog').textContent = `Procurando… página ${i + 1} de ${total}`;
+        $('#cc-prog').textContent = `Procurando… página ${k + 1} de ${ordem.length}`;
         try {
           const p = await paginaParaAnalise(c.paginas[i]);
-          if (p.h <= p.w) continue;
-          const rostos = Rostos.detectar(p.cinza, p.w, p.h, { ladoMin: Math.max(24, Math.round(p.w * 0.15)) });
-          for (const r of rostos) {
-            const cx = r.x + r.lado / 2, cy = r.y + r.lado * 0.55;
-            const topo = Math.min(Math.max(cy - p.w / 2, 0), p.h - p.w);
-            const lado = Math.min(Math.max(r.lado * 1.9, p.w * 0.3), p.w);
-            const item = { url: c.paginas[i], pagina: i + 1, y: topo / Math.max(1, p.h - p.w), fx: cx / p.w, fy: (cy - topo) / p.w, zoom: Math.min(Math.max(lado / p.w, 0.3), 1), nota: Rostos.notaRosto(p.cinza, p.w, r) };
-            // miniatura do rosto achado
+          for (const r of Rostos.rostosDaPagina(p)) {
+            const item = { url: c.paginas[i], pagina: i + 1, nota: r.nota, ...Rostos.enquadrar(p.w, p.h, r) };
+            // miniatura do retrato achado (o mesmo recorte que vai para o app)
+            const q = Rostos.recorte(p.w, p.h, r);
             const mini = document.createElement('canvas'); mini.width = mini.height = 96;
-            const sx = Math.max(0, cx - lado / 2), sy = Math.max(0, cy - lado / 2);
-            mini.getContext('2d').drawImage(p.canvas, sx, sy, Math.min(lado, p.w - sx), Math.min(lado, p.h - sy), 0, 0, 96, 96);
-            const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rosto-achado'; bt.title = `Página ${i + 1}`;
+            mini.getContext('2d').drawImage(p.canvas, q.rx0, q.ry0, q.lado, Math.min(q.lado, p.h - q.ry0), 0, 0, 96, 96);
+            const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rosto-achado'; bt.title = `Página ${i + 1} · nota ${r.nota.toFixed(1)}`;
             bt.append(mini); const tag = document.createElement('span'); tag.textContent = `pág. ${i + 1}`; bt.append(tag);
             bt.onclick = () => { ({ url, y, fx, fy, zoom } = item); rosto = true; $$('.rosto-achado').forEach((x) => x.classList.remove('sel')); bt.classList.add('sel'); desenhar(); };
             achados.push({ item, bt });
@@ -2432,7 +2376,7 @@ async function escolherCapaCapitulo(c) {
         } catch (_) { /* página não abriu */ }
       }
       achados.sort((a, b2) => b2.item.nota - a.item.nota).forEach(({ bt }) => $('#cc-achados').append(bt));
-      $('#cc-prog').textContent = achados.length ? `${achados.length} rosto(s) achado(s) — o mais expressivo vem primeiro. Toque para usar.` : 'Nenhum rosto achado neste capítulo. Escolha a página manualmente.';
+      $('#cc-prog').textContent = achados.length ? `${achados.length} rosto(s) achado(s) — o melhor retrato vem primeiro. Toque para usar.` : 'Nenhum rosto achado neste capítulo. Escolha a página manualmente.';
       if (achados.length) achados.sort((a, b2) => b2.item.nota - a.item.nota)[0].bt.click();
     } catch (e) { $('#cc-prog') && ($('#cc-prog').textContent = 'Erro: ' + e.message); } finally { b.disabled = false; }
   };

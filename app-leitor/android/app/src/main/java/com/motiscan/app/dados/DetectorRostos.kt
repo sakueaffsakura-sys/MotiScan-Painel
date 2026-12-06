@@ -100,9 +100,12 @@ object DetectorRostos {
         if (!pronto) return emptyList()
         val g = cinza.copyOf(); equalizar(g)
         val candidatos = ArrayList<IntArray>()
-        var escala = max(1f, ladoMin / tam.toFloat())
+        // escalas iguais às do OpenCV: 1; 1,1; 1,21… (em double, guardadas em float), pulando janelas menores que ladoMin
+        var fator = 1.0
         while (true) {
-            val sw = (w / escala).roundToInt(); val sh = (h / escala).roundToInt()
+            val escala = fator.toFloat()
+            if ((tam * fator).roundToInt() < ladoMin) { fator *= 1.1; continue }
+            val sw = (w / escala.toDouble()).roundToInt(); val sh = (h / escala.toDouble()).roundToInt()
             if (sw < tam || sh < tam) break
             val im = if (escala == 1f) g else reduzir(g, w, h, sw, sh)
             // imagem integral (uma linha e uma coluna a mais)
@@ -118,13 +121,13 @@ object DetectorRostos {
                 var x = 0
                 while (x <= sw - tam) {
                     val r = passa(ii, iw, x, y)
-                    if (r < 0) candidatos += intArrayOf((x * escala).roundToInt(), (y * escala).roundToInt(), (tam * escala).roundToInt())
+                    if (r < 0) candidatos += intArrayOf((x * escala.toDouble()).roundToInt(), (y * escala.toDouble()).roundToInt(), (tam * escala.toDouble()).roundToInt())
                     else if (r == 0) x += passo // caiu no 1º teste: pula a vizinha (igual ao OpenCV)
                     x += passo
                 }
                 y += passo
             }
-            escala *= 1.1f
+            fator *= 1.1
         }
         return agrupar(candidatos, vizinhosMin)
     }
