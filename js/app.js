@@ -504,6 +504,7 @@ async function paginaPainel() {
         <div style="flex:1"><div class="rot">${n}</div><div class="num" id="n-${t}">…</div>
         <div class="barra"><i id="b-${t}" style="background:${barra}"></i></div>${t === 'capitulos' ? '<small class="stat-extra" id="x-capitulos"></small>' : ''}</div></div>`).join('')}
     </div>
+    ${typeof CentralCapas !== 'undefined' ? CentralCapas.html() : ''}
     <div class="caixa"><div class="ondas" aria-hidden="true"></div>
       <h2><i data-lucide="zap"></i> Ações Rápidas</h2>
       <div class="acoes">${acoes.map(([a, n, ic, mais]) => `
@@ -523,6 +524,7 @@ async function paginaPainel() {
   carregarCaixaApp();
   carregarAtividade();
   carregarPrioridades();
+  if (typeof CentralCapas !== 'undefined') CentralCapas.montar();
   const novos = { obra: () => formObra(), cat: () => formCategoria(), anuncio: () => formAnuncio() };
   $$('[data-acao]').forEach((b) => (b.onclick = () => {
     const [tipo, alvo] = b.dataset.acao.split(':');
@@ -825,56 +827,11 @@ async function paginaAnalises() {
   pintar();
 }
 
-// ---- Capa automática no navegador: o melhor RETRATO do capítulo (mesmo algoritmo do servidor e do app, js/rostos.js) ----
-// Olha até 24 páginas espalhadas (pula a 1ª e as últimas), dá nota de retrato a cada rosto e para cedo se achar um close excelente.
-async function capaAutomatica(urls, maximo = Rostos.MAX_PAGINAS) {
-  await Rostos.carregar();
-  let melhor = null, vistas = 0; const erros = [];
-  for (const i of Rostos.ordemPaginas(urls.length, maximo)) {
-    let p;
-    try { p = await paginaParaAnalise(urls[i]); } catch (e) { erros.push(e.message); if (!melhor && erros.length >= 6) break; continue; }
-    vistas++;
-    const c = Rostos.melhorDaPagina(p, urls[i]); delete c.face;
-    if (!melhor || c.nota > melhor.nota) melhor = c;
-    if (melhor.rosto && vistas >= Rostos.MIN_PAGINAS && melhor.nota >= Rostos.EXCELENTE) break;
-  }
-  return { melhor, erros };
-}
-// Fila de capas pelo navegador da equipe: o CDN do site libera as imagens (CORS), então o painel valida
-// o que o servidor não conseguiu (bloqueio do CDN) e as capas provisórias feitas pelos celulares.
-let validandoCapas = false, infoValidacao = '';
-async function validarFilaCapas(vivo) {
-  if (validandoCapas) { validandoCapas = false; const b = $('#an-validar'); if (b) b.textContent = 'Parando…'; return; }
-  validandoCapas = true;
-  const tentados = []; let ok = 0, rostos = 0, falhas = 0; const inicio = Date.now();
-  const mostrar = (txt) => { infoValidacao = txt; const i = $('#an-validar-info'); if (i) i.textContent = txt; };
-  const botao = () => { const b = $('#an-validar'); if (b) { b.textContent = validandoCapas ? '⏸ Parar' : '⚡ Validar fila agora'; b.classList.toggle('ativo', validandoCapas); } };
-  botao(); mostrar('Buscando a fila…');
-  try {
-    while (validandoCapas && vivo()) {
-      const { data: fila, error } = await sb.rpc('capas_fila_equipe', { p_qtd: 8, p_pular: tentados });
-      if (error) { toast('Erro: ' + error.message); break; }
-      if (!fila?.length) { toast('Fila de capas vazia: tudo validado 🌸'); break; }
-      const itens = [], erros = [];
-      for (const c of fila) {
-        if (!validandoCapas || !vivo()) break;
-        tentados.push(c.id);
-        const { melhor, erros: e } = await capaAutomatica(c.paginas || []);
-        if (melhor) { const { nota, ...resto } = melhor; itens.push({ id: c.id, ...resto }); ok++; if (melhor.rosto) rostos++; }
-        else { erros.push({ id: c.id, motivo: (e.join('; ') || 'sem páginas').slice(0, 200) }); falhas++; }
-        const min = (Date.now() - inicio) / 60000;
-        mostrar(`${ok} capa(s) validada(s) · ${rostos} com rosto · ${falhas} falha(s) · ${min < 1 ? 'menos de 1 min' : Math.round(min) + ' min'}`);
-      }
-      if (itens.length || erros.length) {
-        const { error: e2 } = await sb.rpc('capas_salvar_equipe', { p_itens: itens, p_falhas: erros });
-        if (e2) { toast('Erro ao salvar: ' + e2.message); break; }
-      }
-    }
-  } finally {
-    validandoCapas = false; botao();
-    if (ok || falhas) toast(`Pronto: ${ok} capa(s) validada(s) (${rostos} com rosto)${falhas ? ` · ${falhas} capítulo(s) com páginas que não abrem` : ''} 🌸`);
-    if (vivo()) carregarInteligencia(vivo);
-  }
+// Fila de capas: quem trabalha agora é a Central de Capas (js/central-capas.js), aqui só liga/desliga
+function validarFilaCapas() {
+  if (CentralCapas.st.rodando) { CentralCapas.pausar(); return; }
+  CentralCapas.iniciar({ modo: 'todas' });
+  toast('Central de Capas iniciada — acompanhe no canto da tela ou no Início ⚡');
 }
 
 // algoritmos novos da página Análises: capas validadas pelo site, notificações, buscas e desistências
@@ -902,8 +859,8 @@ async function carregarInteligencia(vivo) {
         <span><i class="eq"></i>Equipe <b>${n(c.equipe)}</b></span><span><i class="sv"></i>Servidor <b>${n(c.servidor)}</b></span>
         <span><i class="ap"></i>Provisórias (celular) <b>${n(c.app)}</b></span><span><i></i>Na fila <b>${n(fila)}</b></span></div>
       <div class="an-validar">
-        <button type="button" class="btn ${validandoCapas ? 'ativo' : ''}" id="an-validar">${validandoCapas ? '⏸ Parar' : '⚡ Validar fila agora'}</button>
-        <small id="an-validar-info">${validandoCapas ? esc(infoValidacao) : 'Usa este navegador: abre as páginas direto do site, acha a melhor capa e salva como validada. Deixe a página aberta.'}</small></div>
+        <button type="button" class="btn ${CentralCapas.st.rodando ? 'ativo' : ''}" id="an-validar">${CentralCapas.st.rodando ? '⏸ Pausar a Central' : `⚡ Central de Capas v${CentralCapas.VERSAO}`}</button>
+        <small id="an-validar-info">Roda neste navegador (várias obras ao mesmo tempo), abrindo as páginas direto do site. Os controles completos ficam no Início.</small></div>
       <div class="an-nums"><span>🙂 ${n(c.com_rosto)} com rosto</span><span>📚 ${n(c.capitulos)} capítulos</span>
         <span>${c.falhas ? '⚠️' : '✅'} ${n(c.falhas)} sem capa (páginas não abrem)</span>
         <span>🕒 servidor: ${c.ultima_servidor ? atras(c.ultima_servidor) : 'ainda não rodou'}</span></div>
@@ -912,7 +869,7 @@ async function carregarInteligencia(vivo) {
           <img src="${esc(q.capa_url || 'assets/moti.webp')}" loading="lazy" alt=""/>
           <div><b>${esc(q.titulo)} — cap. ${esc(q.capitulo)}</b><small>${curto(q.motivo, 70)} · ${atras(q.ultima)}</small></div>
           <i data-lucide="chevron-right"></i></a>`).join('')}</div>` : ''}`;
-    $('#an-validar').onclick = () => validarFilaCapas(vivo);
+    $('#an-validar').onclick = () => { validarFilaCapas(); setTimeout(() => carregarInteligencia(vivo), 300); };
   }
 
   // notificações
@@ -2229,6 +2186,24 @@ function abrirEditarCapitulo(o, c) {
   };
 }
 
+// capa de cada capítulo (como aparece no app) no lugar do número
+async function capasDosCapitulos(ids) {
+  const mapa = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data } = await sb.from('capitulo_miniaturas').select('capitulo_id, url, y, fx, fy, zoom, rosto, manual, versao, fofura').in('capitulo_id', ids.slice(i, i + 150));
+    (data || []).forEach((m) => (mapa[m.capitulo_id] = m));
+  }
+  return mapa;
+}
+function capaDaLinha(c, m) {
+  const selo = !m ? '<em class="cap-selo vazio" title="Ainda sem capa (a Central de Capas faz)">…</em>'
+    : m.manual ? '<em class="cap-selo" title="Escolhida pela equipe">✋</em>'
+    : m.fofura >= 0.5 ? '<em class="cap-selo" title="Expressão fofa">💗</em>'
+    : m.versao !== (typeof CentralCapas !== 'undefined' ? CentralCapas.VERSAO : '3.4') ? '<em class="cap-selo vazio" title="Capa antiga: vai ser refeita">↻</em>' : '';
+  const base = m || (c.miniatura || c.paginas?.[0] ? { url: c.miniatura || c.paginas[0], y: 0, fx: 0.5, fy: 0.5, zoom: 1 } : null);
+  return `<span class="cap-capa ${m ? '' : 'sem'}" title="Capítulo ${esc(c.numero)}">${htmlMiniCapa(base)}<b class="cap-capa-num">${esc(c.numero)}</b>${selo}</span>`;
+}
+
 async function carregarCapitulos(o) {
   $('#caps').innerHTML = '<div class="esqueleto" aria-label="Carregando"><i></i><i></i><i></i></div>';
   const { data: caps, error: eCaps } = await sb.rpc('caps_equipe', { p_obra: o.id });
@@ -2248,9 +2223,10 @@ async function carregarCapitulos(o) {
   $('#cap-total').textContent = `${capsAtuais.length} no total`;
   if ($('#cap-rostos')) $('#cap-rostos').onclick = () => capasComRostoDaObra(o);
   if (!capEditando && window.limparFormCapitulo) window.limparFormCapitulo();
+  const capas = await capasDosCapitulos(capsAtuais.map((c) => c.id));
   $('#caps').innerHTML = capsAtuais.length ? capsAtuais.map((c) => `
-    <div class="cap-item ${c.publicado ? '' : 'off'}">
-      <span class="cap-num">${esc(c.numero)}</span>
+    <div class="cap-item ${c.publicado ? '' : 'off'}" data-cap="${c.id}">
+      ${capaDaLinha(c, capas[c.id])}
       <div class="cap-info"><b>Capítulo ${esc(c.numero)}${c.titulo ? ' — ' + esc(c.titulo) : ''}</b>
         <small><i data-lucide="file-image"></i> ${c.paginas.length} páginas · ${atras(c.created_at)} · ${c.preco ? `<span class="preco-cap">💎 ${c.preco}</span>` : '<span class="preco-cap gratis">Grátis</span>'}${c.comentarios ? ` · <span class="preco-cap">💬 ${c.comentarios}</span>` : ''}${!c.publicado && c.publicar_em ? ` · <span class="agendado">⏰ sai ${dataHora(c.publicar_em)}</span>` : ''}</small></div>
       <label class="chave" title="${c.publicado ? 'Publicado' : 'Oculto'}"><input type="checkbox" data-pub="${c.id}" ${c.publicado ? 'checked' : ''}/><span></span></label>
@@ -2260,6 +2236,14 @@ async function carregarCapitulos(o) {
       <button type="button" class="cap-btn perigo" data-del="${c.id}" title="Excluir"><i data-lucide="trash-2"></i></button>
     </div>`).join('') : '<p class="vazio">Nenhum capítulo ainda. Envie o primeiro! 🌸</p>';
   const acha = (id) => capsAtuais.find((c) => c.id == id);
+  // a Central de Capas salvou a capa de um capítulo desta obra: troca na hora
+  if (typeof CentralCapas !== 'undefined') {
+    const parar = CentralCapas.aoSalvarCapa((m) => {
+      const linha = document.querySelector(`#caps [data-cap="${m.capitulo_id}"]`);
+      if (!document.body.contains($('#caps'))) return parar();
+      if (linha) linha.querySelector('.cap-capa').outerHTML = capaDaLinha(acha(m.capitulo_id) || { numero: m.numero }, m);
+    });
+  }
   $$('#caps [data-pub]').forEach((c) => (c.onchange = async () => {
     const { error } = await sb.from('capitulos').update({ publicado: c.checked }).eq('id', c.dataset.pub);
     if (erro(error)) { c.checked = !c.checked; return; }
@@ -2299,12 +2283,6 @@ async function paginaParaAnalise(url, larg = 300) {
     try { return desenhar(await abrir(obj)); } finally { URL.revokeObjectURL(obj); }
   }
 }
-// Capa com rosto para o botão "Capas com rosto" da obra: o mesmo algoritmo do retrato (só aceita se achou rosto)
-async function capaComRosto(paginas) {
-  const { melhor } = await capaAutomatica(paginas);
-  return melhor?.rosto ? melhor : null;
-}
-
 // Capa do capítulo no app: a equipe escolhe a página e o ponto do recorte (quadrado),
 // ou pede para o detector achar os rostos e escolhe um deles (com zoom no rosto).
 async function escolherCapaCapitulo(c) {
@@ -2369,7 +2347,7 @@ async function escolherCapaCapitulo(c) {
             const mini = document.createElement('canvas'); mini.width = mini.height = 96;
             mini.getContext('2d').drawImage(p.canvas, q.rx0, q.ry0, q.lado, Math.min(q.lado, p.h - q.ry0), 0, 0, 96, 96);
             const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rosto-achado'; bt.title = `Página ${i + 1} · nota ${r.nota.toFixed(1)}`;
-            bt.append(mini); const tag = document.createElement('span'); tag.textContent = `pág. ${i + 1}`; bt.append(tag);
+            bt.append(mini); const tag = document.createElement('span'); tag.textContent = `${r.fofura >= 0.5 ? '💗 ' : ''}pág. ${i + 1}`; bt.append(tag);
             bt.onclick = () => { ({ url, y, fx, fy, zoom } = item); rosto = true; $$('.rosto-achado').forEach((x) => x.classList.remove('sel')); bt.classList.add('sel'); desenhar(); };
             achados.push({ item, bt });
           }
@@ -2395,26 +2373,11 @@ async function escolherCapaCapitulo(c) {
   if (window.lucide) lucide.createIcons();
 }
 
-// Gera as capas com rosto de todos os capítulos da obra (pula os que a equipe já escolheu) e salva.
-async function capasComRostoDaObra(o) {
-  const caps = capsAtuais.filter((c) => c.paginas?.length);
-  if (!caps.length) return toast('Nenhum capítulo com páginas.');
-  const { data: feitas } = await sb.from('capitulo_miniaturas').select('capitulo_id').in('capitulo_id', caps.map((c) => c.id)).eq('manual', true);
-  const pular = new Set((feitas || []).map((f) => f.capitulo_id));
-  const fila = caps.filter((c) => !pular.has(c.id));
-  if (!fila.length) return toast('Todos os capítulos já têm capa escolhida pela equipe.');
-  if (!confirm(`Procurar rostos em ${fila.length} capítulo(s) e salvar as capas? Pode levar alguns minutos — deixe esta aba aberta.`)) return;
-  const b = $('#cap-rostos'); b.disabled = true; let ok = 0, sem = 0;
-  try {
-    for (let i = 0; i < fila.length; i++) {
-      b.textContent = `✨ ${i + 1}/${fila.length}…`;
-      const r = await capaComRosto(fila[i].paginas);
-      if (!r) { sem++; continue; }
-      const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: fila[i].id, url: r.url, y: r.y, fx: r.fx, fy: r.fy, zoom: r.zoom, rosto: true, manual: true, criado_em: new Date().toISOString() });
-      if (!error) ok++;
-    }
-    toast(`Pronto! ${ok} capa(s) com rosto salvas${sem ? ` · ${sem} sem rosto (o app escolhe sozinho)` : ''} 🌸`);
-  } finally { b.disabled = false; b.textContent = '✨ Capas com rosto'; }
+// "Capas com rosto" da obra: a Central de Capas faz todos os capítulos desta obra (versão nova do algoritmo)
+function capasComRostoDaObra(o) {
+  if (CentralCapas.st.rodando) return toast('A Central de Capas já está rodando — acompanhe no canto da tela.');
+  CentralCapas.iniciar({ modo: 'obra', obra: o.id });
+  toast(`Central de Capas: fazendo as capas de “${o.titulo}” ⚡`);
 }
 
 function verCapitulo(c) {

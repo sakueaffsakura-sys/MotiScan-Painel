@@ -2032,3 +2032,68 @@ body.leve .moti-cab, body.leve .heroi-moti, body.leve .side-moti { filter: none 
 body.leve .caixa, body.leve .stat, body.leve .acao, body.leve .an-item, body.leve .card-obra { box-shadow: none !important; }
 body.leve #carregando.ativo { animation: barra 1s linear infinite !important; }
 body.leve .esqueleto i { animation: esqueleto 1.4s ease-in-out infinite !important; }
+
+/* ===== Central de Capas v3.4 ===== */
+.mini-capa { position: relative; display: block; overflow: hidden; background: rgba(255,255,255,.06); }
+.mini-capa img { display: block; width: 100%; height: 100%; object-fit: cover; will-change: auto; }
+.mini-capa.vazia { background: linear-gradient(135deg, rgba(255,160,215,.15), rgba(140,110,255,.12)); }
+.central-capas .cc-versao { font-size: .75rem; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: linear-gradient(90deg, #ff6fb5, #a777ff); color: #fff; margin-left: 4px; }
+.central-capas .cc-desc { margin: -6px 0 14px; max-width: 900px; }
+.cc-topo { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-bottom: 14px; }
+.cc-anel { position: relative; width: 120px; height: 120px; flex-shrink: 0; }
+.cc-anel svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.cc-anel circle { fill: none; stroke-width: 11; }
+.cc-anel-fundo { stroke: rgba(255,255,255,.08); }
+.cc-anel-cheio { stroke: #ff6fb5; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.cc-anel > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.cc-anel b { font-size: 1.45rem; font-weight: 900; }
+.cc-anel small { font-size: .68rem; color: var(--mudo); }
+.cc-nums { display: grid; grid-template-columns: repeat(5, minmax(90px, 1fr)); gap: 8px; flex: 1; min-width: 280px; }
+.cc-nums > div { padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); }
+.cc-nums b { display: block; font-size: 1.25rem; font-weight: 900; }
+.cc-nums small { color: var(--mudo); font-size: .76rem; }
+.cc-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px; border-radius: 16px; background: rgba(0,0,0,.14); }
+.cc-modos, .cc-juntos { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cc-modos .chip-per svg { width: 15px; height: 15px; vertical-align: -3px; }
+.cc-juntos span { font-size: .8rem; color: var(--mudo); margin-right: 2px; }
+.cc-obra { min-width: 220px; max-width: 360px; }
+.cc-iniciar { margin-left: auto; min-width: 140px; }
+.cc-iniciar.ativo { background: linear-gradient(135deg, #ffb547, #ff6fb5); color: #2a0b26; }
+.cc-status { margin-top: 12px; }
+.cc-agora { margin: 6px 0; font-size: .86rem; }
+.cc-ativos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cc-ativos span { display: inline-flex; align-items: center; gap: 7px; font-size: .78rem; padding: 5px 10px; border-radius: 99px; background: rgba(255,111,181,.12); }
+.cc-gira { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: #ff8fc8; animation: cc-gira .8s linear infinite; }
+@keyframes cc-gira { to { transform: rotate(360deg); } }
+body.leve .cc-gira { animation: cc-gira .8s linear infinite !important; }
+.cc-ultimas { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.cc-ult { position: relative; color: inherit; text-decoration: none; }
+.cc-ult .mini-capa { width: 100%; aspect-ratio: 1; border-radius: 12px; }
+.cc-ult small { display: block; margin-top: 5px; font-size: .7rem; line-height: 1.25; color: var(--mudo); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cc-fofo { position: absolute; top: 4px; right: 4px; font-style: normal; font-size: .9rem; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+@media (max-width: 700px) { .cc-nums { grid-template-columns: repeat(3, 1fr); min-width: 0; } .cc-iniciar { margin-left: 0; width: 100%; } .cc-obra { width: 100%; max-width: none; } }
+
+/* pílula flutuante: a Central continua rodando em qualquer tela */
+#cc-pilula { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 99px;
+  background: linear-gradient(135deg, #5b1d63, #3b1442); border: 1px solid rgba(255,150,210,.35); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+#cc-pilula[hidden] { display: none; }
+#cc-pilula button { border: 0; background: none; color: #fff; cursor: pointer; font: inherit; font-size: .82rem; }
+#cc-pilula .cc-p-ir { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 99px; }
+#cc-pilula .cc-p-ir:hover, #cc-pilula .cc-p-pausa:hover { background: rgba(255,255,255,.1); }
+#cc-pilula .cc-p-pausa { width: 32px; height: 32px; border-radius: 50%; }
+@media (max-width: 600px) { #cc-pilula { left: 10px; right: 10px; bottom: 10px; justify-content: space-between; } }
+
+/* lista de capítulos: capa no lugar do número; todos os botões na mesma linha */
+.cap-capa { position: relative; flex-shrink: 0; width: 58px; height: 58px; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.07); }
+.cap-capa .mini-capa { width: 100%; height: 100%; }
+.cap-capa.sem .mini-capa img { opacity: .35; filter: saturate(.4); }
+.cap-capa-num { position: absolute; left: 3px; bottom: 3px; padding: 1px 6px; border-radius: 7px; font-size: .72rem; font-weight: 900; background: rgba(20,6,24,.78); color: #fff; }
+.cap-capa.sem .cap-capa-num { left: 50%; bottom: 50%; transform: translate(-50%, 50%); font-size: .95rem; background: none; }
+.cap-selo { position: absolute; top: 2px; right: 3px; font-style: normal; font-size: .72rem; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.cap-selo.vazio { color: #fff; opacity: .8; font-weight: 900; }
+.cap-item { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; }
+@media (max-width: 600px) {
+  .cap-item { grid-template-columns: auto auto auto auto auto minmax(0, 1fr) auto; grid-template-areas: "n i i i i i c" "n v k e d . ."; }
+  .cap-capa { grid-area: n; align-self: center; }
+  .cap-item [data-capa] { grid-area: k; }
+}

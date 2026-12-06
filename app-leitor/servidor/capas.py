@@ -104,9 +104,8 @@ def capitulo(c):
         if bloqueios:  # só bloqueio do CDN: fica na fila para a próxima rodada
             return None, ('bloqueado', c['id'])
         return None, {'id': c['id'], 'motivo': '; '.join(erros[:3]) or 'sem páginas'}
-    melhor.pop('nota')
     item = {k: (float(v) if isinstance(v, (float, np.floating)) else v) for k, v in melhor.items()}
-    item['rosto'] = bool(item['rosto']); item['id'] = c['id']
+    item['rosto'] = bool(item['rosto']); item['id'] = c['id']; item['versao'] = retrato.VERSAO
     return item, None
 
 

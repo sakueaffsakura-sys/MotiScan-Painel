@@ -1,5 +1,5 @@
 """
-Escolha da capa do capítulo: o melhor RETRATO de personagem (versão 2).
+Escolha da capa do capítulo: o melhor RETRATO de personagem (versão 3.4).
 
 O mesmo algoritmo existe em três lugares e precisa dar o mesmo resultado:
   - aqui (servidor, GitHub Actions + OpenCV);
@@ -12,7 +12,7 @@ Como escolhe:
   3. dá nota de "retrato" a cada rosto: rosto GRANDE (close) vale muito, detecção firme, nitidez/expressão,
      pele com cor (não flashback cinza), olhos marcados; recorte com muito branco (balão de fala, margem)
      ou muito preto perde ponto; rosto pequeno demais (ficaria borrado no zoom) e "rosto" sem pele (falso
-     positivo, gato, objeto) perdem bastante;
+     positivo, gato, objeto) perdem bastante; EXPRESSÃO FOFA (bochecha corada, olhos grandes e brilhantes) ganha;
   4. enquadra como retrato: rosto CENTRALIZADO no quadrado, com o cabelo e o queixo dentro.
 Sem rosto em nenhuma página, usa o melhor quadrado por pele + contornos.
 """
@@ -21,6 +21,7 @@ import math
 import cv2
 import numpy as np
 
+VERSAO = '3.4'        # versão do algoritmo (o banco refaz as capas automáticas de versões antigas)
 LARG = 300            # largura de análise (igual ao app e ao painel)
 MAX_PAGINAS = 24      # páginas olhadas por capítulo
 MIN_PAGINAS = 12      # olha pelo menos isso antes de parar num retrato excelente
@@ -137,6 +138,17 @@ def metricas_rosto(rgb, x, y, lado, viz):
     sat = P.max(axis=2) - P.min(axis=2)
     marca = ~pele_m & ((l < 80) | (sat > 90))
     olhos = float((marca & faixa).sum() / max(1, faixa.sum()))
+    # EXPRESSÃO FOFA
+    #  rubor: rosa/vermelho forte nas bochechas (60%–88% da altura, laterais do rosto)
+    by = (ys >= y + lado * 0.55) & (ys < y + lado * 0.88)
+    bx = ((xs >= x + lado * 0.08) & (xs < x + lado * 0.42)) | ((xs >= x + lado * 0.58) & (xs < x + lado * 0.92))
+    bochecha = by[:, None] & bx[None, :]
+    rosa = (r >= 150) & (r - g >= 45) & (r - b >= 25) & (l >= 110) & (l <= 235)
+    rubor = float((rosa & bochecha).sum() / max(1, bochecha.sum()))
+    #  brilho nos olhos: ponto bem claro grudado em ponto escuro dentro da faixa dos olhos (olho grande e brilhante)
+    ld = lum(D[..., 0], D[..., 1], D[..., 2]); lb = lum(B[..., 0], B[..., 1], B[..., 2])
+    claro_escuro = ((l > 225) & ((ld < 90) | (lb < 90))) | ((l < 90) & ((ld > 225) | (lb > 225)))
+    brilho = float((claro_escuro & faixa).sum() / max(1, faixa.sum()))
     # recorte final: branco em volta do rosto (balão de fala, margem), tela preta e cena escura atrapalham
     lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado)
     sc = max(1, int(lado_c) // 30)
@@ -148,8 +160,13 @@ def metricas_rosto(rgb, x, y, lado, viz):
         fora = ~(((ys2 >= y) & (ys2 < y + lado))[:, None] & ((xs2 >= x) & (xs2 < x + lado))[None, :])
         branco = float((lq > 235)[fora].mean()) if fora.any() else 0.0
         preto = float((lq < 18).mean()); media = float(lq.mean())
-    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, branco=branco, preto=preto,
+    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, rubor=rubor, brilho=brilho, branco=branco, preto=preto,
                 media=media)
+
+
+def fofura(m):
+    """0 a 1: bochechas coradas + olhos grandes e brilhantes (expressão fofa)."""
+    return 0.6 * min(1.0, m['rubor'] / 0.12) + 0.4 * min(1.0, m['brilho'] / 0.12)
 
 
 def nota_retrato(m):
@@ -160,7 +177,7 @@ def nota_retrato(m):
     n_pele = math.exp(-((m['pele'] - 0.45) / 0.3) ** 2)  # pele com cor natural (não cena tingida de azul/cinza)
     o = m['olhos']  # olhos abertos e marcados valem mais que fechados; escuro demais na faixa é fundo, não olho
     n_olhos = min(1.0, o / 0.3) if o <= 0.5 else max(0.0, 1.0 - (o - 0.5) * 3.0)
-    nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.8 * n_pele + 1.5 * n_olhos
+    nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.8 * n_pele + 1.5 * n_olhos + 1.5 * fofura(m)
     nota -= 3.0 * max(0.0, m['branco'] - 0.35) + 4.0 * max(0.0, m['preto'] - 0.3)  # margem branca / tela preta
     if m['media'] < 55:
         nota -= (55 - m['media']) / 20.0  # cena escura: o rosto quase não aparece no quadradinho
@@ -211,7 +228,10 @@ def rostos_da_pagina(cascata, rgb, cinza):
     achados = []
     for (x, y, lado, _), v in zip(caixas, np.ravel(vizinhos)):
         x, y, lado, v = int(x), int(y), int(lado), int(v)
-        achados.append(dict(x=x, y=y, lado=lado, vizinhos=v, nota=avaliar_rosto(rgb, x, y, lado, v)))
+        m = metricas_rosto(rgb, x, y, lado, v)
+        if m is None:
+            continue
+        achados.append(dict(x=x, y=y, lado=lado, vizinhos=v, nota=nota_retrato(m), fofura=fofura(m)))
     return sorted(achados, key=lambda a: -a['nota'])
 
 
@@ -222,13 +242,13 @@ def melhor_da_pagina(cascata, img_bgr, url):
     rostos = rostos_da_pagina(cascata, rgb, cinza)
     if rostos:
         r = rostos[0]
-        return dict(url=url, rosto=True, nota=r['nota'], **enquadrar(w, h, r['x'], r['y'], r['lado']))
+        return dict(url=url, rosto=True, nota=r['nota'], fofura=r['fofura'], **enquadrar(w, h, r['x'], r['y'], r['lado']))
     if h <= w:
-        return dict(url=url, y=0.5, fx=0.5, fy=0.5, zoom=1.0, rosto=False, nota=nota_px(rgb, 0, h))
+        return dict(url=url, y=0.5, fx=0.5, fy=0.5, zoom=1.0, rosto=False, fofura=0.0, nota=nota_px(rgb, 0, h))
     melhor, melhor_topo = -1e9, 0
     passo = max(1, w // 4)
     for topo in range(0, h - w + 1, passo):
         n = nota_px(rgb, topo, w)
         if n > melhor:
             melhor, melhor_topo = n, topo
-    return dict(url=url, y=melhor_topo / max(1, h - w), fx=0.5, fy=0.5, zoom=1.0, rosto=False, nota=melhor)
+    return dict(url=url, y=melhor_topo / max(1, h - w), fx=0.5, fy=0.5, zoom=1.0, rosto=False, fofura=0.0, nota=melhor)

@@ -123,8 +123,9 @@ object Miniaturas {
     /** Nota de retrato (igual ao servidor e ao painel): close grande, detecção firme, nitidez, pele com cor, olhos; balão/margem e falso rosto perdem. */
     private fun avaliarRosto(px: IntArray, w: Int, h: Int, r: DetectorRostos.Rosto): Double {
         val s = max(1, r.lado / 24)
-        var n = 0; var det = 0.0; var pele = 0; var faixaN = 0; var marca = 0
+        var n = 0; var det = 0.0; var pele = 0; var faixaN = 0; var marca = 0; var bochN = 0; var rosa = 0; var brilhoN = 0
         val fy0 = r.y + r.lado * 0.25; val fy1 = r.y + r.lado * 0.62; val fx0 = r.x + r.lado * 0.12; val fx1 = r.x + r.lado * 0.88
+        val by0 = r.y + r.lado * 0.55; val by1 = r.y + r.lado * 0.88
         var y = r.y
         while (y < r.y + r.lado) {
             if (y >= 0 && y + s < h) {
@@ -134,11 +135,19 @@ object Miniaturas {
                         val p = px[y * w + x]
                         val R = (p shr 16) and 255; val G = (p shr 8) and 255; val B = p and 255
                         val l = 0.299 * R + 0.587 * G + 0.114 * B
-                        det += abs(l - lum(px[y * w + x + s])) + abs(l - lum(px[(y + s) * w + x])); n++
+                        val ld = lum(px[y * w + x + s]); val lb = lum(px[(y + s) * w + x])
+                        det += abs(l - ld) + abs(l - lb); n++
                         val ehP = ehPele(R, G, B); if (ehP) pele++
                         if (y >= fy0 && y < fy1 && x >= fx0 && x < fx1) {
                             faixaN++
                             if (!ehP && (l < 80 || max(R, max(G, B)) - minOf(R, minOf(G, B)) > 90)) marca++
+                            // brilho nos olhos: ponto bem claro grudado em ponto escuro
+                            if ((l > 225 && (ld < 90 || lb < 90)) || (l < 90 && (ld > 225 || lb > 225))) brilhoN++
+                        }
+                        // rubor: rosa/vermelho forte nas bochechas
+                        if (y >= by0 && y < by1 && ((x >= r.x + r.lado * 0.08 && x < r.x + r.lado * 0.42) || (x >= r.x + r.lado * 0.58 && x < r.x + r.lado * 0.92))) {
+                            bochN++
+                            if (R >= 150 && R - G >= 45 && R - B >= 25 && l >= 110 && l <= 235) rosa++
                         }
                     }
                     x += s
@@ -148,6 +157,8 @@ object Miniaturas {
         }
         if (n == 0) return Double.NEGATIVE_INFINITY
         val detalhe = det / n; val fPele = pele.toDouble() / n; val olhos = marca.toDouble() / max(1, faixaN)
+        // expressão fofa (0 a 1): bochechas coradas + olhos grandes e brilhantes
+        val fofura = 0.6 * minOf(1.0, rosa.toDouble() / max(1, bochN) / 0.12) + 0.4 * minOf(1.0, brilhoN.toDouble() / max(1, faixaN) / 0.12)
         val q = recorte(w, h, r); val lc = q[0]; val sc = max(1, lc.toInt() / 30)
         // recorte final: branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
         var branco = 0; var fora = 0; var preto = 0; var m = 0; var somaL = 0.0
@@ -175,7 +186,7 @@ object Miniaturas {
         // olhos abertos e marcados valem mais que fechados; escuro demais na faixa é fundo, não olho
         val nOlhos = if (olhos <= 0.5) minOf(1.0, olhos / 0.3) else max(0.0, 1.0 - (olhos - 0.5) * 3.0)
         var nota = 10.0 + 4.0 * (minOf(rel, 0.6) / 0.6) + 1.5 * minOf(1.0, ln(1.0 + r.vizinhos) / ln(16.0)) +
-            minOf(1.0, detalhe / 60.0) + 1.8 * exp(-((fPele - 0.45) / 0.3).let { it * it }) + 1.5 * nOlhos
+            minOf(1.0, detalhe / 60.0) + 1.8 * exp(-((fPele - 0.45) / 0.3).let { it * it }) + 1.5 * nOlhos + 1.5 * fofura
         nota -= 3.0 * max(0.0, fb - 0.35) + 4.0 * max(0.0, fp - 0.3)   // margem branca / tela preta
         if (media < 55) nota -= (55 - media) / 20.0                      // cena escura
         if (rel < 0.18) nota -= 1.5                                       // rosto pequeno: borra no zoom
