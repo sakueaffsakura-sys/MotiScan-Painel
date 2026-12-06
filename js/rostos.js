@@ -108,8 +108,11 @@
     return (n ? soma / n / 40 : 0) + r.vizinhos * 0.05;
   }
 
-  // ---------- Capa = melhor RETRATO do capítulo (versão 2; igual ao servidor retrato.py e ao app) ----------
-  const VERSAO = '3.4', MAX_PAGINAS = 24, MIN_PAGINAS = 12, EXCELENTE = 17.5;
+  // ---------- Capa = melhor RETRATO do capítulo (versão 3.5; igual ao servidor retrato.py e ao app) ----------
+  // 3.5 (06/12): recorte dentro do quadrinho do rosto (calhas), balão no rosto / texto / pedaço de outro quadrinho /
+  // rosto cortado pela borda perdem ponto, rostos também na página espelhada, mais páginas. O servidor ainda procura
+  // no dobro da resolução (aqui não, para não pesar no navegador).
+  const VERSAO = '3.5', MAX_PAGINAS = 32, MIN_PAGINAS = 16, EXCELENTE = 17.5;
   const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
   function ehPele(r, g, b) {
     const claro = r > 200 && g > 165 && b > 130 && r - b >= 18 && r - b <= 95 && r - g >= 6 && r - g <= 60;
@@ -165,20 +168,49 @@
     for (let x = Math.trunc(x0); x < Math.trunc(x1); x += s) if (x >= 0 && x + s < w) xs.push(x);
     return [ys, xs];
   }
-  /** Quadrado do retrato: rosto centralizado, cabelo e queixo dentro. */
-  function recorte(w, h, r) {
-    const lado = Math.min(Math.max(r.lado * 1.9, w * 0.3), w);
-    const cx = r.x + r.lado / 2, cy = r.y + r.lado * 0.45;
+  /** Linha a linha: 1 onde a linha é lisa de ponta a ponta e branca ou preta (calha entre quadrinhos). px = RGBA. */
+  function calhas(px, w, h) {
+    const out = new Uint8Array(h);
+    for (let y = 0; y < h; y++) {
+      let s1 = 0, s2 = 0, n = 0;
+      for (let x = 0; x < w; x += 2) { const i = (y * w + x) * 4; const l = lum(px[i], px[i + 1], px[i + 2]); s1 += l; s2 += l * l; n++; }
+      // lisa e branca ou preta (fundo liso colorido é parte do quadrinho)
+      const m = s1 / n; out[y] = Math.sqrt(Math.max(0, s2 / n - m * m)) < 6 && (m > 225 || m < 35) ? 1 : 0;
+    }
+    return out;
+  }
+  /** Topo e fim do quadrinho do rosto: 1ª faixa de 3+ linhas lisas acima e abaixo (ou a página). */
+  function quadroDoRosto(lisas, r) {
+    const h = lisas.length;
+    const a = Math.trunc(Math.min(Math.max(r.y + r.lado * 0.3, 0), h - 1)), b = Math.trunc(Math.min(Math.max(r.y + r.lado * 0.7, 0), h - 1));
+    let topo = 0, run = 0;
+    for (let i = a; i >= 0; i--) { run = lisas[i] ? run + 1 : 0; if (run >= 3) { topo = i + run; break; } }
+    let fim = h; run = 0;
+    for (let i = b; i < h; i++) { run = lisas[i] ? run + 1 : 0; if (run >= 3) { fim = i - run + 1; break; } }
+    return [topo, Math.max(fim, topo + 1)];
+  }
+  /** Quadrado do retrato: rosto centralizado, cabelo e queixo dentro e (3.5) sem sair do quadrinho r.quadro. */
+  function recorte(w, h, r, quadro = r.quadro) {
+    let lado = Math.min(Math.max(r.lado * 1.9, w * 0.3), w);
+    const cx = r.x + r.lado / 2; let cy = r.y + r.lado * 0.45;
+    if (quadro) {
+      const [t, b] = quadro; const alto = b - t;
+      if (alto < lado) lado = Math.max(alto, Math.min(r.lado * 1.25, w)); // quadrinho baixo: aproxima, sem cortar o rosto
+      if (lado <= alto) cy = Math.min(Math.max(cy, t + lado / 2), b - lado / 2);
+    }
     const rx0 = Math.min(Math.max(cx - lado / 2, 0), w - lado);
-    const ry0 = Math.min(Math.max(cy - lado / 2, 0), Math.max(0, h - lado));
-    return { lado, rx0, ry0, cx, cy };
+    let ry0 = Math.min(Math.max(cy - lado / 2, 0), Math.max(0, h - lado));
+    if (lado >= r.lado) ry0 = Math.min(Math.max(ry0, r.y + r.lado - lado), r.y); // o rosto inteiro dentro
+    ry0 = Math.min(Math.max(ry0, 0), Math.max(0, h - lado));
+    return { lado, rx0, ry0, cx: rx0 + lado / 2, cy: ry0 + lado / 2 };
   }
   /** Medidas do rosto e do recorte (largura de análise), iguais às do servidor (retrato.py). px = RGBA. */
-  function medirRosto(px, w, h, r) {
+  function medirRosto(px, w, h, r, lisas) {
+    if (!lisas) lisas = calhas(px, w, h);
     const s = Math.max(1, Math.floor(r.lado / 24));
     const [ys, xs] = grade(w, h, r.x, r.y, r.x + r.lado, r.y + r.lado, s);
     if (!ys.length || !xs.length) return null;
-    let n = 0, det = 0, pele = 0, faixaN = 0, marca = 0, bochN = 0, rosa = 0, brilhoN = 0;
+    let n = 0, det = 0, pele = 0, faixaN = 0, marca = 0, bochN = 0, rosa = 0, brilhoN = 0, neutro = 0;
     const L = r.lado;
     const fy0 = r.y + L * 0.25, fy1 = r.y + L * 0.62, fx0 = r.x + L * 0.12, fx1 = r.x + L * 0.88;
     const by0 = r.y + L * 0.55, by1 = r.y + L * 0.88;
@@ -188,7 +220,10 @@
       const ld = lum(px[d], px[d + 1], px[d + 2]), lb = lum(px[b], px[b + 1], px[b + 2]);
       det += Math.abs(l - ld) + Math.abs(l - lb); n++;
       const ehP = ehPele(R, G, B); if (ehP) pele++;
-      if (y >= fy0 && y < fy1 && x >= fx0 && x < fx1) {
+      const naFaixa = y >= fy0 && y < fy1 && x >= fx0 && x < fx1;
+      // 3.5: balão de fala por cima do rosto = branco NEUTRO (pele clara tem cor), fora da faixa dos olhos
+      if (!naFaixa && Math.min(R, G, B) > 236 && Math.max(R, G, B) - Math.min(R, G, B) < 10) neutro++;
+      if (naFaixa) {
         faixaN++;
         if (!ehP && (l < 80 || Math.max(R, G, B) - Math.min(R, G, B) > 90)) marca++;
         // brilho nos olhos: ponto bem claro grudado em ponto escuro
@@ -200,8 +235,9 @@
         if (R >= 150 && R - G >= 45 && R - B >= 25 && l >= 110 && l <= 235) rosa++;
       }
     }
-    // recorte final: branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
-    const q = recorte(w, h, r); const sc = Math.max(1, Math.floor(Math.trunc(q.lado) / 30));
+    // recorte final (dentro do quadrinho): branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
+    const quadro = quadroDoRosto(lisas, r);
+    const q = recorte(w, h, r, quadro); const sc = Math.max(1, Math.floor(Math.trunc(q.lado) / 30));
     const [ys2, xs2] = grade(w, h, q.rx0, q.ry0, q.rx0 + q.lado, q.ry0 + q.lado, sc);
     let branco = 0, fora = 0, preto = 0, m = 0, somaL = 0;
     for (const y of ys2) for (const x of xs2) {
@@ -209,10 +245,28 @@
       if (!(y >= r.y && y < r.y + r.lado && x >= r.x && x < r.x + r.lado)) { fora++; if (l > 235) branco++; }
       if (l < 18) preto++; somaL += l; m++;
     }
+    // texto: traço escuro com branco puro ao lado (letras dentro de balão), fora do rosto
+    let texto = 0;
+    const [ys3, xs3] = grade(w, h, q.rx0, q.ry0, q.rx0 + q.lado, q.ry0 + q.lado, Math.max(1, Math.floor(Math.trunc(q.lado) / 90)));
+    if (ys3.length > 2 && xs3.length > 2) {
+      const nw = xs3.length, nh = ys3.length; const L = new Float32Array(nw * nh);
+      ys3.forEach((y, a) => xs3.forEach((x, b) => { const i = (y * w + x) * 4; L[a * nw + b] = lum(px[i], px[i + 1], px[i + 2]); }));
+      let t = 0;
+      for (let a = 0; a < nh; a++) for (let b = 0; b < nw; b++) {
+        if (!(L[a * nw + b] < 80)) continue;
+        const y = ys3[a], x = xs3[b];
+        if (y >= r.y && y < r.y + r.lado && x >= r.x && x < r.x + r.lado) continue;
+        if ((b > 0 && L[a * nw + b - 1] > 238) || (b < nw - 1 && L[a * nw + b + 1] > 238) || (a > 0 && L[(a - 1) * nw + b] > 238) || (a < nh - 1 && L[(a + 1) * nw + b] > 238)) t++;
+      }
+      texto = t / (nw * nh);
+    }
+    let lisasN = 0; const yi0 = Math.trunc(Math.max(0, q.ry0)), yi1 = Math.trunc(Math.min(h, q.ry0 + q.lado));
+    for (let y = yi0; y < yi1; y++) lisasN += lisas[y];
     return {
       rel: r.lado / w, viz: r.vizinhos, detalhe: det / n, pele: pele / n, olhos: marca / Math.max(1, faixaN),
       rubor: rosa / Math.max(1, bochN), brilho: brilhoN / Math.max(1, faixaN),
       branco: fora ? branco / fora : 0, preto: m ? preto / m : 0, media: m ? somaL / m : 128,
+      balao: neutro / n, texto, calha: yi1 > yi0 ? lisasN / (yi1 - yi0) : 0, cortado: r.y <= 1 || r.y + r.lado >= h - 1, quadro,
     };
   }
   /** 0 a 1: bochechas coradas + olhos grandes e brilhantes (expressão fofa). */
@@ -227,6 +281,9 @@
     if (m.rel < 0.18) nota -= 1.5;                   // rosto pequeno: borra no zoom
     if (m.viz <= 5) nota -= 0.8;                     // detecção fraca
     if (m.pele < 0.12 && m.viz < 8) nota -= 3.5;     // vulto, objeto, olho em close
+    // 3.5: as melhores partes — sem balão no rosto, sem texto, sem pedaço de outro quadrinho, rosto inteiro
+    nota -= 6 * Math.max(0, (m.balao || 0) - 0.08) + 30 * Math.max(0, (m.texto || 0) - 0.012) + 4 * Math.max(0, (m.calha || 0) - 0.06);
+    if (m.cortado) nota -= 2;
     return nota;
   }
   function avaliarRosto(px, w, h, r) { const m = medirRosto(px, w, h, r); return m ? notaRetrato(m) : -1e9; }
@@ -242,11 +299,25 @@
     }
     return { y: topo / Math.max(1, h - w), fx, fy, zoom };
   }
+  /** Rostos na página e na página espelhada (rosto de lado); caixas repetidas viram uma (a com mais vizinhos). */
+  function detectarDosLados(cinza, w, h, ladoMin) {
+    const esp = new Uint8Array(cinza.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) esp[y * w + x] = cinza[y * w + w - 1 - x];
+    const todas = detectar(cinza, w, h, { ladoMin }).concat(detectar(esp, w, h, { ladoMin }).map((r) => ({ ...r, x: w - r.x - r.lado })));
+    const iou = (a, b) => {
+      const ix = Math.max(0, Math.min(a.x + a.lado, b.x + b.lado) - Math.max(a.x, b.x)), iy = Math.max(0, Math.min(a.y + a.lado, b.y + b.lado) - Math.max(a.y, b.y));
+      const i = ix * iy; return i ? i / (a.lado * a.lado + b.lado * b.lado - i) : 0;
+    };
+    const unicas = [];
+    todas.sort((a, b) => b.vizinhos - a.vizinhos).forEach((c) => { if (unicas.every((u) => iou(c, u) < 0.35)) unicas.push(c); });
+    return unicas;
+  }
   /** Rostos da página com nota de retrato, do melhor para o pior. p = { cinza, rgba, w, h } */
   function rostosDaPagina(p) {
     if (p.h <= p.w) return [];
-    return detectar(p.cinza, p.w, p.h, { ladoMin: Math.max(24, Math.trunc(p.w * 0.15)) })
-      .map((r) => { const m = medirRosto(p.rgba, p.w, p.h, r); return m && { ...r, nota: notaRetrato(m), fofura: fofura(m) }; })
+    const lisas = calhas(p.rgba, p.w, p.h);
+    return detectarDosLados(p.cinza, p.w, p.h, Math.max(24, Math.trunc(p.w * 0.15)))
+      .map((r) => { const m = medirRosto(p.rgba, p.w, p.h, r, lisas); return m && { ...r, quadro: m.quadro, nota: notaRetrato(m), fofura: fofura(m) }; })
       .filter(Boolean).sort((a, b) => b.nota - a.nota);
   }
   /** Melhor capa da página: o melhor retrato, ou (sem rosto) o melhor quadrado por pele + contornos. */
@@ -262,7 +333,7 @@
   const Rostos = {
     carregarTexto(xml) { cascata = lerCascata(xml); return cascata.est.length > 0; },
     async carregar(url = 'assets/lbpcascade_animeface.xml') { if (cascata) return true; const r = await fetch(url); return Rostos.carregarTexto(await r.text()); },
-    detectar, notaRosto, ordemPaginas, notaPx, medirRosto, notaRetrato, fofura, avaliarRosto, enquadrar, recorte, rostosDaPagina, melhorDaPagina,
+    detectar, detectarDosLados, calhas, quadroDoRosto, notaRosto, ordemPaginas, notaPx, medirRosto, notaRetrato, fofura, avaliarRosto, enquadrar, recorte, rostosDaPagina, melhorDaPagina,
     VERSAO, MAX_PAGINAS, MIN_PAGINAS, EXCELENTE,
   };
   raiz.Rostos = Rostos;

@@ -117,9 +117,11 @@ def _grade(rgb, x0, y0, x1, y1, s):
 
 
 def calhas(rgb):
-    """Linha a linha: True onde a linha é lisa de ponta a ponta (calha entre quadrinhos, branca, preta ou de cor)."""
+    """Linha a linha: True onde a linha é lisa de ponta a ponta e branca ou preta (calha entre quadrinhos).
+    Fundo liso colorido (céu, parede) não conta: é parte do quadrinho."""
     l = lum(*(rgb[:, ::2, k].astype(np.float32) for k in range(3)))
-    return l.std(axis=1) < 6.0
+    m = l.mean(axis=1)
+    return (l.std(axis=1) < 6.0) & ((m > 225) | (m < 35))
 
 
 def quadro_do_rosto(lisas, y, lado):

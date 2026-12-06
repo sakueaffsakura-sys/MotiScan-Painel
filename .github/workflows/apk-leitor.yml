@@ -2,7 +2,8 @@ name: APK do app de leitura
 
 on:
   push:
-    branches: [main]
+    # main publica; nas branches capas-* só confere se o app compila (sem publicar)
+    branches: [main, 'capas-*']
     paths: ['app-leitor/android/**', '.github/workflows/apk-leitor.yml']
   workflow_dispatch:
 
@@ -10,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: apk-leitor
+  group: apk-leitor-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -64,6 +65,7 @@ jobs:
           path: MotiScan.apk
 
       - name: Publicar na página de downloads (Releases)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
