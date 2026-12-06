@@ -32,11 +32,11 @@ erros = {}
 
 def imagem(url):
     if url not in cache:
-        for t in range(4):
+        for t in range(2):
             r = sessao.get(url, timeout=40)
             if r.status_code in (403, 429, 503):
                 erros[r.status_code] = erros.get(r.status_code, 0) + 1
-                time.sleep(2 + 3 * t)
+                time.sleep(1)
                 continue
             r.raise_for_status()
             break
