@@ -464,13 +464,11 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(75.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF1E171D))) {
-            // capa inteligente: o melhor pedaço do capítulo (calculada uma vez e guardada no banco para todo mundo)
+            // capa inteligente: o melhor retrato do capítulo (a Central de Capas do painel calcula para todo mundo).
+            // Com miniatura pronta (~8 KB) aparece na hora; o celular não baixa mais páginas inteiras para montar capa.
             val mini = Miniaturas.prontas[c.id] ?: c.capitulo_miniaturas
-            val ctxMini = LocalContext.current
-            if (mini == null && !Estado.bloqueado(c)) androidx.compose.runtime.LaunchedEffect(c.id) {
-                Miniaturas.calcular(ctxMini, c, picante = o.classificacao == "18")
-            }
             when {
+                mini?.mini_url != null -> Imagem(mini.mini_url, Modifier.fillMaxSize())
                 // com rosto: aproxima no rosto (zoom em volta do ponto do rosto); sem rosto: só o recorte
                 mini != null -> Imagem(
                     mini.url,
@@ -481,8 +479,7 @@ private fun LinhaCapitulo(o: Obra, c: Capitulo, lido: Boolean, atual: Boolean, o
                     },
                     alinhamento = androidx.compose.ui.BiasAlignment(0f, mini.y * 2f - 1f),
                 )
-                Miniaturas.calculando[c.id] == true -> Box(Modifier.fillMaxSize().brilho())
-                else -> Imagem(c.miniatura ?: o.capa_url, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
+                else -> Imagem(o.capa_url ?: c.miniatura, Modifier.fillMaxSize(), alinhamento = Alignment.TopCenter)
             }
         }
         Column(Modifier.weight(1f).padding(start = 11.dp)) {
@@ -627,6 +624,7 @@ fun PaginaImagem(modelo: Any) {
     }
     coil.compose.AsyncImage(
         model = pedidoPagina(ctx, modelo, largura, tentativa),
+        imageLoader = com.motiscan.app.ImagensPaginas.de(ctx),
         contentDescription = null,
         modifier = Modifier.fillMaxWidth().then(if (pronta) Modifier else Modifier.height(420.dp).background(Color(0xFF0D0A0C))),
         contentScale = ContentScale.FillWidth,

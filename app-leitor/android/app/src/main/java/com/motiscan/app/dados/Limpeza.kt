@@ -11,8 +11,10 @@ import java.io.File
 /**
  * Limpeza do cache ao fechar o app.
  *
- * Apaga as imagens guardadas (capas e páginas já vistas), a cópia baixada de atualização e outros temporários.
- * NÃO apaga: capítulos baixados para ler sem internet, login, lista, progresso e preferências.
+ * Ao fechar: apaga as PÁGINAS já vistas (o que pesa), a cópia baixada de atualização e outros temporários.
+ * Capas, miniaturas dos capítulos, fotos de perfil e o mural ficam (são leves e deixam o app abrir rápido).
+ * "Limpar cache agora" (em Mais) apaga tudo, inclusive as capas.
+ * NUNCA apaga: capítulos baixados para ler sem internet, login, lista, progresso e preferências.
  *
  * O Android nem sempre avisa quando o app é fechado, então são três caminhos:
  *  1. fechou pelo "voltar" (a tela termina) → limpa na hora;
@@ -25,15 +27,21 @@ object Limpeza {
 
     @OptIn(ExperimentalCoilApi::class)
     @Synchronized
-    fun limpar(ctx: Context, motivo: String) {
+    fun limpar(ctx: Context, motivo: String, tudo: Boolean = false) {
         val app = ctx.applicationContext
-        runCatching { app.imageLoader.memoryCache?.clear() }
-        runCatching { app.imageLoader.diskCache?.clear() }
-        // temporários (menos a atualização que está sendo instalada agora)
+        // páginas dos capítulos (o carregador delas pode nem ter sido criado nesta sessão)
+        val paginas = com.motiscan.app.ImagensPaginas.seExistir()
+        if (paginas != null) { runCatching { paginas.memoryCache?.clear() }; runCatching { paginas.diskCache?.clear() } }
+        if (tudo) {
+            runCatching { app.imageLoader.memoryCache?.clear() }
+            runCatching { app.imageLoader.diskCache?.clear() }
+        }
+        // temporários (menos a atualização que está sendo instalada agora e o cache das capas)
         val emUso = Atualizador.fase !is Atualizador.Fase.Parado && Atualizador.fase !is Atualizador.Fase.Erro
         app.cacheDir.listFiles()?.forEach { f ->
             if (f.name == "atualizacao" && emUso) return@forEach
-            if (f.name == "imagens") return@forEach // o próprio Coil já limpou
+            if (f.name == "capas") return@forEach
+            if (f.name == "paginas" && paginas != null) return@forEach // o próprio Coil já limpou
             runCatching { f.deleteRecursively() }
         }
         Repo.limparMemoria()

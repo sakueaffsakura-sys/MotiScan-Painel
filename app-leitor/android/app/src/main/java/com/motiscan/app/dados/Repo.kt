@@ -57,7 +57,7 @@ object Repo {
     suspend fun obra(id: Long): Obra? = Api.lista<Obra>("obras", "select" to CAMPOS, "id" to "eq.$id").firstOrNull()
 
     suspend fun capitulos(obraId: Long): List<Capitulo> =
-        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,qtd_paginas,capitulo_miniaturas(url,y,fx,fy,zoom)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
+        Api.lista<Capitulo>("capitulos", "select" to "id,numero,titulo,created_at,miniatura,obra_id,preco,qtd_paginas,capitulo_miniaturas(url,y,fx,fy,zoom,mini_url)", "obra_id" to "eq.$obraId", "order" to "numero.asc")
 
     /** Capítulo com as páginas. As páginas vêm da função do banco, que barra capítulo pago não desbloqueado ("BLOQUEADO"). */
     suspend fun capituloMeta(id: Long): Capitulo? =
@@ -224,6 +224,11 @@ object Repo {
 
     suspend fun capasMural(): List<String> =
         Api.lista<Obra>("obras", "select" to "id,capa_url", "capa_url" to "not.is.null", "order" to "visualizacoes.desc", "limit" to "18").mapNotNull { it.capa_url }
+
+    /** Lista de capas do mural guardada no aparelho: o fundo aparece na hora (as imagens já estão no cache das capas). */
+    fun muralGuardado(chave: String): List<String> =
+        runCatching { Api.json.decodeFromString<List<String>>(Prefs.texto("mural_$chave") ?: "[]") }.getOrDefault(emptyList())
+    fun guardarMural(chave: String, capas: List<String>) { if (capas.isNotEmpty()) Prefs.texto("mural_$chave", Api.json.encodeToString(capas)) }
 
     /**
      * Anúncios escolhidos pelo algoritmo do banco para esta pessoa (prioridade × cliques × gosto × cansaço,

@@ -278,7 +278,7 @@ fun TelaMais(nav: NavController) {
                 }
                 Linha("Limpar cache agora", Icons.Outlined.CleaningServices, valor = tamanhoCache, ultima = true) {
                     escopoMais.launch {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.motiscan.app.dados.Limpeza.limpar(ctx, "manual"); Prefs.sessaoAberta = true }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.motiscan.app.dados.Limpeza.limpar(ctx, "manual", tudo = true); Prefs.sessaoAberta = true }
                         tamanhoCache = "0 MB"
                         Estado.avisar("Pronto! Cache apagado (capítulos baixados continuam).")
                     }

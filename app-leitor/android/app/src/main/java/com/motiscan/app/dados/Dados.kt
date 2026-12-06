@@ -82,7 +82,7 @@ data class RespMedalhas(val limite: Int = 0, val ganhas_mes: Int = 0, val mes: S
 
 /** Miniatura do capítulo: qual página e onde recortar (0 = topo, 1 = fim da página). */
 @Serializable
-data class MiniCap(val url: String, val y: Float, val fx: Float = 0.5f, val fy: Float = 0.5f, val zoom: Float = 1f)
+data class MiniCap(val url: String, val y: Float, val fx: Float = 0.5f, val fy: Float = 0.5f, val zoom: Float = 1f, val mini_url: String? = null)
 
 @Serializable
 data class Carteira(val gemas: Int = 0)

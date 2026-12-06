@@ -2190,7 +2190,7 @@ function abrirEditarCapitulo(o, c) {
 async function capasDosCapitulos(ids) {
   const mapa = {};
   for (let i = 0; i < ids.length; i += 150) {
-    const { data } = await sb.from('capitulo_miniaturas').select('capitulo_id, url, y, fx, fy, zoom, rosto, manual, versao, fofura').in('capitulo_id', ids.slice(i, i + 150));
+    const { data } = await sb.from('capitulo_miniaturas').select('capitulo_id, url, y, fx, fy, zoom, rosto, manual, versao, fofura, mini_url').in('capitulo_id', ids.slice(i, i + 150));
     (data || []).forEach((m) => (mapa[m.capitulo_id] = m));
   }
   return mapa;
@@ -2263,6 +2263,14 @@ async function carregarCapitulos(o) {
 // ================= Detector de rostos (capas dos capítulos) =================
 // Carrega a página em cinza (largura 300, igual ao app). A maioria das imagens libera a leitura direta (CORS);
 // as que não liberam passam pelo proxy da equipe (função imagem-proxy, só para quem está logado no painel).
+/** Página inteira como Blob (direto do site ou pelo proxy da equipe). */
+async function baixarPaginaBlob(url) {
+  try { const r = await fetch(url, { mode: 'cors', credentials: 'omit' }); if (r.ok) return await r.blob(); } catch (_) { /* sem CORS */ }
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/imagem-proxy?url=${encodeURIComponent(url)}`, { headers: { Authorization: `Bearer ${session?.access_token}`, apikey: SUPABASE_ANON_KEY } });
+  if (!r.ok) throw new Error(`não consegui abrir a página (${r.status})`);
+  return r.blob();
+}
 async function paginaParaAnalise(url, larg = 300) {
   const abrir = (src) => new Promise((ok, falha) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => falha(new Error('imagem não abriu')); im.src = src; });
   const desenhar = (im) => {
@@ -2360,7 +2368,16 @@ async function escolherCapaCapitulo(c) {
   };
   $('#cancelar').onclick = fecharModal;
   $('#cc-salvar').onclick = async () => {
-    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, fx, fy, zoom, rosto, manual: true, criado_em: new Date().toISOString() });
+    const b = $('#cc-salvar'); b.disabled = true; b.textContent = 'Salvando…';
+    // miniatura leve do recorte escolhido (o app mostra ela na hora, sem baixar a página inteira)
+    let mini_url = null;
+    try {
+      const blob = await baixarPaginaBlob(url);
+      const bmp = await createImageBitmap(blob);
+      try { mini_url = await CentralCapas.enviarMiniatura(c.id, await Rostos.miniaturaBlob(bmp, { y, fx, fy, zoom })); } finally { bmp.close(); }
+    } catch (_) { /* sem miniatura: o app usa a página */ }
+    b.disabled = false; b.textContent = 'Salvar capa';
+    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, fx, fy, zoom, rosto, manual: true, mini_url, criado_em: new Date().toISOString() });
     if (erro(error)) return;
     toast('Capa do capítulo salva 🌸'); fecharModal();
   };

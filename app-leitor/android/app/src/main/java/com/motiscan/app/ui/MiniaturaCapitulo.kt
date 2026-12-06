@@ -117,7 +117,7 @@ object Miniaturas {
             .allowHardware(false).bitmapConfig(Bitmap.Config.ARGB_8888)
             .memoryCachePolicy(CachePolicy.DISABLED)
             .build()
-        val res = ctx.imageLoader.execute(req) as? SuccessResult ?: return null
+        val res = com.motiscan.app.ImagensPaginas.de(ctx).execute(req) as? SuccessResult ?: return null
         val bmp = (res.drawable as? BitmapDrawable)?.bitmap ?: return null
         return withContext(Dispatchers.Default) { escolher(url, bmp) }
     }

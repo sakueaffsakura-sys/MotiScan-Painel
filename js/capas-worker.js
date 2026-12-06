@@ -26,7 +26,8 @@ async function baixar(url, auth) {
 
 /** Página em cinza + RGBA na largura de análise (igual ao app: páginas gigantes só até 22× a largura). */
 async function pagina(url, auth) {
-  const bmp = await createImageBitmap(await baixar(url, auth));
+  const blob = await baixar(url, auth);
+  const bmp = await createImageBitmap(blob);
   try {
     const w = LARGURA; const h0 = Math.max(1, Math.round(bmp.height * (w / bmp.width))); const h = Math.min(h0, w * 22);
     const cv = new OffscreenCanvas(w, h); const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -34,7 +35,7 @@ async function pagina(url, auth) {
     const px = cx.getImageData(0, 0, w, h).data;
     const cinza = new Uint8Array(w * h);
     for (let i = 0, j = 0; i < cinza.length; i++, j += 4) cinza[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000;
-    return { cinza, rgba: px, w, h };
+    return { cinza, rgba: px, w, h, blob };
   } finally { bmp.close(); }
 }
 
@@ -43,23 +44,34 @@ async function capitulo({ id, paginas, auth }) {
   const ordem = Rostos.ordemPaginas(paginas.length);
   const buscar = (k) => (k < ordem.length ? pagina(paginas[ordem[k]], auth).then((p) => ({ p }), (e) => ({ e })) : null);
   const fila = [buscar(0), buscar(1)];
-  let melhor = null, vistas = 0; const erros = [];
+  let melhor = null, vistas = 0, blobMelhor = null; const erros = [];
   for (let k = 0; k < ordem.length; k++) {
     const atual = await fila.shift(); fila.push(buscar(k + 2));
     if (atual.e) { erros.push(atual.e.message); if (!melhor && erros.length >= 6) break; continue; }
     vistas++;
     const c = Rostos.melhorDaPagina(atual.p, paginas[ordem[k]]); delete c.face;
-    if (!melhor || c.nota > melhor.nota) melhor = c;
+    if (!melhor || c.nota > melhor.nota) { melhor = c; blobMelhor = atual.p.blob; }
     if (melhor.rosto && vistas >= Rostos.MIN_PAGINAS && melhor.nota >= Rostos.EXCELENTE) break;
   }
-  return { id, melhor, erros, vistas };
+  // miniatura pronta (~8 KB) do recorte escolhido: o app mostra ela em vez de baixar a página inteira
+  let mini = null;
+  if (melhor && blobMelhor) {
+    try { const bmp = await createImageBitmap(blobMelhor); try { mini = await Rostos.miniaturaBlob(bmp, melhor); } finally { bmp.close(); } } catch (_) { /* sem miniatura: o app usa a página */ }
+  }
+  return { id, melhor, erros, vistas, mini };
+}
+
+/** Só a miniatura de uma capa que já está escolhida (capas da equipe, por exemplo). */
+async function soMiniatura({ id, capa, auth }) {
+  const bmp = await createImageBitmap(await baixar(capa.url, auth));
+  try { return { id, mini: await Rostos.miniaturaBlob(bmp, capa) }; } finally { bmp.close(); }
 }
 
 self.onmessage = async (e) => {
   try {
     carregado = carregado || Rostos.carregar('../assets/lbpcascade_animeface.xml' + (VER ? '?v=' + VER : ''));
     await carregado;
-    self.postMessage({ ok: true, ...(await capitulo(e.data)) });
+    self.postMessage({ ok: true, ...(await (e.data.capa ? soMiniatura(e.data) : capitulo(e.data))) });
   } catch (err) {
     self.postMessage({ ok: false, id: e.data?.id, erro: err?.message || String(err) });
   }

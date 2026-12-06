@@ -158,14 +158,20 @@ fun MuralCapas(capas: List<String>, modifier: Modifier = Modifier) {
 /** Tela "Quem vai ler hoje?": escolher, criar e editar perfis. */
 @Composable
 fun TelaPerfis() {
-    var capas by remember { mutableStateOf<List<String>>(emptyList()) }
+    // começa com o mural da última vez (já guardado no aparelho) e troca quando o banco responder
+    var capas by remember { mutableStateOf(Repo.muralGuardado("perfis")) }
     var editando by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<PerfilLeitor?>(null) }
     var criando by remember { mutableStateOf(false) }
     var confirmarSair by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        capas = runCatching { Repo.muralPerfis() }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val novas = runCatching { Repo.muralPerfis() }.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: runCatching { Repo.capasMural() }.getOrDefault(emptyList())
+        if (novas.isNotEmpty()) {
+            // o mural já está desenhado com as capas guardadas: só troca se mudou, e guarda para a próxima abertura
+            if (novas != capas) capas = novas
+            Repo.guardarMural("perfis", novas)
+        }
         if (Estado.perfis.isEmpty()) Estado.carregarPerfis()
     }
     // voltar: fecha se já tem um perfil escolhido

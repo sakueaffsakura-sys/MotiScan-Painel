@@ -11,6 +11,8 @@
 /** Miniatura do jeito que o app mostra: janela quadrada na altura y + zoom em volta da origem (fx, fy). */
 function htmlMiniCapa(m, classe = '') {
   if (!m?.url) return `<span class="mini-capa vazia ${classe}"></span>`;
+  // miniatura pronta (leve): já vem recortada
+  if (m.mini_url) return `<span class="mini-capa ${classe}"><img src="${String(m.mini_url).replace(/"/g, '%22')}" loading="lazy" decoding="async" alt="" style="object-fit:cover;width:100%;height:100%"/></span>`;
   const z = Math.min(Math.max(Number(m.zoom) || 1, 0.3), 1);
   const estilo = `object-position:50% ${Math.round((Number(m.y) || 0) * 1000) / 10}%;transform:scale(${(1 / z).toFixed(3)});`
     + `transform-origin:${Math.round((m.fx ?? 0.5) * 1000) / 10}% ${Math.round((m.fy ?? 0.5) * 1000) / 10}%`;
@@ -31,7 +33,7 @@ const CentralCapas = (() => {
   const st = {
     rodando: false, parando: false, modo: guardado('modo', 'todas'), obra: Number(guardado('obra', 0)) || null,
     juntos: Number(guardado('juntos', padraoJuntos)) || padraoJuntos,
-    feitos: 0, rostos: 0, fofos: 0, falhas: 0, inicio: 0, alvo: 0, ativos: {}, ultimos: [], erro: '',
+    feitos: 0, rostos: 0, fofos: 0, falhas: 0, minis: 0, inicio: 0, alvo: 0, ativos: {}, ultimos: [], erro: '',
     sequencia: [], seqIdx: 0, fim: false, resumo: null, obras: [],
   };
   let fila = [], pular = new Set(), reabastecendo = null;
@@ -87,13 +89,43 @@ const CentralCapas = (() => {
       const t = setTimeout(() => falha(new Error('demorou demais')), limite);
       w.onmessage = (e) => { clearTimeout(t); ok(e.data); };
       w.onerror = (e) => { clearTimeout(t); falha(new Error(e.message || 'erro no trabalhador')); };
-      w.postMessage({ id: cap.id, paginas: cap.paginas, auth });
+      w.postMessage(cap.capa ? { id: cap.id, capa: cap.capa, auth } : { id: cap.id, paginas: cap.paginas, auth });
     });
   }
+  /** Guarda a miniatura (~8 KB) no armazenamento público e devolve o endereço (com ?v= para o app trocar a antiga). */
+  async function enviarMiniatura(id, blob) {
+    if (!blob) return null;
+    const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const caminho = `cap/${id}.${ext}`;
+    try {
+      const { error } = await sb.storage.from('miniaturas').upload(caminho, blob, { upsert: true, contentType: blob.type, cacheControl: '31536000' });
+      if (error) { st.erro = 'miniatura: ' + error.message; return null; }
+    } catch (e) { st.erro = 'miniatura: ' + e.message; return null; }
+    return `${SUPABASE_URL}/storage/v1/object/public/miniaturas/${caminho}?v=${Date.now().toString(36)}`;
+  }
+  // ---------- miniaturas que faltam (capas da equipe e capas já na versão atual) ----------
+  let filaMini = [], fimMini = false, pularMini = new Set();
+  async function proximaMini() {
+    if (!st.rodando || st.parando || st.modo === 'obra') return null;
+    if (!filaMini.length && !fimMini) {
+      const { data, error } = await sb.rpc('capas_sem_miniatura', { p_qtd: 30, p_pular: [...pularMini] });
+      if (error || !data?.length) fimMini = true;
+      else data.forEach((c) => { pularMini.add(c.id); filaMini.push(c); });
+    }
+    const c = filaMini.shift();
+    return c ? { id: c.id, obra_id: c.obra_id, numero: c.numero, capa: c } : null;
+  }
   async function registrar(cap, r) {
+    if (cap.capa) { // só a miniatura
+      const u = r.ok ? await enviarMiniatura(cap.id, r.mini) : null;
+      if (u) { await sb.rpc('capas_salvar_miniatura', { p_id: cap.id, p_url: u }); st.minis++; } else st.falhas++;
+      return;
+    }
     if (r.ok && r.melhor) {
       const { nota, fofura, ...resto } = r.melhor;
-      const item = { id: cap.id, ...resto, versao: VERSAO, nota, fofura };
+      const mini_url = await enviarMiniatura(cap.id, r.mini);
+      if (mini_url) st.minis++;
+      const item = { id: cap.id, ...resto, versao: VERSAO, nota, fofura, mini_url };
       const { error } = await sb.rpc('capas_salvar_equipe', { p_itens: [item], p_falhas: [] });
       if (error) { st.falhas++; st.erro = error.message; return; }
       st.feitos++; if (item.rosto) st.rostos++; if (fofura >= 0.5) st.fofos++;
@@ -116,7 +148,7 @@ const CentralCapas = (() => {
     let w = novoWorker();
     try {
       while (st.rodando && !st.parando) {
-        const cap = await proximo();
+        const cap = (await proximo()) || (await proximaMini());
         if (!cap) break;
         st.ativos[n] = { id: cap.id, numero: cap.numero, obra_id: cap.obra_id, titulo: titulo(cap.obra_id), desde: Date.now() }; avisar();
         let r;
@@ -137,8 +169,8 @@ const CentralCapas = (() => {
     if (opcoes.obra) st.obra = Number(opcoes.obra);
     if (opcoes.juntos) st.juntos = Number(opcoes.juntos);
     guardar('modo', st.modo); guardar('juntos', st.juntos); if (st.obra) guardar('obra', st.obra);
-    Object.assign(st, { rodando: true, parando: false, feitos: 0, rostos: 0, fofos: 0, falhas: 0, erro: '', fim: false, inicio: Date.now(), ativos: {} });
-    fila = []; pular = new Set();
+    Object.assign(st, { rodando: true, parando: false, feitos: 0, rostos: 0, fofos: 0, falhas: 0, minis: 0, erro: '', fim: false, inicio: Date.now(), ativos: {} });
+    fila = []; pular = new Set(); filaMini = []; fimMini = false; pularMini = new Set();
     avisar();
     await carregarResumo();
     if (st.modo === 'sequencia') {
@@ -186,7 +218,7 @@ const CentralCapas = (() => {
       p.hidden = !st.rodando;
       const n = numeros();
       p.querySelector('.cc-p-ir').innerHTML = `<i class="cc-gira"></i> Capas v${VERSAO} · <b>${st.feitos.toLocaleString('pt-BR')}</b> feitas`
-        + `${st.fofos ? ` · ${st.fofos} 💗` : ''} · ${Object.keys(st.ativos).length} juntas${n.vel ? ` · ~${n.eta}` : ''}`;
+        + `${st.fofos ? ` · ${st.fofos} 💗` : ''}${st.minis ? ` · ${st.minis} miniaturas` : ''} · ${Object.keys(st.ativos).length} juntas${n.vel ? ` · ~${n.eta}` : ''}`;
       p.querySelector('.cc-p-pausa').textContent = st.parando ? '…' : '⏸';
     };
     ouvintes.add(pintar); pintar();
@@ -278,7 +310,7 @@ const CentralCapas = (() => {
   }
 
   return {
-    VERSAO, st, iniciar, pausar, montar, html, carregarResumo,
+    VERSAO, st, iniciar, pausar, montar, html, carregarResumo, enviarMiniatura,
     ouvir: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); },
     aoSalvarCapa: (f) => { aoSalvar.add(f); return () => aoSalvar.delete(f); },
   };

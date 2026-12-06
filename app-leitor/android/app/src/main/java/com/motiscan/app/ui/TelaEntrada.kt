@@ -56,8 +56,11 @@ import com.motiscan.app.dados.Repo
 /** Primeira tela: mural de capas, logo e opções de entrada. */
 @Composable
 fun TelaEntrada(aoExplorar: () -> Unit) {
-    var capas by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(Unit) { capas = runCatching { Repo.capasMural() }.getOrDefault(emptyList()) }
+    var capas by remember { mutableStateOf(Repo.muralGuardado("entrada")) }
+    LaunchedEffect(Unit) {
+        val novas = runCatching { Repo.capasMural() }.getOrDefault(emptyList())
+        if (novas.isNotEmpty()) { if (novas != capas) capas = novas; Repo.guardarMural("entrada", novas) }
+    }
     val anim = rememberInfiniteTransition(label = "mural")
     val desloca by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(40000, easing = LinearEasing), RepeatMode.Reverse), label = "desloca")
 

@@ -420,11 +420,29 @@
     return { url, y: mt / Math.max(1, p.h - p.w), fx: 0.5, fy: 0.5, zoom: 1, rosto: false, fofura: 0, nota: mn };
   }
 
+  /**
+   * Miniatura pronta da capa (quadrado pequeno em WebP, ~8 KB): o mesmo recorte que o app mostra
+   * (janela quadrada na altura y + zoom em volta da origem fx, fy), tirado da página em resolução cheia.
+   * bmp = ImageBitmap da página inteira.
+   */
+  async function miniaturaBlob(bmp, m, lado = 160) {
+    const W = bmp.width, H = bmp.height; const jan = Math.min(W, H);
+    const z = Math.min(Math.max(Number(m.zoom) || 1, 0.3), 1);
+    const topo = (Number(m.y) || 0) * Math.max(0, H - jan); const base = (W - jan) / 2;
+    const x0 = base + (m.fx ?? 0.5) * (1 - z) * jan, y0 = topo + (m.fy ?? 0.5) * (1 - z) * jan, t = z * jan;
+    const cv = new OffscreenCanvas(lado, lado); const cx = cv.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(bmp, x0, y0, t, t, 0, 0, lado, lado);
+    let b = await cv.convertToBlob({ type: 'image/webp', quality: 0.8 });
+    if (b.type !== 'image/webp') b = await cv.convertToBlob({ type: 'image/jpeg', quality: 0.82 }); // navegador sem WebP
+    return b;
+  }
+
   const Rostos = {
     carregarTexto(xml) { cascata = lerCascata(xml); return cascata.est.length > 0; },
     async carregar(url = 'assets/lbpcascade_animeface.xml') { if (cascata) return true; const r = await fetch(url); return Rostos.carregarTexto(await r.text()); },
     detectar, notaRosto, ordemPaginas, notaPx, medirRosto, notaRetrato, fofura, avaliarRosto, enquadrar, recorte, rostosDaPagina, melhorDaPagina,
-    candidatos, grade24, chanceRosto, sujeira, melhorQuadro, enquadrarQuadro, girar, espelhar,
+    candidatos, grade24, chanceRosto, sujeira, melhorQuadro, enquadrarQuadro, girar, espelhar, miniaturaBlob,
     VERSAO, MAX_PAGINAS, MIN_PAGINAS, EXCELENTE,
   };
   raiz.Rostos = Rostos;

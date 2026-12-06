@@ -305,7 +305,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         val pedidas = mutableSetOf<Int>()
         snapshotFlow { lista.firstVisibleItemIndex }.collect { i ->
             for (j in i + 1..minOf(i + 3, c.paginas.size - 1)) {
-                if (pedidas.add(j)) coil.Coil.imageLoader(ctxLeitor).enqueue(pedidoPagina(ctxLeitor, c.paginas[j], larguraTela))
+                if (pedidas.add(j)) com.motiscan.app.ImagensPaginas.de(ctxLeitor).enqueue(pedidoPagina(ctxLeitor, c.paginas[j], larguraTela))
             }
         }
     }
@@ -316,7 +316,7 @@ fun TelaLeitor(nav: NavController, capId: Long) {
         if (vm.offline || Estado.bloqueado(prox)) return@LaunchedEffect
         snapshotFlow { (lista.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= cc.paginas.size - 3 }.first { it }
         val pc = runCatching { Repo.capitulo(prox.id) }.getOrNull() ?: return@LaunchedEffect
-        pc.paginas.take(3).forEach { coil.Coil.imageLoader(ctxLeitor).enqueue(pedidoPagina(ctxLeitor, it, larguraTela)) }
+        pc.paginas.take(3).forEach { com.motiscan.app.ImagensPaginas.de(ctxLeitor).enqueue(pedidoPagina(ctxLeitor, it, larguraTela)) }
     }
     val progresso by remember {
         derivedStateOf {
