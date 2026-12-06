@@ -452,7 +452,7 @@ private fun Atalhos(nav: NavController, historias: List<com.motiscan.app.dados.H
         contentPadding = PaddingValues(horizontal = 9.dp),
     ) {
         // primeiro as obras: as que a pessoa acompanha (anel rosa + pontinho quando saiu capítulo) e as sugestões do dia
-        items(historias.take(6), key = { "h${it.id}" }) { h ->
+        items(historias.take(2), key = { "h${it.id}" }) { h ->  // só 2 obras: as que mais importam agora
             Column(Modifier.width(64.dp).apertar(0.88f) { nav.navigate("obra/${h.id}") }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(52.dp)) {
                     Box(
