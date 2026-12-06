@@ -640,6 +640,14 @@ private fun ContinuarLendo(nav: NavController) {
         }
     }
     val lista = (locais + daConta).distinctBy { it.obra_id }.filterNot { Continuar.oculto(it.obra_id, it.em) }.sortedByDescending { it.em }.take(15)
+    // páginas dos capítulos sem foto guardada (lidos em outro aparelho ou antes desta versão): o cartão mostra o ponto onde parou
+    val ctx = LocalContext.current
+    var paginasDe by remember { mutableStateOf<Map<Long, List<String>>>(emptyMap()) }
+    val semFoto = lista.filter { it.total > 0 && it.pagina_url == null && it.cap_id !in paginasDe && com.motiscan.app.dados.FotoParou.de(ctx, it) == null }
+        .map { it.cap_id }.take(8)
+    LaunchedEffect(semFoto) {
+        if (semFoto.isNotEmpty()) paginasDe = paginasDe + runCatching { Repo.paginasDosCapitulos(semFoto) }.getOrDefault(semFoto.associateWith { emptyList() })
+    }
     if (lista.isEmpty()) return
     Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -651,16 +659,38 @@ private fun ContinuarLendo(nav: NavController) {
             }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(lista, key = { it.obra_id }) { item -> CartaoContinuar(item, nav) }
+            items(lista, key = { it.obra_id }) { item -> CartaoContinuar(item, nav, paginasDe[item.cap_id]) }
         }
     }
 }
 
 @Composable
-private fun CartaoContinuar(item: ItemContinuar, nav: NavController) {
+private fun CartaoContinuar(item: ItemContinuar, nav: NavController, paginas: List<String>? = null) {
+    val ctx = LocalContext.current
+    val telaProp = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp.toFloat() / it.screenWidthDp.coerceAtLeast(1) }
+    // a imagem do ponto onde parou: a foto guardada ao sair do leitor; sem ela, a própria página recortada no ponto
+    val foto = remember(item.obra_id, item.cap_id, item.pagina, item.em) { com.motiscan.app.dados.FotoParou.de(ctx, item) }
+    val urlPag = item.pagina_url ?: paginas?.takeIf { it.isNotEmpty() }?.let { ps ->
+        if (item.total == 100) ps[((item.pagina / 100f) * ps.size).toInt().coerceIn(0, ps.size - 1)] else ps.getOrNull(item.pagina)
+    }
+    val pedido = remember(urlPag, item.frac, telaProp) {
+        urlPag?.let {
+            coil.request.ImageRequest.Builder(ctx).data(it)
+                .size(coil.size.Size(coil.size.Dimension(360), coil.size.Dimension.Undefined))
+                .transformations(com.motiscan.app.dados.RecorteParou(if (item.frac >= 0f) item.frac else 0f, telaProp))
+                .crossfade(200).build()
+        }
+    }
     Column(Modifier.width(108.dp).apertar { nav.navigate("ler/${item.cap_id}") }) {
         Box(Modifier.width(108.dp).height(146.dp).clip(RoundedCornerShape(10.dp)).background(Cartao)) {
+            // a capa da obra fica embaixo enquanto a imagem do ponto carrega
             Imagem(item.capa, Modifier.matchParentSize())
+            if (item.total > 0 && (foto != null || pedido != null)) {
+                coil.compose.AsyncImage(
+                    model = foto ?: pedido, contentDescription = null, modifier = Modifier.matchParentSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopCenter,
+                )
+            }
             // escurece embaixo para o texto aparecer
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xD9000000))))
             Text(

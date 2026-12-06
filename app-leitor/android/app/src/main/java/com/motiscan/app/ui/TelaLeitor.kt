@@ -154,6 +154,9 @@ fun TelaLeitor(nav: NavController, capId: Long) {
     var denuncia by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
     val escopoLeitor = rememberCoroutineScope()
+    // para a foto do "Continuar lendo": contexto e proporção da tela (altura ÷ largura)
+    val ctxFoto = LocalContext.current
+    val telaProp = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp.toFloat() / it.screenWidthDp.coerceAtLeast(1) }
     // ===== recursos do leitor: zoom, modo noturno, rolagem automática, pular página =====
     LaunchedEffect(Unit) { AjustesLeitor.carregar() }
     val zoom = remember(capId) { ZoomLeitor() }
@@ -254,7 +257,9 @@ fun TelaLeitor(nav: NavController, capId: Long) {
             if (!restaurado || terminou || pag >= cc.paginas.size) return@collectLatest
             // página ainda carregando: a altura é provisória, então guarda só os pixels
             val frac = if (tam > 0 && tam != alturaProvisoria) (desl.toFloat() / tam).coerceIn(0f, 1f) else -1f
-            Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis(), frac))
+            val item = ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis(), frac, cc.paginas.getOrNull(pag))
+            Continuar.marcar(item)
+            com.motiscan.app.dados.FotoParou.salvar(ctxFoto, item, telaProp, agora = false)
         }
     }
     // ===== tempo de leitura (gemas por leitura) =====
@@ -290,7 +295,12 @@ fun TelaLeitor(nav: NavController, capId: Long) {
                 val desl = lista.firstVisibleItemScrollOffset
                 val tam = lista.layoutInfo.visibleItemsInfo.firstOrNull { it.index == pag }?.size ?: 0
                 val frac = if (tam > 0 && tam != alturaProvisoria) (desl.toFloat() / tam).coerceIn(0f, 1f) else -1f
-                if (pag > 0 || desl > 0) Continuar.marcar(ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis(), frac))
+                if (pag > 0 || desl > 0) {
+                    val item = ItemContinuar(cc.obra_id, vm.obraTitulo, vm.capaObra, cc.id, cc.numero, cc.titulo, pag, desl, cc.paginas.size, System.currentTimeMillis(), frac, cc.paginas.getOrNull(pag))
+                    Continuar.marcar(item)
+                    // foto do ponto exato onde parou, para o cartão do "Continuar lendo"
+                    com.motiscan.app.dados.FotoParou.salvar(ctxFoto, item, telaProp, agora = true)
+                }
             }
             if (cc != null && !terminou && cc.paginas.isNotEmpty()) {
                 Estado.salvarLeitura(cc, terminou = false, progresso = (lista.firstVisibleItemIndex + 1f) / cc.paginas.size)

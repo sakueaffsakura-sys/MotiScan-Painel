@@ -225,6 +225,12 @@ object Repo {
     suspend fun capasMural(): List<String> =
         Api.lista<Obra>("obras", "select" to "id,capa_url", "capa_url" to "not.is.null", "order" to "visualizacoes.desc", "limit" to "18").mapNotNull { it.capa_url }
 
+    /** Páginas de alguns capítulos (para o "Continuar lendo" mostrar o ponto onde parou, lido em outro aparelho). */
+    suspend fun paginasDosCapitulos(ids: Collection<Long>): Map<Long, List<String>> {
+        if (ids.isEmpty()) return emptyMap()
+        return Api.lista<Capitulo>("capitulos", "select" to "id,paginas", "id" to "in.(${ids.joinToString(",")})").associate { it.id to it.paginas }
+    }
+
     /** Lista de capas do mural guardada no aparelho: o fundo aparece na hora (as imagens já estão no cache das capas). */
     fun muralGuardado(chave: String): List<String> =
         runCatching { Api.json.decodeFromString<List<String>>(Prefs.texto("mural_$chave") ?: "[]") }.getOrDefault(emptyList())
