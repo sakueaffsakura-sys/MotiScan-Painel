@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * "Continuar de onde parei": guarda no aparelho em que página de qual capítulo a pessoa parou
@@ -138,11 +139,11 @@ object FotoParou {
      */
     fun recortar(b: android.graphics.Bitmap, frac: Float, telaProp: Float): android.graphics.Bitmap {
         val w = b.width; val h = b.height
-        val alt = kotlin.math.min(h, kotlin.math.round(w * ALT / LARG.toFloat()))
+        val alt = kotlin.math.min(h, (w * ALT / LARG.toFloat()).roundToInt())
         val centro = frac.coerceIn(0f, 1f) * h + w * telaProp * 0.42f
         val y0 = (centro - alt / 2f).toInt().coerceIn(0, kotlin.math.max(0, h - alt))
         val r = android.graphics.Bitmap.createBitmap(b, 0, y0, w, alt)
-        return if (w > LARG * 1.5f) android.graphics.Bitmap.createScaledBitmap(r, LARG, kotlin.math.round(alt * LARG / w.toFloat()).coerceAtLeast(1), true) else r
+        return if (w > LARG * 1.5f) android.graphics.Bitmap.createScaledBitmap(r, LARG, (alt * LARG / w.toFloat()).roundToInt().coerceAtLeast(1), true) else r
     }
 
     /** Guarda a foto (em segundo plano). agora = true ao sair do leitor; senão, no máximo a cada 8 s por obra. */
