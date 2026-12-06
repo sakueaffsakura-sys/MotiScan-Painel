@@ -191,7 +191,29 @@ data class PerfilLeitor(
 
 /** Uma recomendação do banco: a obra e o porquê ("Porque você leu X"). */
 @Serializable
-data class Recomendacao(val id: Long, val motivo: String = "")
+data class Recomendacao(val id: Long, val motivo: String = "", val tipo: String = "", val emoji: String = "📖", val gancho: String? = null)
+
+/** Uma obra nos círculos do Início: as que a pessoa acompanha (com pontinho quando tem capítulo novo) e as sugestões do dia. */
+@Serializable
+data class HistoriaObra(val id: Long, val titulo: String = "", val capa: String? = null, val novo: Boolean = false, val sugestao: Boolean = false)
+
+/** Faixa do dia no Início ("Capítulo 12 de X já saiu!" ou o gancho da melhor sugestão). */
+@Serializable
+data class AvisoDia(val obra_id: Long, val capa: String? = null, val texto: String = "", val tipo: String = "")
+
+@Serializable
+data class InicioParaVoce(val historias: List<HistoriaObra> = emptyList(), val aviso: AvisoDia? = null, val tem_gostos: Boolean = true)
+
+/** Um gênero da tela "Do que você gosta?": escolha 1 = amo, -1 = não curto, 0 = tanto faz. */
+@Serializable
+data class GostoOpcao(val id: Long, val nome: String = "", val n: Int = 0, val escolha: Int = 0)
+
+/** Notificação já pronta, montada no banco (título com emoji, frase-gancho, capa). */
+@Serializable
+data class NotifPronta(
+    val obra_id: Long, val tipo: String = "", val titulo: String = "MotiScan", val texto: String = "",
+    val subtexto: String? = null, val capa: String? = null, val adulto: Boolean = false, val emoji: String = "📖",
+)
 
 /** Foto de perfil enviada pela equipe no painel, agrupada por coleção. */
 @Serializable

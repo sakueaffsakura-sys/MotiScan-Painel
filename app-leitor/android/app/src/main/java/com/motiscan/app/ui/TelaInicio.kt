@@ -125,6 +125,8 @@ class InicioVM : ViewModel() {
     var promos by mutableStateOf<List<Promo>>(emptyList()); private set
     var maisLidas by mutableStateOf<List<Obra>>(emptyList()); private set
     var paraVoce by mutableStateOf<List<Pair<Obra, String>>>(emptyList()); private set
+    /** círculos de obras (com pontinho de capítulo novo) + faixa do dia, montados pelo algoritmo de gosto */
+    var inicio by mutableStateOf(com.motiscan.app.dados.InicioParaVoce()); private set
     private var perfilDasRecomendacoes: String? = null
     val grade = GradeVM { de -> Repo.obras(*filtroTipo(tipo), ordem = "ultimo_cap_em.desc.nullslast,id.desc", de = de) }
 
@@ -144,8 +146,9 @@ class InicioVM : ViewModel() {
     /** "Feito para você" do perfil atual (some para quem não entrou na conta). */
     fun carregarParaVoce() {
         perfilDasRecomendacoes = Estado.perfilAtual?.id
-        if (!Estado.logado) { paraVoce = emptyList(); return }
+        if (!Estado.logado) { paraVoce = emptyList(); inicio = com.motiscan.app.dados.InicioParaVoce(); return }
         viewModelScope.launch { paraVoce = runCatching { Repo.recomendados(tipo, 12) }.getOrDefault(emptyList()) }
+        viewModelScope.launch { runCatching { Repo.inicioParaVoce(tipo) }.getOrNull()?.let { inicio = it } }
     }
     /** "Não me interessa": tira da fileira na hora e avisa o banco (a próxima recomendação já leva em conta). */
     fun ocultar(id: Long) {
@@ -198,6 +201,9 @@ fun TelaInicio(nav: NavController) {
     val ctx = LocalContext.current
     val escopo = rememberCoroutineScope()
     var generos by remember { mutableStateOf(false) }
+    var gostos by remember { mutableStateOf(false) }
+    val idPerfil = Estado.perfilAtual?.id
+    var conviteFechado by remember(idPerfil) { mutableStateOf(idPerfil == null || Prefs.texto("gostos_feito_$idPerfil") != null) }
     Column(Modifier.fillMaxSize().background(Fundo).barraStatus()) {
         // MANHWA MANGÁ MANHUA YAOI + foto do perfil. As 4 abas cabem inteiras (antes o logo cortava "MANHUA" e escondia "YAOI");
         // em tela muito estreita a fileira rola e some num degradê, sem corte seco.
@@ -294,10 +300,19 @@ fun TelaInicio(nav: NavController) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         FaixaAvisoPainel(Modifier.padding(bottom = 10.dp))
+                        // faixa pessoal: primeiro o convite "conte do que você gosta"; depois, a frase do dia
+                        if (Estado.logado) {
+                            if (!vm.inicio.tem_gostos && !conviteFechado) FaixaGostos(
+                                abrir = { gostos = true },
+                                fechar = { idPerfil?.let { Prefs.texto("gostos_feito_$it", "fechou") }; conviteFechado = true },
+                                modifier = Modifier.padding(bottom = 10.dp),
+                            )
+                            else vm.inicio.aviso?.let { FaixaDoDia(it, nav, Modifier.padding(bottom = 10.dp)) }
+                        }
                         Vitrine(vm.destaques) { nav.navigate("obra/$it") }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Atalhos(nav, vm.inicio.historias) }
                 item(span = { GridItemSpan(maxLineSpan) }) { ContinuarLendo(nav) }
                 items(
                     itens.size,
@@ -319,7 +334,7 @@ fun TelaInicio(nav: NavController) {
                             },
                         ) { p -> abrirLink(ctx, nav, p.link) }
                         ItemGrade.Lendo -> TodoMundoLendo(vm.maisLidas, nav)
-                        ItemGrade.ParaVoce -> FeitoParaVoce(vm.paraVoce, nav) { id -> vm.ocultar(id); Estado.avisar("Certo! Não vamos mais sugerir essa obra.") }
+                        ItemGrade.ParaVoce -> FeitoParaVoce(vm.paraVoce, nav, aoAjustar = { gostos = true }) { id -> vm.ocultar(id); Estado.avisar("Certo! Não vamos mais sugerir essa obra.") }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { RodapeGrade(vm.grade, vazio = "Nenhuma obra de ${NOME_TIPO[vm.tipo]} ainda 🌸") }
@@ -360,6 +375,10 @@ fun TelaInicio(nav: NavController) {
     }
     CarregarAoRolar(estadoGrade) { vm.grade.mais() }
     if (generos) FolhaGeneros(nav) { generos = false }
+    if (gostos) FolhaGostos { salvou ->
+        gostos = false
+        if (salvou) { conviteFechado = true; vm.carregarParaVoce() }
+    }
 }
 
 @Composable
@@ -392,7 +411,7 @@ private data class Atalho(
 
 /** Círculos de atalho (como "MoveYour Bookshelf", "Unlimited Library", "Current Reads"...). */
 @Composable
-private fun Atalhos(nav: NavController) {
+private fun Atalhos(nav: NavController, historias: List<com.motiscan.app.dados.HistoriaObra> = emptyList()) {
     val escopo = rememberCoroutineScope()
     fun cor(vararg c: Long) = if (c.size == 1) Brush.linearGradient(listOf(Color(c[0]), Color(c[0]))) else Brush.linearGradient(c.map { Color(it) })
     val ck = Estado.checkin
@@ -432,6 +451,23 @@ private fun Atalhos(nav: NavController) {
         },
         contentPadding = PaddingValues(horizontal = 9.dp),
     ) {
+        // primeiro as obras: as que a pessoa acompanha (anel rosa + pontinho quando saiu capítulo) e as sugestões do dia
+        items(historias.take(6), key = { "h${it.id}" }) { h ->
+            Column(Modifier.width(64.dp).apertar(0.88f) { nav.navigate("obra/${h.id}") }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(52.dp)) {
+                    Box(
+                        Modifier.fillMaxSize().clip(CircleShape)
+                            .then(if (h.novo) Modifier.border(2.dp, Brush.linearGradient(listOf(Color(0xFFFF5BC0), Color(0xFFB463E8))), CircleShape).padding(3.dp).clip(CircleShape) else Modifier)
+                            .background(Color(0xFF1A1619)),
+                    ) { Imagem(h.capa, Modifier.fillMaxSize()) }
+                    if (h.novo) Box(Modifier.align(Alignment.TopEnd).padding(top = 1.dp).size(7.dp).background(VermelhoSelo, CircleShape))
+                }
+                Text(
+                    h.titulo, Modifier.padding(top = 4.dp), fontSize = 10.5.sp, lineHeight = 12.5.sp, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color(0xFFD2CCD4),
+                )
+            }
+        }
         items(lista) { a ->
             Column(Modifier.width(64.dp).apertar(0.88f, a.acao), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(52.dp)) {
@@ -536,7 +572,7 @@ private fun TodoMundoLendo(obras: List<Obra>, nav: NavController) {
 
 /** "Feito para você": recomendações do perfil (gosto pelas categorias + quem lê o mesmo também lê). */
 @Composable
-private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController, aoOcultar: (Long) -> Unit) {
+private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController, aoAjustar: () -> Unit = {}, aoOcultar: (Long) -> Unit) {
     val perfil = Estado.perfilAtual
     Column(Modifier.padding(top = 22.dp, bottom = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -545,6 +581,9 @@ private fun FeitoParaVoce(itens: List<Pair<Obra, String>>, nav: NavController, a
                 Text(if (perfil != null) "Feito para ${perfil.nome}" else "Feito para você", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(itens.firstOrNull()?.second?.ifBlank { null } ?: "Escolhidas pelo que você lê", fontSize = 12.sp, lineHeight = 15.sp, color = MudoClaro, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
+            // abre "Do que você gosta?" para ajustar os gêneros
+            Text("Meus gostos", Modifier.clip(RoundedCornerShape(50)).toque(aoAjustar).background(Color(0xFF26242B)).padding(horizontal = 11.dp, vertical = 6.dp),
+                fontSize = 12.sp, color = Color(0xFFE4E0E6))
         }
         LazyRow(
             Modifier.padding(top = 14.dp).layout { medida, c ->

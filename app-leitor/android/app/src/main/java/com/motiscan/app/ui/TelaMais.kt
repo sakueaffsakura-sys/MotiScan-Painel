@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.AutoStories
@@ -107,6 +108,7 @@ fun TelaMais(nav: NavController) {
     var folhaGemas by remember { mutableStateOf(false) }
     var mostrar18 by remember { mutableStateOf(!Prefs.ocultar18) }
     var sugestoes by remember { mutableStateOf(Prefs.sugestoes) }
+    var folhaGostos by remember { mutableStateOf(false) }
     var limparAoFechar by remember { mutableStateOf(Prefs.limparAoFechar) }
     var tamanhoCache by remember { mutableStateOf<String?>(null) }
     val escopoMais = androidx.compose.runtime.rememberCoroutineScope()
@@ -264,6 +266,9 @@ fun TelaMais(nav: NavController) {
                     if (novo && Build.VERSION.SDK_INT >= 33) permissao.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else { alertas = novo; Prefs.alertas = novo }
                 }
+                Linha("Meus gostos (gêneros)", Icons.Outlined.FavoriteBorder) {
+                    if (Estado.exigirLogin("Entre na conta para escolher seus gêneros favoritos.")) folhaGostos = true
+                }
                 Linha("Sugestões por notificação", Icons.Outlined.AutoAwesome, chave = sugestoes) { sugestoes = !sugestoes; Prefs.sugestoes = sugestoes }
                 Linha("Mostrar obras +18", Icons.Outlined.Explicit, chave = mostrar18) {
                     if (!mostrar18 && !Prefs.confirmou18) perguntar18 = true else trocar18(!mostrar18)
@@ -344,6 +349,7 @@ fun TelaMais(nav: NavController) {
             }
         }
     }
+    if (folhaGostos) FolhaGostos { folhaGostos = false }
 }
 
 @Composable

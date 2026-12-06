@@ -196,6 +196,30 @@ object Repo {
         return naOrdem(itens.map { it.id }, tipo).take(qtd).map { it to (motivo[it.id] ?: "") }
     }
 
+    /** Círculos de obras + faixa do dia do Início, do perfil atual. */
+    suspend fun inicioParaVoce(tipo: String? = null): InicioParaVoce {
+        if (Api.sessao == null) return InicioParaVoce()
+        val publico = when (tipo) { null -> null; "yaoi" -> "yaoi"; else -> "shoujo" }
+        return Api.json.decodeFromString(Api.rpcTexto("inicio_para_voce", buildJsonObject {
+            Estado.perfilAtual?.let { put("p_perfil", it.id) }
+            put("p_publico", publico); put("p_sem18", Prefs.ocultar18 || !Prefs.maiorIdade)
+        }))
+    }
+
+    /** Gêneros para a tela "Do que você gosta?" (com o que o perfil já escolheu). */
+    suspend fun gostosOpcoes(): List<GostoOpcao> =
+        Api.json.decodeFromString(Api.rpcTexto("gostos_opcoes", buildJsonObject { Estado.perfilAtual?.let { put("p_perfil", it.id) } }))
+
+    suspend fun salvarGostos(escolhas: Map<Long, Int>) {
+        val perfil = Estado.perfilAtual ?: return
+        Api.rpc("salvar_gostos", buildJsonObject {
+            put("p_perfil", perfil.id)
+            putJsonArray("p_gostos") {
+                escolhas.filterValues { it != 0 }.forEach { (c, p) -> add(buildJsonObject { put("c", c); put("p", p) }) }
+            }
+        })
+    }
+
     suspend fun topVistas(): List<Obra> = obras(ordem = "visualizacoes.desc", qtd = 10)
 
     suspend fun capasMural(): List<String> =
