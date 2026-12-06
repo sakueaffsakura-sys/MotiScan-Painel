@@ -54,11 +54,11 @@ for c in caps:
     a = c.get('atual')
     img_a = como_no_app(baixar(a['url']), a['y'], a['fx'], a['fy'], a['zoom']) if a else np.zeros((220, 220, 3), np.uint8)
     for nota, i, e in top[:4]:
-        print('   ', round(nota, 2), 'p', i, {k: (round(v, 3) if isinstance(v, float) else v) for k, v in e['m'].items()}, flush=True)
+        print('   ', round(nota, 2), 'p', i, 'fofura', round(retrato.fofura(e['m']), 2), {k: (round(v, 3) if isinstance(v, float) else v) for k, v in e['m'].items() if k in ('rubor', 'brilho', 'olhos', 'pele', 'rel')}, flush=True)
     quadros = [img_a]
     for nota, i, e in top[:3]:
         q = como_no_app(baixar(e['url']), e['y'], e['fx'], e['fy'], e['zoom'])
-        cv2.putText(q, f'{nota:.1f} p{i}', (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
+        cv2.putText(q, f'{nota:.1f} p{i} f{retrato.fofura(e["m"]):.2f}', (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
         quadros.append(q)
     while len(quadros) < 4: quadros.append(np.zeros((220, 220, 3), np.uint8))
     faixa = np.full((236, 4 * 226 + 6, 3), 40, np.uint8)

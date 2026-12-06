@@ -137,44 +137,35 @@ def metricas_rosto(rgb, x, y, lado, viz):
     sat = P.max(axis=2) - P.min(axis=2)
     marca = ~pele_m & ((l < 80) | (sat > 90))
     olhos = float((marca & faixa).sum() / max(1, faixa.sum()))
+    # EXPRESSÃO FOFA
+    #  rubor: rosa/vermelho forte nas bochechas (60%–88% da altura, laterais do rosto)
+    by = (ys >= y + lado * 0.55) & (ys < y + lado * 0.88)
+    bx = ((xs >= x + lado * 0.08) & (xs < x + lado * 0.42)) | ((xs >= x + lado * 0.58) & (xs < x + lado * 0.92))
+    bochecha = by[:, None] & bx[None, :]
+    rosa = (r >= 150) & (r - g >= 45) & (r - b >= 25) & (l >= 110) & (l <= 235)
+    rubor = float((rosa & bochecha).sum() / max(1, bochecha.sum()))
+    #  brilho nos olhos: ponto bem claro grudado em ponto escuro dentro da faixa dos olhos (olho grande e brilhante)
+    ld = lum(D[..., 0], D[..., 1], D[..., 2]); lb = lum(B[..., 0], B[..., 1], B[..., 2])
+    claro_escuro = ((l > 225) & ((ld < 90) | (lb < 90))) | ((l < 90) & ((ld > 225) | (lb > 225)))
+    brilho = float((claro_escuro & faixa).sum() / max(1, faixa.sum()))
     # recorte final: branco em volta do rosto (balão de fala, margem), tela preta e cena escura atrapalham
     lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado)
     sc = max(1, int(lado_c) // 30)
     ys2, xs2 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, sc)
-    branco = preto = 0.0; media = 128.0; colorida = False
+    branco = preto = 0.0; media = 128.0
     if len(ys2) and len(xs2):
         Q = rgb[np.ix_(ys2, xs2)].astype(np.int32)
         lq = lum(Q[..., 0], Q[..., 1], Q[..., 2])
         fora = ~(((ys2 >= y) & (ys2 < y + lado))[:, None] & ((xs2 >= x) & (xs2 < x + lado))[None, :])
         branco = float((lq > 235)[fora].mean()) if fora.any() else 0.0
         preto = float((lq < 18).mean()); media = float(lq.mean())
-        colorida = float(((Q.max(axis=2) - Q.min(axis=2)) > 40).mean()) > 0.15
-    texto = medir_texto(rgb, x, y, lado, rx0, ry0, lado_c)
-    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, branco=branco, preto=preto,
-                media=media, colorida=colorida, texto=texto)
+    return dict(rel=lado / w, viz=viz, detalhe=detalhe, pele=pele, olhos=olhos, rubor=rubor, brilho=brilho, branco=branco, preto=preto,
+                media=media)
 
 
-def medir_texto(rgb, x, y, lado, rx0, ry0, lado_c):
-    """Letras de balão: pixel escuro cercado de branco (janela 5x5 com >= 55% de branco), fora do rosto."""
-    h, w = rgb.shape[:2]
-    x0, y0 = int(rx0), int(ry0)
-    x1, y1 = min(int(rx0 + lado_c), w), min(int(ry0 + lado_c), h)
-    if x1 - x0 < 5 or y1 - y0 < 5:
-        return 0.0
-    reg = rgb[y0:y1, x0:x1].astype(np.int32)
-    lr = lum(reg[..., 0], reg[..., 1], reg[..., 2])
-    branco = (lr > 230).astype(np.int64)
-    ii = np.zeros((branco.shape[0] + 1, branco.shape[1] + 1), np.int64)
-    ii[1:, 1:] = branco.cumsum(0).cumsum(1)
-    H, W = branco.shape
-    a0 = np.clip(np.arange(H) - 2, 0, H); a1 = np.clip(np.arange(H) + 3, 0, H)
-    b0 = np.clip(np.arange(W) - 2, 0, W); b1 = np.clip(np.arange(W) + 3, 0, W)
-    soma = ii[a1][:, b1] - ii[a0][:, b1] - ii[a1][:, b0] + ii[a0][:, b0]
-    area = (a1 - a0)[:, None] * (b1 - b0)[None, :]
-    yy = np.arange(y0, y1); xx = np.arange(x0, x1)
-    rosto = ((yy >= y) & (yy < y + lado))[:, None] & ((xx >= x) & (xx < x + lado))[None, :]
-    letra = (lr < 110) & (soma * 100 >= area * 55) & ~rosto
-    return float(letra.sum() / max(1, (~rosto).sum()))
+def fofura(m):
+    """0 a 1: bochechas coradas + olhos grandes e brilhantes (expressão fofa)."""
+    return 0.6 * min(1.0, m['rubor'] / 0.12) + 0.4 * min(1.0, m['brilho'] / 0.05)
 
 
 def nota_retrato(m):
@@ -182,12 +173,11 @@ def nota_retrato(m):
     n_tam = min(m['rel'], 0.6) / 0.6
     n_conf = min(1.0, math.log(1 + m['viz']) / math.log(16))
     n_det = min(1.0, m['detalhe'] / 60.0)
-    n_pele = math.exp(-((m['pele'] - 0.45) / 0.25) ** 2)
+    n_pele = math.exp(-((m['pele'] - 0.45) / 0.3) ** 2)  # pele com cor natural (não cena tingida de azul/cinza)
     o = m['olhos']  # olhos abertos e marcados valem mais que fechados; escuro demais na faixa é fundo, não olho
     n_olhos = min(1.0, o / 0.3) if o <= 0.5 else max(0.0, 1.0 - (o - 0.5) * 3.0)
-    nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.2 * n_pele + 1.5 * n_olhos
+    nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.8 * n_pele + 1.5 * n_olhos + 1.2 * fofura(m)
     nota -= 3.0 * max(0.0, m['branco'] - 0.35) + 4.0 * max(0.0, m['preto'] - 0.3)  # margem branca / tela preta
-    nota -= min(3.0, 60.0 * m['texto'])  # balão com letras em cima do retrato
     if m['media'] < 55:
         nota -= (55 - m['media']) / 20.0  # cena escura: o rosto quase não aparece no quadradinho
     if m['rel'] < 0.18:
