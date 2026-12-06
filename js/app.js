@@ -62,7 +62,23 @@ function toastAcao(msg, rotuloBtn, acao) {
   clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('ver', 'com-acao'), 7000);
 }
 function erro(e) { if (e) { toast('Erro: ' + e.message); return true; } return false; }
+// Modo leve: em celular fraco (ou se a pessoa escolher) desliga pétalas, brilhos e animações que ficam
+// rodando o tempo todo — o painel fica bem mais fluido. A escolha fica guardada neste aparelho.
+function modoLeveAuto() {
+  const c = navigator.connection || {};
+  return (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4 || !!c.saveData
+    || matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function aplicarModoLeve() {
+  const escolha = ler('localStorage', 'motiscan_leve'); // '1', '0' ou nada (automático)
+  const leve = escolha === '1' || (escolha !== '0' && modoLeveAuto());
+  document.body.classList.toggle('leve', leve);
+  const b = document.getElementById('btn-leve');
+  if (b) b.querySelector('span').textContent = leve ? 'Modo leve: ligado' : 'Modo leve: desligado';
+  return leve;
+}
 function petalas() {
+  if (aplicarModoLeve()) return;
   const box = $('#petalas');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   // celular fraco (poucos núcleos/memória): menos pétalas
@@ -362,6 +378,12 @@ $('#form-login').addEventListener('submit', async (e) => {
   checarSessao();
 });
 $('#btn-sair').addEventListener('click', async () => { await sb.auth.signOut(); mostrarLogin(); });
+$('#btn-leve').addEventListener('click', () => {
+  const agora = document.body.classList.contains('leve');
+  guardar('localStorage', 'motiscan_leve', agora ? '0' : '1');
+  if (aplicarModoLeve()) $('#petalas').innerHTML = ''; else if (!$('#petalas').children.length) petalas();
+  toast(agora ? 'Modo leve desligado ✨' : 'Modo leve ligado: menos animações, painel mais rápido ⚡');
+});
 async function carregarCategorias() {
   const { data: d } = await sb.from('categorias').select('id, nome').order('nome');
   categorias = d || [];
@@ -510,7 +532,7 @@ async function paginaPainel() {
   // tudo em paralelo: contagens, últimas obras e moderação
   const semana = new Date(Date.now() - 7 * 864e5).toISOString();
   const [contagens, { data: ult }, { data: pend }, capsSemana] = await Promise.all([
-    Promise.all(cards.map(([t]) => sb.from(t).select('*', { count: 'exact', head: true }).then((r) => r.count ?? 0))),
+    Promise.all(cards.map(([t]) => sb.from(t).select('id', { count: 'exact', head: true }).then((r) => r.count ?? 0))),
     sb.from('obras').select('id, titulo, capa_url, created_at').order('created_at', { ascending: false }).limit(5),
     sb.from('moderacao').select('id, tipo, titulo, subtitulo, conteudo, autor, obras(capa_url), enviado:perfis!moderacao_enviado_por_fkey(nome, email)').eq('status', 'pendente').order('created_at', { ascending: false }).limit(5),
     sb.from('capitulos').select('id', { count: 'exact', head: true }).gte('created_at', semana).then((r) => r.count ?? 0),
@@ -1596,28 +1618,38 @@ async function buscarBM() {
   if (window.lucide) lucide.createIcons();
 }
 
-async function capitulosBM(serieId) {
-  const todos = [];
-  for (let de = 0; ; de += 500) {
-    const { data: d, error } = await bm.from('chapters').select('id, number, title, pages, created_at').eq('series_id', serieId).eq('published', true)
-      .order('number').range(de, de + 499);
+// ids dos capítulos publicados no Better Mangá (só os ids: rápido, sem baixar as páginas)
+async function idsCapitulosBM(serieId) {
+  const ids = [];
+  for (let de = 0; ; de += 1000) {
+    const { data: d, error } = await bm.from('chapters').select('id').eq('series_id', serieId).eq('published', true).order('id').range(de, de + 999);
     if (error) throw error;
-    todos.push(...d); if (d.length < 500) break;
+    ids.push(...d.map((c) => String(c.id))); if (d.length < 1000) break;
   }
-  return todos;
+  return ids;
 }
 
+// Copia para a obra só os capítulos do Better Mangá que ela ainda não tem (as páginas são baixadas só desses)
 async function copiarCapitulos(obraId, serieId) {
-  const caps = await capitulosBM(serieId);
-  const linhas = caps.map((c) => ({
-    obra_id: obraId, bettermanga_id: c.id, numero: c.number, titulo: c.title,
-    paginas: Array.isArray(c.pages) ? c.pages.filter((u) => typeof u === 'string') : [], created_at: c.created_at,
-  }));
+  const [{ data: ja, error: e1 }, doBM] = await Promise.all([
+    sb.from('capitulos').select('bettermanga_id').eq('obra_id', obraId).not('bettermanga_id', 'is', null).limit(10000),
+    idsCapitulosBM(serieId),
+  ]);
+  if (e1) throw e1;
+  const tem = new Set((ja || []).map((c) => String(c.bettermanga_id)));
+  const faltam = doBM.filter((id) => !tem.has(id));
   let novos = 0;
-  for (let i = 0; i < linhas.length; i += 100) {
-    // com ignoreDuplicates, o select devolve só os capítulos que realmente entraram
-    const { data: d, error } = await sb.from('capitulos').upsert(linhas.slice(i, i + 100), { onConflict: 'bettermanga_id', ignoreDuplicates: true }).select('id');
+  for (let i = 0; i < faltam.length; i += 40) {
+    const { data: caps, error } = await bm.from('chapters').select('id, number, title, pages, created_at').in('id', faltam.slice(i, i + 40));
     if (error) throw error;
+    const linhas = caps.sort((a, b) => Number(a.number) - Number(b.number)).map((c) => ({
+      obra_id: obraId, bettermanga_id: c.id, numero: c.number, titulo: c.title,
+      paginas: Array.isArray(c.pages) ? c.pages.filter((u) => typeof u === 'string' && u) : [], created_at: c.created_at,
+    })).filter((l) => l.paginas.length);
+    if (!linhas.length) continue;
+    // com ignoreDuplicates, o select devolve só os capítulos que realmente entraram
+    const { data: d, error: e2 } = await sb.from('capitulos').upsert(linhas, { onConflict: 'bettermanga_id', ignoreDuplicates: true }).select('id');
+    if (e2) throw e2;
     novos += d?.length || 0;
   }
   return novos;
@@ -1655,16 +1687,33 @@ async function importarBM(lista, avisar) {
   return { feitas, caps, revisar };
 }
 
-async function sincronizarBM(avisar) {
-  const { data: obras, error } = await sb.from('obras').select('id, titulo, bettermanga_id').not('bettermanga_id', 'is', null);
-  if (error) throw error;
-  let novos = 0;
-  for (const [i, o] of obras.entries()) {
-    avisar(`Conferindo ${i + 1} de ${obras.length}: ${o.titulo}…`);
-    novos += await copiarCapitulos(o.id, o.bettermanga_id);
-  }
-  return { obras: obras.length, novos };
+// Sincronização completa feita pelo servidor (confere os capítulos de todas as obras pelo ID e puxa só o que falta).
+// O painel só dispara e acompanha o resultado — não precisa baixar nada no navegador.
+async function ultimoSyncBM() {
+  const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'bm_sync_ultimo').maybeSingle();
+  try { return JSON.parse(data?.valor || 'null'); } catch { return null; }
 }
+async function sincronizarBM(avisar) {
+  const antes = (await ultimoSyncBM())?.em;
+  const { error } = await sb.rpc('sincronizar_bm_agora');
+  if (error) throw error;
+  const inicio = Date.now();
+  while (Date.now() - inicio < 170000) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const u = await ultimoSyncBM();
+    if (u && u.em !== antes) { if (u.erro) throw new Error(u.erro); return u; }
+    avisar?.(`Conferindo todas as obras no servidor… ${Math.round((Date.now() - inicio) / 1000)} s`);
+  }
+  throw new Error('o servidor ainda está trabalhando; confira de novo em 1 minuto');
+}
+const resumoSyncBM = (u) => {
+  const partes = [u.novos ? `<b>${u.novos} capítulo(s) novo(s)</b> — ${esc((u.obras || []).join(', '))}` : 'nenhum capítulo novo'];
+  if (u.adiadas) partes.push(`${u.adiadas} obra(s) ficaram para a próxima rodada`);
+  if (u.apagados_no_bm?.length) partes.push(`apagados no Better Mangá (continuam aqui): ${esc(u.apagados_no_bm.join(', '))}`);
+  if (u.sumiram_do_bm?.length) partes.push(`sumiram do Better Mangá: ${esc(u.sumiram_do_bm.join(', '))}`);
+  if (u.falhas?.length) partes.push(`<b class="neg">${u.falhas.length} com problema</b>: ${esc(u.falhas[0])}`);
+  return partes.join(' · ');
+};
 
 function abrirBetterManga() {
   bmPagina = 1;
@@ -1729,31 +1778,30 @@ function abrirBetterManga() {
     catch (e) { avisar('Erro: ' + e.message); }
     ocupado(false); await carregarMinhasBM(); buscarBM();
   };
-  $('#bm-sinc').onclick = async () => {
-    ocupado(true);
-    try { const r = await sincronizarBM(avisar); avisar(`Pronto: ${r.obras} obra(s) conferidas, ${r.novos} capítulo(s) novo(s).`); }
+  const sincronizarTudo = async () => {
+    ocupado(true); avisar('Conferindo todas as obras no servidor…');
+    $('#bm-auto-info').textContent = 'Sincronizando no servidor…';
+    try { const u = await sincronizarBM(avisar); avisar(`Pronto em ${u.segundos} s: ${u.conferidas} obra(s) conferidas, ${u.novos} capítulo(s) novo(s).`); }
     catch (e) { avisar('Erro: ' + e.message); }
-    ocupado(false); await carregarMinhasBM(); buscarBM();
+    ocupado(false); await infoAuto(); await carregarMinhasBM(); buscarBM();
   };
+  $('#bm-sinc').onclick = sincronizarTudo;
   // sincronização automática (a cada 15 min, feita pelo próprio servidor — não precisa deixar o painel aberto)
   const infoAuto = async () => {
     const { data } = await sb.from('configuracoes').select('chave, valor').in('chave', ['bm_sync_ativo', 'bm_sync_ultimo']);
     const c = {}; (data || []).forEach((l) => (c[l.chave] = l.valor));
+    if (!$('#bm-auto-ligado')) return;
     $('#bm-auto-ligado').checked = (c.bm_sync_ativo ?? 'true') === 'true';
     let u = null; try { u = JSON.parse(c.bm_sync_ultimo || 'null'); } catch {}
     $('#bm-auto-info').innerHTML = !u ? 'Confere o Better Mangá a cada 15 minutos.'
       : u.erro ? `A cada 15 min · última tentativa ${atras(u.em)}: <b class="neg">erro</b> — ${esc(u.erro)}`
-      : `A cada 15 min · última ${atras(u.em)}: ${u.novos ? `<b>${u.novos} capítulo(s) novo(s)</b> — ${esc((u.obras || []).join(', '))}` : 'nenhum capítulo novo'}`;
+      : `A cada 15 min · última ${atras(u.em)}${u.segundos != null ? ` (${u.segundos} s)` : ''}: ${resumoSyncBM(u)}`;
   };
   $('#bm-auto-ligado').onchange = async (e) => {
     const { error } = await sb.from('configuracoes').upsert([{ chave: 'bm_sync_ativo', valor: e.target.checked ? 'true' : 'false' }]);
     if (!erro(error)) toast(e.target.checked ? 'Sincronização automática ligada 🔄' : 'Sincronização automática desligada');
   };
-  $('#bm-auto-agora').onclick = async () => {
-    if (erro((await sb.rpc('sincronizar_bm_agora')).error)) return;
-    $('#bm-auto-info').textContent = 'Sincronizando no servidor… (pode levar até 1 minuto)';
-    setTimeout(async () => { await infoAuto(); await carregarMinhasBM(); buscarBM(); }, 45000);
-  };
+  $('#bm-auto-agora').onclick = sincronizarTudo;
   infoAuto();
   bmAba = 'novas';
   const explicar = () => ($('#bm-explica').innerHTML = bmFormato === 'adulto'
@@ -2683,7 +2731,7 @@ async function paginaModerado() {
     </div>`;
 
   const contar = async () => {
-    const c = (st, den) => { let q = sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', st); return (den ? q.eq('tipo', 'denuncia') : q.neq('tipo', 'denuncia')).then((r) => r.count ?? 0); };
+    const c = (st, den) => { let q = sb.from('moderacao').select('id', { count: 'exact', head: true }).eq('status', st); return (den ? q.eq('tipo', 'denuncia') : q.neq('tipo', 'denuncia')).then((r) => r.count ?? 0); };
     const [p, a, r, d] = await Promise.all([c('pendente'), c('aprovado'), c('rejeitado'), c('pendente', true)]);
     if (!$('#m-pend')) return;
     $('#m-pend').textContent = p.toLocaleString('pt-BR'); $('#m-apr').textContent = a.toLocaleString('pt-BR');
@@ -3412,7 +3460,7 @@ async function atualizarComentariosNovos() {
 async function atualizarSino() {
   atualizarComentariosNovos().catch(() => {});
   if (!ehAdmin()) return;
-  const { count } = await sb.from('moderacao').select('*', { count: 'exact', head: true }).eq('status', 'pendente');
+  const { count } = await sb.from('moderacao').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
   const b = $('#badge'); b.textContent = count > 99 ? '99+' : count; b.classList.toggle('hidden', !count);
   // mesma contagem numa bolinha no item Moderado do menu
   pendentesMod = count || 0;

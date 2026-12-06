@@ -2022,3 +2022,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .an-validar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 10px; }
 .an-validar .btn.ativo { background: linear-gradient(135deg, #ffb547, #ff6fb5); color: #2a0b26; }
 .an-validar small { flex: 1; min-width: 180px; color: var(--mudo); font-size: .76rem; line-height: 1.35; }
+
+/* ===== Modo leve (celular fraco ou escolhido no menu): sem animações infinitas, sombras pesadas e filtros ===== */
+body.leve #petalas { display: none; }
+body.leve *, body.leve *::before, body.leve *::after { animation-iteration-count: 1 !important; }
+body.leve .moti-cab, body.leve .side-moti, body.leve .heroi-moti, body.leve .app-icone, body.leve .gema-bola,
+body.leve .stat::after, body.leve .acao::after, body.leve #menu a.ativo::after, body.leve .cab-painel .titulo::after { animation: none !important; }
+body.leve .moti-cab, body.leve .heroi-moti, body.leve .side-moti { filter: none !important; }
+body.leve .caixa, body.leve .stat, body.leve .acao, body.leve .an-item, body.leve .card-obra { box-shadow: none !important; }
+body.leve #carregando.ativo { animation: barra 1s linear infinite !important; }
+body.leve .esqueleto i { animation: esqueleto 1.4s ease-in-out infinite !important; }

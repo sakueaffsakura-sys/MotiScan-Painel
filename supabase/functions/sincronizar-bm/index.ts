@@ -1,14 +1,33 @@
 // Sincronização automática: puxa os capítulos novos do Better Mangá para as obras já importadas na MotiScan.
 // Chamada pelo agendador do banco (a cada 15 min) e pelo botão "Sincronizar agora" do painel.
+//
+// Como funciona (rápido e sem baixar o que já existe):
+//  1. compara o total de capítulos de cada obra (MotiScan × Better Mangá);
+//  2. nas obras diferentes (ou em todas, no "Sincronizar agora"), compara os IDs dos capítulos — só os IDs, sem páginas;
+//  3. baixa as páginas só dos capítulos que faltam e grava em lotes;
+//  4. avisa no resumo as obras que sumiram do Better Mangá e os capítulos que foram apagados lá (não apaga nada aqui).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const BM_URL = "https://olaqyjeicgopgolgidig.supabase.co";
 const BM_KEY = "sb_publishable_SJco4f_-TAVlgsJkGNIhNQ_VI40Ubey";
-// a função tem ~150 s no total: para de começar obras novas aos 110 s e deixa o resto para a próxima rodada
+// a função tem ~150 s no total: para de começar trabalho novo aos 110 s e deixa o resto para a próxima rodada
 const LIMITE_MS = 110_000;
+const PAGINA = 1000; // linhas por consulta (limite do PostgREST)
 
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
+
+// repete consultas que falham por instabilidade (rede / 5xx) antes de desistir
+async function tentar<T>(fn: () => Promise<{ data: T | null; error: any }>, vezes = 3): Promise<T> {
+  let ultimo: any;
+  for (let i = 0; i < vezes; i++) {
+    const { data, error } = await fn();
+    if (!error) return data as T;
+    ultimo = error;
+    await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+  }
+  throw ultimo;
+}
 
 Deno.serve(async (req) => {
   const moti = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -25,74 +44,112 @@ Deno.serve(async (req) => {
   if (!tudo && (ativo?.valor ?? "true") !== "true") return json({ pulado: "sincronização automática desligada" });
 
   const inicio = Date.now();
+  const tempoAcabando = () => Date.now() - inicio > LIMITE_MS;
   try {
-    const { data: obras, error: e1 } = await moti.from("obras")
-      .select("id, titulo, bettermanga_id, capitulos(count)").not("bettermanga_id", "is", null).limit(5000);
-    if (e1) throw e1;
+    // obras importadas + quantos capítulos cada uma tem (contagem pelo índice, sem ler as páginas)
+    const obras = await tentar<any[]>(() => moti.rpc("bm_obras_contagem"));
     const mapa = new Map((obras ?? []).map((o: any) => [String(o.bettermanga_id), o]));
     const ids = [...mapa.keys()];
 
-    // 1) compara o total de capítulos de cada obra (uma consulta por 100 obras)
+    // 1) total de capítulos de cada obra no Better Mangá (uma consulta por 100 obras)
     const pendentes: any[] = [];
+    const vistas = new Set<string>();
     for (let i = 0; i < ids.length; i += 100) {
-      const { data, error } = await bm.from("series").select("id, chapter_count").in("id", ids.slice(i, i + 100));
-      if (error) throw error;
+      const data = await tentar<any[]>(() => bm.from("series").select("id, chapter_count").in("id", ids.slice(i, i + 100)));
       for (const s of data ?? []) {
+        vistas.add(String(s.id));
         const o: any = mapa.get(String(s.id));
-        const nosso = o?.capitulos?.[0]?.count ?? 0;
-        if (o && (tudo || s.chapter_count == null || s.chapter_count > nosso)) {
+        if (!o) continue;
+        const nosso = Number(o.caps) || 0;
+        if (tudo || s.chapter_count == null || s.chapter_count !== nosso) {
           pendentes.push({ ...o, faltam: (s.chapter_count ?? 0) - nosso });
         }
       }
     }
+    const sumiram = ids.filter((id) => !vistas.has(id)).map((id) => mapa.get(id)?.titulo).filter(Boolean);
     // as que estão mais atrasadas primeiro
     pendentes.sort((a, b) => b.faltam - a.faltam);
 
-    // 2) copia só os capítulos que ainda não existem na MotiScan
-    let novos = 0, adiadas = 0;
+    let novos = 0, adiadas = 0, verificadas = 0;
     const obrasNovas: string[] = [];
+    const apagadosNoBM: string[] = [];
     const falhas: string[] = [];
-    for (const o of pendentes) {
-      if (Date.now() - inicio > LIMITE_MS) { adiadas++; continue; }
+
+    // 2) por grupos de obras: compara só os IDs dos capítulos
+    for (let g = 0; g < pendentes.length; g += 40) {
+      if (tempoAcabando()) { adiadas += pendentes.length - g; break; }
+      const grupo = pendentes.slice(g, g + 40);
       try {
-        const caps: any[] = [];
-        for (let de = 0; ; de += 500) {
-          const { data, error } = await bm.from("chapters").select("id, number, title, pages, created_at")
-            .eq("series_id", o.bettermanga_id).eq("published", true).order("number").range(de, de + 499);
-          if (error) throw error;
-          caps.push(...(data ?? []));
-          if (!data || data.length < 500) break;
+        const serieIds = grupo.map((o) => o.bettermanga_id);
+        const doBM = new Map<string, string[]>(); // série → ids publicados
+        for (let de = 0; ; de += PAGINA) {
+          const data = await tentar<any[]>(() => bm.from("chapters").select("id, series_id")
+            .in("series_id", serieIds).eq("published", true).order("id").range(de, de + PAGINA - 1));
+          for (const c of data ?? []) {
+            const k = String(c.series_id);
+            if (!doBM.has(k)) doBM.set(k, []);
+            doBM.get(k)!.push(String(c.id));
+          }
+          if (!data || data.length < PAGINA) break;
         }
-        const { data: ja, error: e2 } = await moti.from("capitulos").select("bettermanga_id").eq("obra_id", o.id).limit(10000);
-        if (e2) throw e2;
-        const tem = new Set((ja ?? []).map((c: any) => String(c.bettermanga_id)));
-        const linhas = caps.filter((c) => !tem.has(String(c.id))).map((c) => ({
-          obra_id: o.id, bettermanga_id: c.id, numero: c.number, titulo: c.title,
-          paginas: Array.isArray(c.pages) ? c.pages.filter((u: unknown) => typeof u === "string") : [],
-          created_at: c.created_at,
-        }));
-        let entraram = 0;
-        for (let i = 0; i < linhas.length; i += 100) {
-          const { data, error } = await moti.from("capitulos")
-            .upsert(linhas.slice(i, i + 100), { onConflict: "bettermanga_id", ignoreDuplicates: true }).select("id");
-          if (error) throw error;
-          entraram += data?.length ?? 0;
+        const nossos = new Map<number, Set<string>>(); // obra → ids do BM que já tem
+        const obraIds = grupo.map((o) => o.id);
+        for (let de = 0; ; de += PAGINA) {
+          const data = await tentar<any[]>(() => moti.from("capitulos").select("obra_id, bettermanga_id")
+            .in("obra_id", obraIds).not("bettermanga_id", "is", null).order("id").range(de, de + PAGINA - 1));
+          for (const c of data ?? []) {
+            if (!nossos.has(c.obra_id)) nossos.set(c.obra_id, new Set());
+            nossos.get(c.obra_id)!.add(String(c.bettermanga_id));
+          }
+          if (!data || data.length < PAGINA) break;
         }
-        if (entraram) { novos += entraram; obrasNovas.push(`${o.titulo} (+${entraram})`); }
+
+        // 3) baixa as páginas só do que falta
+        for (const o of grupo) {
+          if (tempoAcabando()) { adiadas++; continue; }
+          verificadas++;
+          try {
+            const tem = nossos.get(o.id) ?? new Set<string>();
+            const la = doBM.get(String(o.bettermanga_id)) ?? [];
+            const laSet = new Set(la);
+            const faltam = la.filter((id) => !tem.has(id));
+            const apagados = [...tem].filter((id) => !laSet.has(id)).length;
+            if (apagados) apagadosNoBM.push(`${o.titulo} (${apagados})`);
+            let entraram = 0;
+            for (let i = 0; i < faltam.length; i += 40) {
+              const caps = await tentar<any[]>(() => bm.from("chapters").select("id, number, title, pages, created_at")
+                .in("id", faltam.slice(i, i + 40)));
+              const linhas = (caps ?? []).sort((a, b) => Number(a.number) - Number(b.number)).map((c) => ({
+                obra_id: o.id, bettermanga_id: c.id, numero: c.number, titulo: c.title,
+                paginas: Array.isArray(c.pages) ? c.pages.filter((u: unknown) => typeof u === "string" && u) : [],
+                created_at: c.created_at,
+              })).filter((l) => l.paginas.length); // capítulo sem página nenhuma fica para quando o BM terminar de subir
+              if (!linhas.length) continue;
+              const data = await tentar<any[]>(() => moti.from("capitulos")
+                .upsert(linhas, { onConflict: "bettermanga_id", ignoreDuplicates: true }).select("id"));
+              entraram += data?.length ?? 0;
+            }
+            if (entraram) { novos += entraram; obrasNovas.push(`${o.titulo} (+${entraram})`); }
+          } catch (e) {
+            // uma obra com problema não derruba a sincronização das outras
+            falhas.push(`${o.titulo}: ${(e as any)?.message ?? e}`);
+          }
+        }
       } catch (e) {
-        // uma obra com problema não derruba a sincronização das outras
-        falhas.push(`${o.titulo}: ${(e as any)?.message ?? e}`);
+        falhas.push(`grupo de ${grupo.length} obra(s): ${(e as any)?.message ?? e}`);
       }
     }
 
     const resumo: Record<string, unknown> = {
-      em: new Date().toISOString(), conferidas: ids.length, verificadas: pendentes.length - adiadas,
+      em: new Date().toISOString(), modo: tudo ? "completo" : "rapido", conferidas: ids.length, verificadas,
       novos, obras: obrasNovas.slice(0, 30), segundos: Math.round((Date.now() - inicio) / 1000),
     };
     if (adiadas) resumo.adiadas = adiadas;
+    if (apagadosNoBM.length) resumo.apagados_no_bm = apagadosNoBM.slice(0, 20);
+    if (sumiram.length) resumo.sumiram_do_bm = sumiram.slice(0, 20);
     if (falhas.length) resumo.falhas = falhas.slice(0, 10);
-    // só mostra "erro" no painel se nenhuma obra conseguiu sincronizar
-    if (falhas.length && !novos && falhas.length === pendentes.length - adiadas) resumo.erro = falhas[0];
+    // só mostra "erro" no painel se nada conseguiu sincronizar
+    if (falhas.length && !novos && !verificadas) resumo.erro = falhas[0];
     await moti.from("configuracoes").upsert([{ chave: "bm_sync_ultimo", valor: JSON.stringify(resumo) }]);
     return json(resumo);
   } catch (e) {
