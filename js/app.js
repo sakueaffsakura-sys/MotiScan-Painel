@@ -2199,7 +2199,7 @@ function capaDaLinha(c, m) {
   const selo = !m ? '<em class="cap-selo vazio" title="Ainda sem capa (a Central de Capas faz)">…</em>'
     : m.manual ? '<em class="cap-selo" title="Escolhida pela equipe">✋</em>'
     : m.fofura >= 0.5 ? '<em class="cap-selo" title="Expressão fofa">💗</em>'
-    : m.versao !== (typeof CentralCapas !== 'undefined' ? CentralCapas.VERSAO : '3.4') ? '<em class="cap-selo vazio" title="Capa antiga: vai ser refeita">↻</em>' : '';
+    : m.versao !== (typeof CentralCapas !== 'undefined' ? CentralCapas.VERSAO : '3.5') ? '<em class="cap-selo vazio" title="Capa antiga: vai ser refeita">↻</em>' : '';
   const base = m || (c.miniatura || c.paginas?.[0] ? { url: c.miniatura || c.paginas[0], y: 0, fx: 0.5, fy: 0.5, zoom: 1 } : null);
   return `<span class="cap-capa ${m ? '' : 'sem'}" title="Capítulo ${esc(c.numero)}">${htmlMiniCapa(base)}<b class="cap-capa-num">${esc(c.numero)}</b>${selo}</span>`;
 }
@@ -2333,7 +2333,7 @@ async function escolherCapaCapitulo(c) {
     const b = $('#cc-rostos'); b.disabled = true;
     try {
       await Rostos.carregar();
-      const achados = []; const ordem = Rostos.ordemPaginas(c.paginas.length, 80);
+      const achados = []; const ordem = Rostos.ordemPaginas(c.paginas.length, 60);
       $('#cc-achados').innerHTML = '';
       for (const [k, i] of ordem.entries()) {
         if (!$('#cc-prog')) return; // fechou a janela

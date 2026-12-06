@@ -1,4 +1,4 @@
-// Trabalhador da Central de Capas (v3.4): roda fora da tela, então o painel não trava enquanto calcula.
+// Trabalhador da Central de Capas (v3.5): roda fora da tela, então o painel não trava enquanto calcula.
 // Recebe um capítulo (lista de páginas), baixa as páginas, acha o melhor retrato e devolve o resultado.
 // O algoritmo é o mesmo do servidor e do app (js/rostos.js).
 const VER = new URL(self.location.href).searchParams.get('v') || '';

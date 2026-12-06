@@ -87,8 +87,8 @@ object Miniaturas {
         }
     }
 
-    private const val MIN_PAGINAS = 12
-    private const val EXCELENTE = 17.5
+    private const val MIN_PAGINAS = com.motiscan.app.dados.Retrato.MIN_PAGINAS
+    private const val EXCELENTE = com.motiscan.app.dados.Retrato.EXCELENTE
 
     /** Páginas a olhar, em ordem que cobre o capítulo todo cedo (1/2, 1/4, 3/4, 1/8…); pula a 1ª e as últimas (créditos/anúncios). */
     private fun ordemPaginas(n: Int, maximo: Int): List<Int> {
@@ -110,90 +110,6 @@ object Miniaturas {
     }
 
     private fun lum(p: Int): Double = 0.299 * ((p shr 16) and 255) + 0.587 * ((p shr 8) and 255) + 0.114 * (p and 255)
-
-    /** Quadrado do retrato: rosto centralizado, cabelo e queixo dentro. [lado, rx0, ry0, cx, cy] */
-    private fun recorte(w: Int, h: Int, r: DetectorRostos.Rosto): DoubleArray {
-        val lado = (r.lado * 1.9).coerceIn(w * 0.3, w.toDouble())
-        val cx = r.x + r.lado / 2.0; val cy = r.y + r.lado * 0.45
-        val rx0 = (cx - lado / 2).coerceIn(0.0, w - lado)
-        val ry0 = (cy - lado / 2).coerceIn(0.0, max(0.0, h - lado))
-        return doubleArrayOf(lado, rx0, ry0, cx, cy)
-    }
-
-    /** Nota de retrato (igual ao servidor e ao painel): close grande, detecção firme, nitidez, pele com cor, olhos; balão/margem e falso rosto perdem. */
-    private fun avaliarRosto(px: IntArray, w: Int, h: Int, r: DetectorRostos.Rosto): Double {
-        val s = max(1, r.lado / 24)
-        var n = 0; var det = 0.0; var pele = 0; var faixaN = 0; var marca = 0; var bochN = 0; var rosa = 0; var brilhoN = 0
-        val fy0 = r.y + r.lado * 0.25; val fy1 = r.y + r.lado * 0.62; val fx0 = r.x + r.lado * 0.12; val fx1 = r.x + r.lado * 0.88
-        val by0 = r.y + r.lado * 0.55; val by1 = r.y + r.lado * 0.88
-        var y = r.y
-        while (y < r.y + r.lado) {
-            if (y >= 0 && y + s < h) {
-                var x = r.x
-                while (x < r.x + r.lado) {
-                    if (x >= 0 && x + s < w) {
-                        val p = px[y * w + x]
-                        val R = (p shr 16) and 255; val G = (p shr 8) and 255; val B = p and 255
-                        val l = 0.299 * R + 0.587 * G + 0.114 * B
-                        val ld = lum(px[y * w + x + s]); val lb = lum(px[(y + s) * w + x])
-                        det += abs(l - ld) + abs(l - lb); n++
-                        val ehP = ehPele(R, G, B); if (ehP) pele++
-                        if (y >= fy0 && y < fy1 && x >= fx0 && x < fx1) {
-                            faixaN++
-                            if (!ehP && (l < 80 || max(R, max(G, B)) - minOf(R, minOf(G, B)) > 90)) marca++
-                            // brilho nos olhos: ponto bem claro grudado em ponto escuro
-                            if ((l > 225 && (ld < 90 || lb < 90)) || (l < 90 && (ld > 225 || lb > 225))) brilhoN++
-                        }
-                        // rubor: rosa/vermelho forte nas bochechas
-                        if (y >= by0 && y < by1 && ((x >= r.x + r.lado * 0.08 && x < r.x + r.lado * 0.42) || (x >= r.x + r.lado * 0.58 && x < r.x + r.lado * 0.92))) {
-                            bochN++
-                            if (R >= 150 && R - G >= 45 && R - B >= 25 && l >= 110 && l <= 235) rosa++
-                        }
-                    }
-                    x += s
-                }
-            }
-            y += s
-        }
-        if (n == 0) return Double.NEGATIVE_INFINITY
-        val detalhe = det / n; val fPele = pele.toDouble() / n; val olhos = marca.toDouble() / max(1, faixaN)
-        // expressão fofa (0 a 1): bochechas coradas + olhos grandes e brilhantes
-        val fofura = 0.6 * minOf(1.0, rosa.toDouble() / max(1, bochN) / 0.12) + 0.4 * minOf(1.0, brilhoN.toDouble() / max(1, faixaN) / 0.12)
-        val q = recorte(w, h, r); val lc = q[0]; val sc = max(1, lc.toInt() / 30)
-        // recorte final: branco em volta do rosto (balão, margem), tela preta e cena escura atrapalham
-        var branco = 0; var fora = 0; var preto = 0; var m = 0; var somaL = 0.0
-        var yy = q[2].toInt()
-        while (yy < (q[2] + lc).toInt()) {
-            if (yy >= 0 && yy + sc < h) {
-                var xx = q[1].toInt()
-                while (xx < (q[1] + lc).toInt()) {
-                    if (xx >= 0 && xx + sc < w) {
-                        val l = lum(px[yy * w + xx])
-                        if (!(yy >= r.y && yy < r.y + r.lado && xx >= r.x && xx < r.x + r.lado)) { fora++; if (l > 235) branco++ }
-                        if (l < 18) preto++
-                        somaL += l
-                        m++
-                    }
-                    xx += sc
-                }
-            }
-            yy += sc
-        }
-        val fb = if (fora > 0) branco.toDouble() / fora else 0.0
-        val fp = if (m > 0) preto.toDouble() / m else 0.0
-        val media = if (m > 0) somaL / m else 128.0
-        val rel = r.lado.toDouble() / w
-        // olhos abertos e marcados valem mais que fechados; escuro demais na faixa é fundo, não olho
-        val nOlhos = if (olhos <= 0.5) minOf(1.0, olhos / 0.3) else max(0.0, 1.0 - (olhos - 0.5) * 3.0)
-        var nota = 10.0 + 4.0 * (minOf(rel, 0.6) / 0.6) + 1.5 * minOf(1.0, ln(1.0 + r.vizinhos) / ln(16.0)) +
-            minOf(1.0, detalhe / 60.0) + 1.8 * exp(-((fPele - 0.45) / 0.3).let { it * it }) + 1.5 * nOlhos + 1.5 * fofura
-        nota -= 3.0 * max(0.0, fb - 0.35) + 4.0 * max(0.0, fp - 0.3)   // margem branca / tela preta
-        if (media < 55) nota -= (55 - media) / 20.0                      // cena escura
-        if (rel < 0.18) nota -= 1.5                                       // rosto pequeno: borra no zoom
-        if (r.vizinhos <= 5) nota -= 0.8                                  // detecção fraca
-        if (fPele < 0.12 && r.vizinhos < 8) nota -= 3.5                   // vulto, objeto, olho em close
-        return nota
-    }
 
     private suspend fun analisar(ctx: Context, url: String): Escolha? {
         val req = ImageRequest.Builder(ctx).data(url)
@@ -220,23 +136,12 @@ object Miniaturas {
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         if (h > w) {
             val cinza = IntArray(px.size) { i -> val p = px[i]; (((p shr 16) and 255) * 299 + ((p shr 8) and 255) * 587 + (p and 255) * 114) / 1000 }
-            val rostos = DetectorRostos.detectar(cinza, w, h, ladoMin = max(24, (w * 0.15).toInt()))
-            val notas = rostos.associateWith { avaliarRosto(px, w, h, it) }
-            val melhor = rostos.maxByOrNull { notas.getValue(it) }
+            // v3.5: rostos na página normal, espelhada e girada, conferidos pelo verificador,
+            // com o quadrado mais limpo em volta (sem balão, margem ou borda de quadrinho)
+            val melhor = com.motiscan.app.dados.Retrato.rostosDaPagina(px, cinza, w, h).firstOrNull()
             if (melhor != null) {
-                // retrato: rosto no CENTRO do quadrado (o app amplia em volta da origem fx,fy)
-                val q = recorte(w, h, melhor)
-                val zoom = (q[0] / w).coerceIn(0.3, 1.0)
-                val topo = (q[4] - w / 2.0).coerceIn(0.0, max(0.0, (h - w).toDouble()))
-                var fx = 0.5; var fy = 0.5
-                if (zoom < 0.999) {
-                    fx = ((q[3] / w - zoom / 2) / (1 - zoom)).coerceIn(0.0, 1.0)
-                    fy = (((q[4] - topo) / w - zoom / 2) / (1 - zoom)).coerceIn(0.0, 1.0)
-                }
-                return Escolha(
-                    url, y = (topo / max(1, h - w)).toFloat(), fx = fx.toFloat(), fy = fy.toFloat(),
-                    zoom = zoom.toFloat(), rosto = true, nota = notas.getValue(melhor),
-                )
+                val e = com.motiscan.app.dados.Retrato.enquadrar(w, h, melhor.quadro)
+                return Escolha(url, y = e.y.toFloat(), fx = e.fx.toFloat(), fy = e.fy.toFloat(), zoom = e.zoom.toFloat(), rosto = true, nota = melhor.nota)
             }
         }
         // sem rosto: busca por pele + contornos (quadrado da largura toda)

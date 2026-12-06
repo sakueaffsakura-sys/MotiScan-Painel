@@ -1,4 +1,4 @@
-// ================= Central de Capas (v3.4) =================
+// ================= Central de Capas (v3.5) =================
 // Escolhe a capa de cada capítulo: o melhor RETRATO do personagem (close, nítido, olhos abertos), com
 // preferência por EXPRESSÃO FOFA (bochecha corada, olhos grandes e brilhantes). O mesmo algoritmo do
 // servidor e do app (js/rostos.js), rodando em trabalhadores (Web Workers) — várias obras ao mesmo
@@ -18,7 +18,7 @@ function htmlMiniCapa(m, classe = '') {
 }
 
 const CentralCapas = (() => {
-  const VERSAO = '3.4';
+  const VERSAO = '3.5';
   const MODOS = [
     ['todas', 'Todas ao mesmo tempo', 'layers'],
     ['sequencia', 'Obra por obra', 'list-ordered'],
