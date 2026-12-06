@@ -23,8 +23,8 @@ import numpy as np
 
 LARG = 300            # largura de análise (igual ao app e ao painel)
 MAX_PAGINAS = 24      # páginas olhadas por capítulo
-MIN_PAGINAS = 8       # olha pelo menos isso antes de parar num retrato excelente
-EXCELENTE = 16.0      # nota de um close nítido e limpo: dá para parar de procurar
+MIN_PAGINAS = 12      # olha pelo menos isso antes de parar num retrato excelente
+EXCELENTE = 17.5      # nota de um close nítido, de olhos abertos e limpo: dá para parar de procurar
 
 
 def ordem_paginas(n, maximo=MAX_PAGINAS):
@@ -137,28 +137,32 @@ def avaliar_rosto(rgb, x, y, lado, viz):
     sat = P.max(axis=2) - P.min(axis=2)
     marca = ~pele_m & ((l < 80) | (sat > 90))
     olhos = (marca & faixa).sum() / max(1, faixa.sum())
-    # recorte final: muito branco (balão, margem) ou preto atrapalha
+    # recorte final: branco em volta do rosto (balão de fala, margem), tela preta e cena escura atrapalham
     lado_c, rx0, ry0, _, _ = recorte(w, h, x, y, lado)
     sc = max(1, int(lado_c) // 30)
     ys2, xs2 = _grade(rgb, rx0, ry0, rx0 + lado_c, ry0 + lado_c, sc)
+    branco = preto = 0.0; media = 128.0; colorida = False
     if len(ys2) and len(xs2):
         Q = rgb[np.ix_(ys2, xs2)].astype(np.int32)
         lq = lum(Q[..., 0], Q[..., 1], Q[..., 2])
-        branco = (lq > 235).mean(); preto = (lq < 18).mean()
-    else:
-        branco = preto = 0.0
+        fora = ~(((ys2 >= y) & (ys2 < y + lado))[:, None] & ((xs2 >= x) & (xs2 < x + lado))[None, :])
+        branco = float((lq > 235)[fora].mean()) if fora.any() else 0.0
+        preto = float((lq < 18).mean()); media = float(lq.mean())
+        colorida = float(((Q.max(axis=2) - Q.min(axis=2)) > 40).mean()) > 0.15
     rel = lado / w
     n_tam = min(rel, 0.6) / 0.6
     n_conf = min(1.0, math.log(1 + viz) / math.log(16))
     n_det = min(1.0, detalhe / 60.0)
     n_pele = math.exp(-((pele - 0.45) / 0.25) ** 2)
-    n_olhos = min(1.0, olhos / 0.12)
-    sujo = max(0.0, branco - 0.3) + max(0.0, preto - 0.3)
-    nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.2 * n_pele + 1.0 * n_olhos - 4.0 * sujo
+    n_olhos = min(1.0, olhos / 0.18)  # olhos abertos e marcados valem mais que olhos fechados
+    sujo = max(0.0, branco - 0.18) + max(0.0, preto - 0.3)
+    nota = 10.0 + 4.0 * n_tam + 1.5 * n_conf + 1.0 * n_det + 1.2 * n_pele + 1.5 * n_olhos - 4.0 * sujo
+    if media < 55:
+        nota -= (55 - media) / 20.0  # cena escura: o rosto quase não aparece no quadradinho
     if rel < 0.18:
         nota -= 1.5
-    if pele < 0.04 and viz < 8:
-        nota -= 3.0
+    if pele < 0.06 and (colorida or viz < 8):
+        nota -= 3.5  # "rosto" sem pele numa página colorida: quase sempre engano (vulto, objeto, olho em close)
     return float(nota)
 
 
