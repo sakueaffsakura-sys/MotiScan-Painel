@@ -12,6 +12,9 @@ s.headers.update({'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-A075F) Apple
 cache = {}
 def baixar(url):
     if url not in cache:
+        if not url.startswith('https://cdn.mediocrescan.com/'):
+            r = s.get(url, timeout=60); r.raise_for_status()
+            cache[url] = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR); return cache[url]
         r = s.get('https://hrafsdtarqqtvcqnvukb.supabase.co/functions/v1/teste-imagem', params={'url': url},
                   headers={'x-teste': '8b0234464152eadd5794bb50da115962', 'x-region': 'sa-east-1'}, timeout=60); r.raise_for_status()
         cache[url] = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
@@ -43,6 +46,8 @@ for c in caps:
         if melhor is None or e['nota'] > melhor['nota']: melhor = e
         if melhor['rosto'] and vistas >= retrato.MIN_PAGINAS and melhor['nota'] >= retrato.EXCELENTE: break
     top.sort(key=lambda t: -t[0])
+    if melhor is None:
+        print('sem resultado', c['titulo']); continue
     print(f"{c['titulo'][:30]:30} cap {c['numero']}: {vistas} pág em {time.time()-t0:.0f}s, nota {melhor and round(melhor['nota'],2)}, rosto={melhor and melhor['rosto']}, top3={[ (round(n,1), i) for n, i, _ in top[:3]]}", flush=True)
     a = c.get('atual')
     img_a = como_no_app(baixar(a['url']), a['y'], a['fx'], a['fy'], a['zoom']) if a else np.zeros((220, 220, 3), np.uint8)
