@@ -313,5 +313,6 @@ const CentralCapas = (() => {
     VERSAO, st, iniciar, pausar, montar, html, carregarResumo, enviarMiniatura,
     ouvir: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); },
     aoSalvarCapa: (f) => { aoSalvar.add(f); return () => aoSalvar.delete(f); },
+    avisarCapaSalva: (m) => aoSalvar.forEach((f) => { try { f(m); } catch (_) { /* tela fechada */ } }),
   };
 })();

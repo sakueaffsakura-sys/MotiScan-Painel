@@ -2097,3 +2097,49 @@ body.leve .cc-gira { animation: cc-gira .8s linear infinite !important; }
   .cap-capa { grid-area: n; align-self: center; }
   .cap-item [data-capa] { grid-area: k; }
 }
+
+/* ================= Ferramenta de rosto (capa do capítulo) ================= */
+.fr .dica { margin-bottom: 4px; }
+.fr [hidden] { display: none !important; }
+.fr-grade { display: grid; grid-template-columns: 1fr 300px; gap: 18px; margin-top: 12px; }
+.fr-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fr-filtros { display: flex; gap: 6px; margin-left: auto; }
+.fr-filtros button { border: 1px solid rgba(255,255,255,.14); background: transparent; color: inherit; border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer; }
+.fr-filtros button.sel { background: var(--rosa, #ff6fb5); border-color: transparent; color: #fff; }
+.fr-prog { height: 4px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 10px; }
+.fr-prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff6fb5, #b04ee0); transition: width .3s ease; }
+.fr-status { display: block; color: var(--mudo); font-size: .8rem; margin: 6px 0 10px; min-height: 1em; }
+.fr-rostos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; max-height: 46vh; overflow: auto; padding: 2px; }
+.fr-rosto { position: relative; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: #15121a; cursor: pointer; animation: fr-entra .25s ease; }
+.fr-rosto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fr-rosto .fr-pag { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 700; color: #fff; background: rgba(0,0,0,.62); border-radius: 6px; padding: 1px 5px; }
+.fr-rosto .fr-fofo { position: absolute; right: 4px; bottom: 3px; font-size: 13px; }
+.fr-rosto .fr-conf { position: absolute; right: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
+.fr-conf.alta { background: #4ee08b; } .fr-conf.media { background: #f5c451; } .fr-conf.baixa { background: #8e8a93; }
+.fr-rosto.fr-melhor::before { content: '⭐'; position: absolute; left: 4px; top: 3px; font-size: 13px; }
+.fr-rosto.sel { border-color: var(--rosa, #ff6fb5); box-shadow: 0 0 0 3px rgba(255,111,181,.25); }
+.fr-rosto[hidden] { display: none; }
+@keyframes fr-entra { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+.fr-pags { margin-top: 12px; }
+.fr-pags summary { cursor: pointer; font-size: 13px; color: var(--mudo); margin-bottom: 8px; }
+.fr-dir { display: flex; flex-direction: column; gap: 10px; }
+.fr-previa { position: relative; width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #15121a; border: 1px solid rgba(255,255,255,.12); cursor: grab; touch-action: none; }
+.fr-previa:active { cursor: grabbing; }
+.fr-previa canvas { display: block; width: 100%; height: 100%; }
+.fr-carregando { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--mudo); background: #15121a; text-align: center; padding: 10px; }
+.fr-carregando[hidden] { display: none; }
+.fr-zoom { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.fr-zoom input { flex: 1; accent-color: var(--rosa, #ff6fb5); }
+.fr-app { display: flex; gap: 14px; align-items: flex-start; }
+.fr-app > div:first-child { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fr-app canvas#fr-app { border-radius: 3px; background: #1e171d; }
+.fr-app small { font-size: 11px; color: var(--mudo); }
+.fr-mapa { position: relative; flex: 1; height: 170px; overflow-y: auto; overflow-x: hidden; border-radius: 8px; background: #0f0d12; border: 1px solid rgba(255,255,255,.08); cursor: crosshair; display: flex; justify-content: center; }
+.fr-mapa > canvas { display: block; }
+.fr-mapa > i { position: absolute; border: 2px solid var(--rosa, #ff6fb5); border-radius: 3px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); pointer-events: none; margin-left: calc(50% - 32px); }
+@media (max-width: 760px) {
+  .fr-grade { grid-template-columns: 1fr; }
+  .fr-dir { order: -1; }
+  .fr-previa { max-width: 280px; margin: 0 auto; }
+  .fr-filtros { margin-left: 0; }
+}

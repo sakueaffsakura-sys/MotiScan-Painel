@@ -24,18 +24,33 @@ async function baixar(url, auth) {
   return r.blob();
 }
 
-/** Página em cinza + RGBA na largura de análise (igual ao app: páginas gigantes só até 22× a largura). */
+/** Bitmap da página → cinza + RGBA na largura de análise (igual ao app: páginas gigantes só até 22× a largura). */
+function paraAnalise(bmp) {
+  const w = LARGURA; const h0 = Math.max(1, Math.round(bmp.height * (w / bmp.width))); const h = Math.min(h0, w * 22);
+  const cv = new OffscreenCanvas(w, h); const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(bmp, 0, 0, w, h0);
+  const px = cx.getImageData(0, 0, w, h).data;
+  const cinza = new Uint8Array(w * h);
+  for (let i = 0, j = 0; i < cinza.length; i++, j += 4) cinza[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000;
+  return { cinza, rgba: px, w, h };
+}
 async function pagina(url, auth) {
   const blob = await baixar(url, auth);
   const bmp = await createImageBitmap(blob);
+  try { return { ...paraAnalise(bmp), blob }; } finally { bmp.close(); }
+}
+
+/** Ferramenta de rosto do painel: todos os rostos de UMA página, cada um com a miniatura nítida do recorte. */
+async function rostosDaUrl({ url, auth, max = 6 }) {
+  const bmp = await createImageBitmap(await baixar(url, auth));
   try {
-    const w = LARGURA; const h0 = Math.max(1, Math.round(bmp.height * (w / bmp.width))); const h = Math.min(h0, w * 22);
-    const cv = new OffscreenCanvas(w, h); const cx = cv.getContext('2d', { willReadFrequently: true });
-    cx.drawImage(bmp, 0, 0, w, h0);
-    const px = cx.getImageData(0, 0, w, h).data;
-    const cinza = new Uint8Array(w * h);
-    for (let i = 0, j = 0; i < cinza.length; i++, j += 4) cinza[i] = (px[j] * 299 + px[j + 1] * 587 + px[j + 2] * 114) / 1000;
-    return { cinza, rgba: px, w, h, blob };
+    const p = paraAnalise(bmp);
+    const itens = [];
+    for (const r of Rostos.rostosDaPagina(p).slice(0, max)) {
+      const e = Rostos.enquadrar(p.w, p.h, r);
+      itens.push({ nota: r.nota, chance: r.chance, fofura: r.fofura, ...e, mini: await Rostos.miniaturaBlob(bmp, e, 144) });
+    }
+    return { url, itens };
   } finally { bmp.close(); }
 }
 
@@ -71,8 +86,9 @@ self.onmessage = async (e) => {
   try {
     carregado = carregado || Rostos.carregar('../assets/lbpcascade_animeface.xml' + (VER ? '?v=' + VER : ''));
     await carregado;
-    self.postMessage({ ok: true, ...(await (e.data.capa ? soMiniatura(e.data) : capitulo(e.data))) });
+    const d = e.data;
+    self.postMessage({ ok: true, ...(await (d.tipo === 'rostos' ? rostosDaUrl(d) : d.capa ? soMiniatura(d) : capitulo(d))) });
   } catch (err) {
-    self.postMessage({ ok: false, id: e.data?.id, erro: err?.message || String(err) });
+    self.postMessage({ ok: false, id: e.data?.id, url: e.data?.url, erro: err?.message || String(err) });
   }
 };

@@ -2291,103 +2291,231 @@ async function paginaParaAnalise(url, larg = 300) {
     try { return desenhar(await abrir(obj)); } finally { URL.revokeObjectURL(obj); }
   }
 }
-// Capa do capítulo no app: a equipe escolhe a página e o ponto do recorte (quadrado),
-// ou pede para o detector achar os rostos e escolhe um deles (com zoom no rosto).
+// ================= Ferramenta de rosto (capa do capítulo) =================
+// Procura os rostos do capítulo todo em paralelo (trabalhadores, sem travar o painel) e mostra cada retrato
+// assim que é achado, já com a miniatura nítida. A equipe escolhe um, ajusta arrastando a prévia (ou o
+// quadrado na página) e o zoom, e salva — a miniatura leve vai junto para o app.
 async function escolherCapaCapitulo(c) {
   if (!c.paginas?.length) return toast('Este capítulo não tem páginas.');
   const { data: atual } = await sb.from('capitulo_miniaturas').select('url, y, fx, fy, zoom, rosto, manual').eq('capitulo_id', c.id).maybeSingle();
+  const marca = 'fr' + Date.now().toString(36);
   let url = atual?.url && c.paginas.includes(atual.url) ? atual.url : c.paginas[Math.min(1, c.paginas.length - 1)];
-  let y = atual ? Number(atual.y) : 0.3;
-  let fx = atual ? Number(atual.fx ?? 0.5) : 0.5, fy = atual ? Number(atual.fy ?? 0.5) : 0.5, zoom = atual ? Number(atual.zoom ?? 1) : 1;
-  let rosto = !!atual?.rosto;
+  let rosto = !!atual?.rosto, mexeu = false, pag = null, q = null;
+  const paginas = new Map(); // url -> Promise<{ img, W, H, obj }>
+  const objetos = [];
   $('#modal-box').classList.add('largo');
-  $('#modal-box').innerHTML = `<h3>Capa do capítulo ${esc(c.numero)}</h3>
-    <p class="dica">Toque em <b>✨ Achar rostos</b> para o detector procurar os rostos do capítulo, ou escolha a página e arraste o controle.
-      ${atual ? `<b>Capa já definida</b> ${atual.manual ? '(pela equipe)' : '(pelo app)'}${atual.rosto ? ' · com rosto 🙂' : ''}.` : 'Ainda sem capa definida — o app escolhe sozinho.'}</p>
-    <div class="capa-cap">
-      <div>
-        <div class="rostos-acoes"><button type="button" class="btn btn-primario" id="cc-rostos">✨ Achar rostos</button><small id="cc-prog"></small></div>
-        <div class="rostos-achados" id="cc-achados"></div>
-        <div class="capa-cap-paginas">${c.paginas.map((p, i) => `<button type="button" class="capa-cap-pag" data-i="${i}" title="Página ${i + 1}"><img src="${esc(p)}" loading="lazy" decoding="async"/><span>${i + 1}</span></button>`).join('')}</div>
+  $('#modal-box').innerHTML = `<div id="${marca}" class="fr">
+    <h3>Capa do capítulo ${esc(c.numero)}</h3>
+    <p class="dica">${atual ? `Capa atual ${atual.manual ? 'escolhida pela equipe ✋' : 'automática'}${atual.rosto ? ' · com rosto 🙂' : ''}. ` : 'Ainda sem capa. '}
+      Toque em um rosto para usar. Ajuste <b>arrastando a prévia</b> (ou o quadrado na página) e o zoom.</p>
+    <div class="fr-grade">
+      <div class="fr-esq">
+        <div class="fr-barra">
+          <button type="button" class="btn btn-primario" id="fr-achar">✨ Achar rostos</button>
+          <button type="button" class="btn" id="fr-parar" hidden>⏹ Parar</button>
+          <div class="fr-filtros" id="fr-filtros" hidden>
+            <button type="button" class="sel" data-f="todos">Todos</button><button type="button" data-f="fofos">💗 Fofos</button><button type="button" data-f="close">Close</button>
+          </div>
+        </div>
+        <div class="fr-prog" id="fr-prog" hidden><i></i></div>
+        <small class="fr-status" id="fr-status"></small>
+        <div class="fr-rostos" id="fr-rostos"></div>
+        <details class="fr-pags"><summary>Escolher a página na mão (${c.paginas.length} páginas)</summary>
+          <div class="capa-cap-paginas">${c.paginas.map((p, i) => `<button type="button" class="capa-cap-pag" data-i="${i}" title="Página ${i + 1}"><img data-src="${esc(p)}" loading="lazy" decoding="async" alt=""/><span>${i + 1}</span></button>`).join('')}</div>
+        </details>
       </div>
-      <div class="capa-cap-lado">
-        <div class="capa-cap-previa" id="cc-previa"><div class="capa-cap-img" id="cc-img"></div></div>
-        <label>Posição do recorte<input type="range" id="cc-y" min="0" max="100" step="1"/></label>
-        <label>Zoom<input type="range" id="cc-zoom" min="30" max="100" step="1"/></label>
-        <small>Assim aparece no app (quadrado ao lado do número do capítulo).</small>
+      <div class="fr-dir">
+        <div class="fr-previa" id="fr-previa" title="Arraste para mover · role para aproximar"><canvas id="fr-canvas"></canvas><span class="fr-carregando" id="fr-carregando">Abrindo a página…</span></div>
+        <label class="fr-zoom">Zoom <input type="range" id="fr-zoom" min="0" max="100" step="1"/></label>
+        <div class="fr-app">
+          <div><canvas id="fr-app"></canvas><small>No app</small></div>
+          <div class="fr-mapa" id="fr-mapa" title="Toque na página para levar o quadrado até ali"><canvas id="fr-mapa-c"></canvas><i id="fr-ret"></i></div>
+        </div>
       </div>
     </div>
     <div class="modal-acoes">
-      <button class="btn" id="cc-auto" title="Apaga a escolha; o app calcula de novo">Usar automática</button>
+      <button class="btn" id="cc-auto" title="Apaga a escolha; a capa volta a ser automática">Usar automática</button>
       <button class="btn" id="cancelar">Cancelar</button>
       <button class="btn btn-primario" id="cc-salvar">Salvar capa</button>
-    </div>`;
+    </div></div>`;
   $('#modal').classList.remove('hidden');
-  const desenhar = () => {
-    const im = $('#cc-img');
-    im.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
-    im.style.backgroundPosition = `50% ${Math.round(y * 100)}%`;
-    im.style.transformOrigin = `${fx * 100}% ${fy * 100}%`;
-    im.style.transform = `scale(${1 / Math.min(Math.max(zoom, 0.3), 1)})`;
-    $('#cc-y').value = Math.round(y * 100);
-    $('#cc-zoom').value = Math.round((1 - zoom) / 0.7 * 70 + 30);
-    $$('.capa-cap-pag').forEach((b) => b.classList.toggle('sel', c.paginas[b.dataset.i] === url));
-  };
-  $$('.capa-cap-pag').forEach((b) => (b.onclick = () => { url = c.paginas[b.dataset.i]; y = 0.3; zoom = 1; fx = fy = 0.5; rosto = false; desenhar(); }));
-  $('#cc-y').oninput = (e) => { y = Number(e.target.value) / 100; rosto = false; desenhar(); };
-  $('#cc-zoom').oninput = (e) => { zoom = Math.min(1, Math.max(0.3, 1 - ((Number(e.target.value) - 30) / 70) * 0.7)); desenhar(); };
-  // detector: procura rostos nas páginas do capítulo todo (até 80, espalhadas) e mostra cada retrato achado, do melhor para o pior
-  $('#cc-rostos').onclick = async () => {
-    const b = $('#cc-rostos'); b.disabled = true;
+  const aberto = () => !!document.getElementById(marca) && !$('#modal').classList.contains('hidden');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const limita = (v, a, b) => Math.min(Math.max(v, a), b);
+
+  // ---------- página e recorte ----------
+  function abrirPagina(u) {
+    if (!paginas.has(u)) paginas.set(u, (async () => {
+      const obj = URL.createObjectURL(await baixarPaginaBlob(u)); objetos.push(obj);
+      const img = new Image(); img.src = obj; await img.decode();
+      return { url: u, img, W: img.naturalWidth, H: img.naturalHeight };
+    })());
+    return paginas.get(u);
+  }
+  // (y, fx, fy, zoom) do app <-> quadrado em pixels da página
+  function deApp(m, W, H) {
+    const jan = Math.min(W, H); const z = limita(Number(m.zoom) || 1, 0.3, 1);
+    const topo = (Number(m.y) || 0) * Math.max(0, H - jan); const base = (W - jan) / 2;
+    return { x0: base + (m.fx ?? 0.5) * (1 - z) * jan, y0: topo + (m.fy ?? 0.5) * (1 - z) * jan, t: z * jan };
+  }
+  function paraApp() {
+    const { W, H } = pag; const jan = Math.min(W, H); const base = (W - jan) / 2;
+    const z = limita(q.t / jan, 0.3, 1); const cx = q.x0 + q.t / 2, cy = q.y0 + q.t / 2;
+    const topo = limita(cy - jan / 2, 0, Math.max(0, H - jan));
+    const fx = z >= 0.999 ? 0.5 : limita(((cx - base) / jan - z / 2) / (1 - z), 0, 1);
+    const fy = z >= 0.999 ? 0.5 : limita(((cy - topo) / jan - z / 2) / (1 - z), 0, 1);
+    return { y: H > jan ? topo / (H - jan) : 0.5, fx, fy, zoom: z };
+  }
+  function ajustar() {
+    const jan = Math.min(pag.W, pag.H);
+    q.t = limita(q.t, jan * 0.3, jan);
+    q.x0 = limita(q.x0, 0, pag.W - q.t); q.y0 = limita(q.y0, 0, pag.H - q.t);
+  }
+  function desenhar() {
+    if (!pag || !q || !aberto()) return;
+    ajustar();
+    for (const [id, lado] of [['fr-canvas', $('#fr-previa').clientWidth || 260], ['fr-app', 75]]) {
+      const cv = document.getElementById(id); cv.width = cv.height = Math.round(lado * dpr); cv.style.width = cv.style.height = lado + 'px';
+      const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high';
+      cx.drawImage(pag.img, q.x0, q.y0, q.t, q.t, 0, 0, cv.width, cv.height);
+    }
+    // mapa: a página inteira em miniatura com o quadrado marcado
+    const mapa = $('#fr-mapa'); const larg = 64; const esc2 = larg / pag.W;
+    const mc = $('#fr-mapa-c');
+    if (mc.dataset.url !== pag.url) {
+      mc.width = Math.round(larg * dpr); mc.height = Math.round(Math.min(pag.H * esc2, 4000) * dpr);
+      mc.style.width = larg + 'px'; mc.style.height = Math.round(pag.H * esc2) + 'px';
+      mc.getContext('2d').drawImage(pag.img, 0, 0, mc.width, Math.round(pag.H * esc2 * dpr)); mc.dataset.url = pag.url;
+    }
+    const r = $('#fr-ret');
+    Object.assign(r.style, { left: q.x0 * esc2 + 'px', top: q.y0 * esc2 + 'px', width: q.t * esc2 + 'px', height: q.t * esc2 + 'px' });
+    const alvo = q.y0 * esc2 - mapa.clientHeight / 2 + (q.t * esc2) / 2;
+    if (Math.abs(mapa.scrollTop - alvo) > mapa.clientHeight / 3) mapa.scrollTop = alvo;
+    $('#fr-zoom').value = Math.round((1 - q.t / Math.min(pag.W, pag.H)) / 0.7 * 100);
+    $$('.capa-cap-pag').forEach((b) => b.classList.toggle('sel', c.paginas[b.dataset.i] === pag.url));
+  }
+  async function mostrar(u, m) {
+    url = u; $('#fr-carregando').hidden = false;
     try {
-      await Rostos.carregar();
-      const achados = []; const ordem = Rostos.ordemPaginas(c.paginas.length, 60);
-      $('#cc-achados').innerHTML = '';
-      for (const [k, i] of ordem.entries()) {
-        if (!$('#cc-prog')) return; // fechou a janela
-        $('#cc-prog').textContent = `Procurando… página ${k + 1} de ${ordem.length}`;
-        try {
-          const p = await paginaParaAnalise(c.paginas[i]);
-          for (const r of Rostos.rostosDaPagina(p)) {
-            const item = { url: c.paginas[i], pagina: i + 1, nota: r.nota, ...Rostos.enquadrar(p.w, p.h, r) };
-            // miniatura do retrato achado (o mesmo recorte que vai para o app)
-            const q = Rostos.recorte(p.w, p.h, r);
-            const mini = document.createElement('canvas'); mini.width = mini.height = 96;
-            mini.getContext('2d').drawImage(p.canvas, q.rx0, q.ry0, q.lado, Math.min(q.lado, p.h - q.ry0), 0, 0, 96, 96);
-            const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'rosto-achado'; bt.title = `Página ${i + 1} · nota ${r.nota.toFixed(1)}`;
-            bt.append(mini); const tag = document.createElement('span'); tag.textContent = `${r.fofura >= 0.5 ? '💗 ' : ''}pág. ${i + 1}`; bt.append(tag);
-            bt.onclick = () => { ({ url, y, fx, fy, zoom } = item); rosto = true; $$('.rosto-achado').forEach((x) => x.classList.remove('sel')); bt.classList.add('sel'); desenhar(); };
-            achados.push({ item, bt });
-          }
-        } catch (_) { /* página não abriu */ }
-      }
-      achados.sort((a, b2) => b2.item.nota - a.item.nota).forEach(({ bt }) => $('#cc-achados').append(bt));
-      $('#cc-prog').textContent = achados.length ? `${achados.length} rosto(s) achado(s) — o melhor retrato vem primeiro. Toque para usar.` : 'Nenhum rosto achado neste capítulo. Escolha a página manualmente.';
-      if (achados.length) achados.sort((a, b2) => b2.item.nota - a.item.nota)[0].bt.click();
-    } catch (e) { $('#cc-prog') && ($('#cc-prog').textContent = 'Erro: ' + e.message); } finally { b.disabled = false; }
+      const p = await abrirPagina(u); if (url !== u || !aberto()) return;
+      pag = p; q = m ? deApp(m, p.W, p.H) : { x0: 0, y0: Math.max(0, p.H * 0.2 - p.W / 2), t: p.W };
+      $('#fr-carregando').hidden = true; desenhar();
+    } catch (e) { $('#fr-carregando').textContent = 'Não consegui abrir: ' + e.message; }
+  }
+
+  // ---------- arrastar, rolar e zoom ----------
+  const prev = $('#fr-previa'); let arraste = null;
+  prev.onpointerdown = (e) => { if (!q) return; arraste = { x: e.clientX, y: e.clientY, x0: q.x0, y0: q.y0 }; prev.setPointerCapture(e.pointerId); };
+  prev.onpointermove = (e) => {
+    if (!arraste) return;
+    const k = q.t / prev.clientWidth; q.x0 = arraste.x0 - (e.clientX - arraste.x) * k; q.y0 = arraste.y0 - (e.clientY - arraste.y) * k;
+    mexeu = true; desenhar();
   };
-  $('#cancelar').onclick = fecharModal;
+  prev.onpointerup = prev.onpointercancel = () => { arraste = null; };
+  const zoomEm = (novoT) => { const cx = q.x0 + q.t / 2, cy = q.y0 + q.t / 2; q.t = novoT; q.x0 = cx - q.t / 2; q.y0 = cy - q.t / 2; mexeu = true; desenhar(); };
+  prev.onwheel = (e) => { if (!q) return; e.preventDefault(); zoomEm(q.t * (e.deltaY > 0 ? 1.08 : 1 / 1.08)); };
+  $('#fr-zoom').oninput = (e) => { if (q) zoomEm(Math.min(pag.W, pag.H) * (1 - 0.7 * Number(e.target.value) / 100)); };
+  $('#fr-mapa').onclick = (e) => {
+    if (!q) return; const r = $('#fr-mapa-c').getBoundingClientRect(); const k = pag.W / r.width;
+    q.x0 = (e.clientX - r.left) * k - q.t / 2; q.y0 = (e.clientY - r.top) * k - q.t / 2; mexeu = true; desenhar();
+  };
+  $('.fr-pags').ontoggle = (e) => { if (e.target.open) $$('.capa-cap-pag img[data-src]').forEach((im) => { im.src = im.dataset.src; im.removeAttribute('data-src'); }); };
+  $$('.capa-cap-pag').forEach((b) => (b.onclick = () => { rosto = false; mexeu = true; $$('.fr-rosto').forEach((x) => x.classList.remove('sel')); mostrar(c.paginas[b.dataset.i], null); }));
+  window.addEventListener('resize', desenhar);
+
+  // ---------- achar rostos (vários trabalhadores ao mesmo tempo) ----------
+  const achados = [];
+  let workers = [], parado = false;
+  const filtro = { f: 'todos' };
+  function aplicarFiltro() {
+    $$('.fr-rosto').forEach((b) => { const it = achados[b.dataset.k]; b.hidden = filtro.f === 'fofos' ? it.fofura < 0.5 : filtro.f === 'close' ? it.zoom > 0.55 : false; });
+  }
+  $$('#fr-filtros button').forEach((b) => (b.onclick = () => { filtro.f = b.dataset.f; $$('#fr-filtros button').forEach((x) => x.classList.toggle('sel', x === b)); aplicarFiltro(); }));
+  function usar(k) {
+    const it = achados[k]; rosto = true;
+    $$('.fr-rosto').forEach((x) => x.classList.toggle('sel', Number(x.dataset.k) === k));
+    mostrar(it.url, it);
+  }
+  function cartao(it, k) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'fr-rosto'; b.dataset.k = k;
+    const obj = URL.createObjectURL(it.mini); objetos.push(obj);
+    const conf = it.chance >= 0.8 ? 'alta' : it.chance >= 0.5 ? 'media' : 'baixa';
+    b.title = `Página ${it.pagina} · nota ${it.nota.toFixed(1)} · ${Math.round(it.chance * 100)}% de certeza de ser rosto${it.fofura >= 0.5 ? ' · expressão fofa' : ''}`;
+    b.innerHTML = `<img src="${obj}" alt=""/><span class="fr-pag">pág. ${it.pagina}</span>${it.fofura >= 0.5 ? '<span class="fr-fofo">💗</span>' : ''}<i class="fr-conf ${conf}"></i>`;
+    b.onclick = () => { mexeu = true; usar(k); };
+    // entra na posição certa (melhor nota primeiro)
+    const lista = $('#fr-rostos'); const depois = [...lista.children].find((x) => achados[x.dataset.k].nota < it.nota);
+    lista.insertBefore(b, depois || null);
+    lista.firstElementChild?.classList.add('fr-melhor'); [...lista.children].slice(1).forEach((x) => x.classList.remove('fr-melhor'));
+  }
+  function pararTudo() { parado = true; workers.forEach((w) => w.terminate()); workers = []; }
+  $('#fr-parar').onclick = () => { pararTudo(); $('#fr-status').textContent = `Parado. ${achados.length} rosto(s) achado(s).`; $('#fr-parar').hidden = true; $('#fr-prog').hidden = true; $('#fr-achar').disabled = false; };
+  $('#fr-achar').onclick = async () => {
+    const b = $('#fr-achar'); b.disabled = true; parado = false; $('#fr-parar').hidden = false; $('#fr-prog').hidden = false; $('#fr-filtros').hidden = false;
+    achados.length = 0; $('#fr-rostos').innerHTML = '';
+    const ordem = Rostos.ordemPaginas(c.paginas.length, Math.min(c.paginas.length, 120));
+    const ver = (document.querySelector('script[src*="js/app.js"]')?.src.match(/v=(\d+)/) || [])[1] || '';
+    const juntos = Math.min(4, Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
+    const { data: { session } } = await sb.auth.getSession();
+    const auth = { token: session?.access_token, base: SUPABASE_URL, chave: SUPABASE_ANON_KEY };
+    let prox = 0, feitas = 0, erros = 0;
+    const status = () => {
+      $('#fr-prog i').style.width = `${Math.round((feitas / ordem.length) * 100)}%`;
+      $('#fr-status').textContent = `Procurando… ${feitas} de ${ordem.length} páginas · ${achados.length} rosto(s)${erros ? ` · ${erros} página(s) não abriram` : ''}`;
+    };
+    status();
+    const um = (w) => new Promise((ok) => { w.onmessage = (e) => ok(e.data); w.onerror = (e) => ok({ ok: false, erro: e.message }); });
+    await Promise.all(Array.from({ length: juntos }, async () => {
+      const w = new Worker(`js/capas-worker.js?v=${ver}`); workers.push(w);
+      while (!parado && aberto() && prox < ordem.length) {
+        const i = ordem[prox++];
+        const espera = um(w); w.postMessage({ tipo: 'rostos', url: c.paginas[i], auth, max: 6 });
+        const r = await espera;
+        if (parado || !aberto()) break;
+        feitas++;
+        if (r.ok) r.itens.forEach((it) => { const k = achados.push({ ...it, url: c.paginas[i], pagina: i + 1 }) - 1; cartao(achados[k], k); });
+        else erros++;
+        // primeiro rosto bom: já mostra (se a equipe ainda não escolheu nada)
+        if (!mexeu && !atual?.manual && achados.length) usar(achados.reduce((m, x, k) => (x.nota > achados[m].nota ? k : m), 0));
+        aplicarFiltro(); status();
+      }
+      w.terminate();
+    }));
+    if (!aberto()) return pararTudo();
+    workers = []; b.disabled = false; $('#fr-parar').hidden = true; $('#fr-prog').hidden = true;
+    if (!parado) $('#fr-status').textContent = achados.length
+      ? `${achados.length} rosto(s) em ${feitas} páginas — o melhor retrato vem primeiro (⭐). Toque para usar.`
+      : 'Nenhum rosto achado neste capítulo. Escolha a página na mão, logo abaixo.';
+  };
+
+  // ---------- salvar ----------
+  const fechar = () => { pararTudo(); window.removeEventListener('resize', desenhar); objetos.forEach((o) => URL.revokeObjectURL(o)); fecharModal(); };
+  $('#cancelar').onclick = fechar;
   $('#cc-salvar').onclick = async () => {
+    if (!pag || !q) return toast('A página ainda está abrindo.');
     const b = $('#cc-salvar'); b.disabled = true; b.textContent = 'Salvando…';
+    const m = paraApp();
     // miniatura leve do recorte escolhido (o app mostra ela na hora, sem baixar a página inteira)
     let mini_url = null;
     try {
-      const blob = await baixarPaginaBlob(url);
-      const bmp = await createImageBitmap(blob);
-      try { mini_url = await CentralCapas.enviarMiniatura(c.id, await Rostos.miniaturaBlob(bmp, { y, fx, fy, zoom })); } finally { bmp.close(); }
+      const bmp = await createImageBitmap(pag.img);
+      try { mini_url = await CentralCapas.enviarMiniatura(c.id, await Rostos.miniaturaBlob(bmp, m)); } finally { bmp.close(); }
     } catch (_) { /* sem miniatura: o app usa a página */ }
+    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url: pag.url, ...m, rosto, manual: true, mini_url, criado_em: new Date().toISOString() });
     b.disabled = false; b.textContent = 'Salvar capa';
-    const { error } = await sb.from('capitulo_miniaturas').upsert({ capitulo_id: c.id, url, y, fx, fy, zoom, rosto, manual: true, mini_url, criado_em: new Date().toISOString() });
     if (erro(error)) return;
-    toast('Capa do capítulo salva 🌸'); fecharModal();
+    if (typeof CentralCapas !== 'undefined') CentralCapas.avisarCapaSalva?.({ capitulo_id: c.id, numero: c.numero, url: pag.url, ...m, rosto, manual: true, mini_url });
+    toast('Capa do capítulo salva 🌸'); fechar();
   };
   $('#cc-auto').onclick = async () => {
     const { error } = await sb.from('capitulo_miniaturas').delete().eq('capitulo_id', c.id);
     if (erro(error)) return;
-    toast('Pronto! O app vai escolher a capa sozinho.'); fecharModal();
+    toast('Pronto! A capa volta a ser automática (a Central de Capas faz).'); fechar();
   };
-  desenhar();
   if (window.lucide) lucide.createIcons();
+  await mostrar(url, atual || null);
+  // sem capa ainda: já começa procurando
+  if (!atual && aberto()) $('#fr-achar').click();
 }
 
 // "Capas com rosto" da obra: a Central de Capas faz todos os capítulos desta obra (versão nova do algoritmo)
